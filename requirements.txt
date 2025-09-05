@@ -1,0 +1,10 @@
+mujoco==2.3.7
+gym==0.26.2
+gymnasium==0.29.1
+gymnasium-robotics==1.2.4
+torch
+tensorflow
+numpy
+pandas
+Cython==0.29.21
+matplotlib

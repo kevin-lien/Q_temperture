@@ -1,0 +1,292 @@
+"""Single method/seed runner. Use scripts/train.sh as the public entry point."""
+import copy
+import hashlib
+import json
+import os
+from pathlib import Path
+import signal
+import resource
+import time
+import traceback
+
+import numpy as np
+
+from repro.agents import build_agent
+from repro.checkpoint import load_checkpoint, save_checkpoint
+from repro.config import expected_counters, file_hash, resolve_method
+from repro.data import add_final_her, load_demos
+from repro.env import environment_state, make_env, restore_environment
+from repro.evaluate import evaluate
+from repro.logging import RunLogger
+from repro.normalizer import Normalizer
+from repro.progress import ProgressReporter
+from repro.replay import Replay
+from repro.runtime import (append_json, gpu_manifest, implementation_manifest,
+                           restore_rng, rng_state, seed_all, write_json)
+
+
+def ready_for_update(config, method, step, replay, episode_end):
+    p = config['methods'][method]
+    c = p['schedule']
+    if c['mode'] == 'episode_end' and not episode_end:
+        return False
+    value = len(replay) if c['warmup_unit'] == 'replay_rows_including_her' else step
+    ready = value > c['warmup_threshold'] if c['warmup_comparison'] == 'gt' else value >= c['warmup_threshold']
+    if ready and not p['sampling']['replacement'] and len(replay) < p['sampling']['online']:
+        raise ValueError('Warmup ended before replay can supply the configured minibatch')
+    return ready
+
+
+def run(config, config_path, method, stage, seed, directory, resume=None, stop_after=None, video=False):
+    if config['environment'].get('num_envs',1)>1:
+        from repro.parallel_train import run as parallel_run
+        return parallel_run(config,config_path,method,stage,seed,directory,resume,stop_after,video)
+    directory = Path(directory).resolve()
+    directory.mkdir(parents=True, exist_ok=True)
+    config_sha = file_hash(config_path)
+    root = Path(os.environ['SPRED_REPO_ROOT'])
+    implementation = implementation_manifest(root)
+    hardware = gpu_manifest()
+    budget = config['stages'][stage]['max_env_steps']
+    horizon = config['environment']['horizon']
+    stop = stop_after or budget
+    if not 0 < stop <= budget or stop % horizon:
+        raise ValueError('Stop boundary must be a positive whole episode within the YAML budget')
+    if stop_after and stage == 'formal':
+        raise ValueError('Controlled test stops are not allowed in formal runs')
+    resume_state = load_checkpoint(resume) if resume else None
+    if resume_state:
+        for name, expected in [('config_sha256', config_sha), ('implementation_sha256', implementation['sha256']),
+                               ('hardware', hardware), ('method', method), ('stage', stage), ('training_seed', seed), ('budget', budget)]:
+            if resume_state[name] != expected:
+                raise ValueError('Resume provenance mismatch: ' + name)
+        if resume_state['train_env_steps'] >= stop:
+            raise ValueError('Checkpoint has already reached the requested stop/budget')
+        progress = json.loads((directory/'progress.json').read_text())
+        previous = json.loads((directory/'run.json').read_text())
+        if previous['status'] != 'paused_at_episode_boundary':
+            raise ValueError('Exact resume requires a recorded clean episode-boundary pause; '
+                             'crashes/SIGKILL can leave uncounted real interactions and require a new recorded attempt')
+        if progress['train_env_steps'] != resume_state['train_env_steps'] or progress['event'] != resume_state['event']:
+            raise ValueError('Progress passed the checkpoint; refusing silent rollback/repeated real interactions')
+        journal = directory/'metrics.jsonl'
+        if journal.exists():
+            lines = [json.loads(line) for line in journal.read_text().splitlines()]
+            if lines and lines[-1]['event'] + 1 != resume_state['event']:
+                raise ValueError('Metric journal passed checkpoint; start a recorded new attempt instead')
+    elif (directory/'run.json').exists() or (directory/'metrics.jsonl').exists():
+        raise ValueError('Run directory already exists; choose an explicit resume or a new run root')
+
+    seed_all(seed, config)
+    env = make_env(config)
+    eval_env = make_env(config, render_mode='rgb_array' if video else None)
+    env.reset(seed=seed)  # Matches the author's discarded seeded reset.
+    env.action_space.seed(seed)
+    eval_env.reset(seed=seed+config['evaluation']['seed_offset'])
+    eval_env.action_space.seed(seed+config['evaluation']['seed_offset'])
+    normalizer = Normalizer(config)
+    demos = load_demos(config, method, os.environ['SPRED_DATA_ROOT'], normalizer)
+    demo_initial_count = normalizer.obs.count
+    replay = Replay(config['shared']['replay']['capacity_rows'])
+    agent = build_agent(config, method, os.environ['SPRED_DEVICE'])
+    step, episode_id, eval_steps, elapsed_prior = 0, 0, 0, 0.0
+    logger = None
+    reporter = None
+    timings = {key: 0.0 for key in ('reset','policy','environment','replay_normalization_her',
+                                   'updates','evaluation','logging','checkpoint')}
+    requested_signal = []
+    handlers = {}
+    metadata = {'config_sha256': config_sha, 'implementation_sha256': implementation['sha256'],
+                'gpu': hardware, 'local_run_directory': str(directory), 'attempt': 1,
+                'source_status': config['methods'][method]['source_status']}
+    manifest = {**metadata, 'method': method, 'stage': stage, 'training_seed': seed,
+                'budget': budget, 'status': 'running', 'demo_initial_normalizer_count': demo_initial_count,
+                'demo_rows': len(demos) if demos is not None else 0,
+                'resolved': resolve_method(config, method, stage), 'implementation': implementation}
+    write_json(directory/'resolved-config.json', manifest['resolved'])
+    if not (directory/'task-config.yaml').exists():
+        (directory/'task-config.yaml').write_bytes(Path(config_path).read_bytes())
+    try:
+        logger = RunLogger(directory, config, method, stage, seed, metadata,
+                           resume_id=resume_state['wandb_run_id'] if resume_state else None,
+                           event=resume_state['event'] if resume_state else 0)
+        manifest['wandb_run_id'], manifest['wandb_url'] = logger.run.id, logger.run.url
+        if resume_state:
+            agent.restore(resume_state['agent'])
+            normalizer.load_state_dict(resume_state['normalizer'])
+            replay.load_state_dict(resume_state['replay'])
+            restore_environment(env, resume_state['environment'])
+            restore_environment(eval_env, resume_state['evaluation_environment'])
+            step, episode_id = resume_state['train_env_steps'], resume_state['episodes']
+            eval_steps, elapsed_prior = resume_state['eval_env_steps'], resume_state['elapsed_seconds']
+            timings.update(resume_state.get('timings', {}))
+            append_json(directory/'events.jsonl', {'kind': 'resume', 'step': step, 'checkpoint': str(resume),
+                        'checkpoint_sha256': file_hash(resume), 'exact_boundary_resume': True})
+            restore_rng(resume_state['rng'])  # Last operation before the next real training reset.
+        write_json(directory/'run.json', manifest)
+        def request_stop(signum, frame):
+            if not requested_signal:
+                requested_signal.append(signum)
+                print('Stop requested; finishing the current episode and saving full state.', flush=True)
+        for signum in (signal.SIGINT, signal.SIGTERM):
+            handlers[signum] = signal.signal(signum, request_stop)
+        start_time = time.monotonic()
+        last_eval = {}
+        reporter = ProgressReporter(directory, method, stage, seed, budget,
+                    config['recording']['terminal_interval_seconds'], step, elapsed_prior)
+        reporter.update(**agent.counters, critic_loss=agent.last_metrics.get('critic_loss'))
+        reporter.start()
+        print('GPU physical UUID={} logical=cuda:0; SPS counts real training interactions, '
+              'including wall time spent on updates/evaluation/checkpoints.'.format(hardware['physical_gpu_uuid']), flush=True)
+        while step < stop:
+            tick = time.monotonic()
+            obs, _ = env.reset()
+            normalizer.update(obs['observation'], obs['desired_goal'])
+            timings['reset'] += time.monotonic()-tick
+            episode = []
+            done = False
+            while not done:
+                tick = time.monotonic()
+                reporter.update(phase='train')
+                p = config['methods'][method]
+                if p['exploration']['random_warmup'] and step < p['exploration']['random_warmup_env_steps']:
+                    action = env.action_space.sample()
+                else:
+                    inputs = normalizer.transform(obs['observation'], obs['desired_goal'])
+                    action = agent.act(inputs, stochastic=method in ('awac_r', 'rlpd'))
+                    if p['exploration']['kind'] == 'actor_plus_gaussian_then_action_clip':
+                        action = action + np.random.normal(0, p['exploration']['sigma'], config['environment']['action_dim'])
+                action = np.clip(action, config['environment']['action_low'], config['environment']['action_high'])
+                timings['policy'] += time.monotonic()-tick
+                tick = time.monotonic()
+                next_obs, reward, terminated, truncated, info = env.step(action)
+                timings['environment'] += time.monotonic()-tick
+                tick = time.monotonic()
+                if not np.isfinite(reward) or not all(np.isfinite(v).all() for v in next_obs.values()):
+                    raise FloatingPointError('Nonfinite environment transition')
+                step += 1
+                reporter.update(train_env_steps=step)
+                replay.add(obs['observation'], action, reward, next_obs['observation'], obs['desired_goal'],
+                           terminated, truncated=truncated, episode=episode_id)
+                episode.append((obs, action.copy(), next_obs, info, terminated, truncated))
+                normalizer.update(next_obs['observation'], obs['desired_goal'])
+                done = bool(terminated or truncated)
+                if done:
+                    add_final_her(config, env, episode, replay, normalizer, episode_id)
+                timings['replay_normalization_her'] += time.monotonic()-tick
+                if ready_for_update(config, method, step, replay, done):
+                    reporter.update(phase='update')
+                    tick = time.monotonic()
+                    agent.update(replay, demos, normalizer)
+                    timings['updates'] += time.monotonic()-tick
+                    reporter.update(**agent.counters, critic_loss=agent.last_metrics.get('critic_loss'))
+                obs = next_obs
+            if len(episode) != horizon:
+                raise ValueError('Unexpected early termination: fixed FetchPush horizon protocol changed')
+            episode_id += 1
+            actions = np.asarray([transition[1] for transition in episode])
+            values = {'train_env_steps': step, 'train/episodes': episode_id,
+                      'train/replay_rows': len(replay), 'train/replay_rows_inserted': replay.next_id,
+                      'train/normalizer_count': normalizer.obs.count,
+                      'train/last_episode_success': float(info['is_success']),
+                      'train/action_bound_fraction': float(np.mean((actions <= config['environment']['action_low']) |
+                                                                  (actions >= config['environment']['action_high']))),
+                      **{'train/'+k: v for k, v in agent.counters.items()},
+                      **{'train/'+k: v for k, v in agent.last_metrics.items()}}
+            if step % config['evaluation']['every_env_steps'] == 0 or (step == budget and config['evaluation']['force_at_final_step']):
+                reporter.update(phase='evaluation')
+                video_steps = config['recording']['diagnostic_video_env_steps'][stage]
+                capture = video and (step == budget or step in video_steps)
+                video_path = directory/('evaluation-step{}.mp4'.format(step)) if capture else None
+                tick = time.monotonic()
+                last_eval, records = evaluate(agent, normalizer, eval_env, config, seed, step,
+                    video_path=video_path)
+                timings['evaluation'] += time.monotonic()-tick
+                for record in records:
+                    append_json(directory/'evaluation.jsonl', record)
+                eval_steps += last_eval['eval/steps_this_evaluation']
+                values.update(last_eval)
+                reporter.update(eval_success_rate=last_eval['eval/success_rate'])
+                if capture:
+                    from repro.runtime import isolated_rng
+                    with isolated_rng():
+                        logger.run.log({'evaluation_video': logger.wandb.Video(str(video_path), format='mp4')},
+                                       step=logger.event, commit=False)
+            values['eval/env_steps_total'] = eval_steps
+            elapsed = elapsed_prior + time.monotonic()-start_time
+            values['system/sps'] = step/max(elapsed, 1e-6)
+            values['system/sps_recent_10s'] = reporter.recent_sps
+            values['system/elapsed_seconds'] = elapsed
+            values.update({'timing/'+key+'_seconds': value for key,value in timings.items()})
+            tick = time.monotonic()
+            logger.log(values)
+            progress = {'train_env_steps': step, 'event': logger.event, 'episode': episode_id,
+                        'eval_env_steps': eval_steps, 'status': 'running'}
+            write_json(directory/'progress.json', progress)
+            timings['logging'] += time.monotonic()-tick
+            final = step == budget
+            if final or step == stop or requested_signal or step % config['recording']['checkpoint']['every_env_steps'] == 0:
+                reporter.update(phase='checkpoint')
+                tick = time.monotonic()
+                state = {'schema_version': 1, 'method': method, 'stage': stage, 'training_seed': seed,
+                         'budget': budget, 'config_sha256': config_sha,
+                         'implementation_sha256': implementation['sha256'],
+                         'hardware': hardware,
+                         'train_env_steps': step, 'episodes': episode_id, 'eval_env_steps': eval_steps,
+                         'elapsed_seconds': elapsed, 'event': logger.event, 'wandb_run_id': logger.run.id,
+                         'agent': agent.checkpoint_state(), 'normalizer': normalizer.state_dict(),
+                         'replay': replay.state_dict(), 'rng': rng_state(),
+                         'environment': environment_state(env), 'evaluation_environment': environment_state(eval_env),
+                         'last_sampling': agent.last_sampling, 'replay_digest': replay.digest()}
+                state['timings'] = timings.copy()
+                index = save_checkpoint(directory/'checkpoints', state, final=final)
+                timings['checkpoint'] += time.monotonic()-tick
+                append_json(directory/'events.jsonl', {'kind': 'checkpoint', **index})
+            if requested_signal:
+                append_json(directory/'events.jsonl', {'kind': 'graceful_signal_pause',
+                            'signal': requested_signal[0], 'train_env_steps': step})
+                break
+        actual = agent.counters
+        expected = expected_counters(config, method, step)
+        for key, reference in [('critic_updates', 'critic_update_rounds'), ('actor_updates', 'actor_updates'),
+                               ('target_updates', 'target_updates'), ('temperature_updates', 'temperature_updates')]:
+            if actual[key] != expected[reference]:
+                raise ValueError('Update schedule count mismatch for '+key)
+        import torch
+        manifest.update(status='completed' if step == budget else 'paused_at_episode_boundary',
+                        train_env_steps=step, eval_env_steps=eval_steps, counters=actual,
+                        replay_digest=replay.digest(), elapsed_seconds=elapsed,
+                        last_sampling=agent.last_sampling, normalizer_count=normalizer.obs.count,
+                        timings=timings, cpu_peak_rss_bytes=resource.getrusage(resource.RUSAGE_SELF).ru_maxrss*1024,
+                        cuda_peak_allocated_bytes=torch.cuda.max_memory_allocated(),
+                        engineering_result='execution_only_not_performance_acceptance', **last_eval)
+        write_json(directory/'run.json', manifest)
+        progress['status'] = manifest['status']
+        write_json(directory/'progress.json', progress)
+        reporter.close(phase=manifest['status'])
+        reporter = None
+        logger.publish([directory/'run.json', directory/'resolved-config.json', directory/'task-config.yaml',
+                        directory/'evaluation.jsonl', directory/'checkpoints/index.json', directory/'terminal-progress.jsonl'],
+                       {'method': method, 'stage': stage, 'training_seed': seed, 'train_env_steps': step,
+                        'full_replay_checkpoint_storage': 'local_path_and_sha256_in_index'})
+        logger.finish({'execution_status': manifest['status'], 'final_train_env_steps': step,
+                       'final_eval_env_steps': eval_steps, **{'final_'+k: v for k, v in actual.items()},
+                       'engineering_result': manifest['engineering_result'], **last_eval})
+        return manifest
+    except BaseException as error:
+        failure = {'kind': 'incident', 'train_env_steps_observed': step, 'episodes_completed': episode_id,
+                   'error_type': type(error).__name__, 'message': str(error), 'traceback': traceback.format_exc(),
+                   'warning': 'Interactions after latest complete checkpoint cannot be erased by resume'}
+        append_json(directory/'events.jsonl', failure)
+        manifest.update(status='failed', incident=failure)
+        write_json(directory/'run.json', manifest)
+        if logger:
+            logger.finish({'execution_status': 'failed', 'incident': failure}, failed=True)
+        raise
+    finally:
+        if reporter is not None:
+            reporter.close(phase='failed')
+        for signum, handler in handlers.items():
+            signal.signal(signum, handler)
+        env.close()
+        eval_env.close()

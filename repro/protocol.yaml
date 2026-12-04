@@ -1,0 +1,323 @@
+# Provenance/audit only. Training values are read ONLY from configs/fetchpush.yaml.
+schema_version: 1
+config_path: configs/fetchpush.yaml
+stage_status: S1_candidate_with_disclosed_assumptions
+ready_for_s2: true
+ready_for_formal_training: false
+fully_faithful_table1_claim_allowed: false
+allowed_statuses:
+  - verified_user_scope
+  - verified_runtime
+  - verified_data
+  - verified_code
+  - conflict_selected
+  - engineering_choice
+  - numerical_guard_selected
+  - assumed_for_spred_comparison
+  - paper_reconstruction
+sources:
+  user_scope:
+    description: 本對話使用者指定的任務、五方法、GPU1、W&B、單一YAML及分階段執行要求
+  reproducer:
+    description: 明確標示的重現者工程或未公布設定選擇，不代表作者原配置
+  spred_main:
+    commit: 4a94e99da64523da66c07fa73355ab2bfb31b301
+    url: https://github.com/YujieZhu7/SPReD/tree/4a94e99da64523da66c07fa73355ab2bfb31b301
+    local_files: [SPReD.py, Standard_test.py, README.md, requirements.txt]
+  spred_paper:
+    url: https://proceedings.nips.cc/paper_files/paper/2025/file/7554259f1a08e2c679398722669c63c7-Paper-Conference.pdf
+    local_path: artifacts/s0/sources/spred-paper-2025.pdf
+    sections: ['3', '4', '5', '6', 'Table 1', 'Figure 1', 'Appendix C', 'Appendix D', 'Appendix E']
+  spred_supplement:
+    url: https://proceedings.nips.cc/paper_files/paper/2025/file/7554259f1a08e2c679398722669c63c7-Supplemental-Conference.zip
+    local_path: artifacts/s0/sources/spred-supplemental-2025.zip
+    diff_path: artifacts/s0/supplement-vs-main.patch
+  robotics_runtime:
+    package: gymnasium-robotics==1.2.4
+    evidence: artifacts/s0/reaccept-20261203/env-smoke.json
+    source_files: [gymnasium_robotics/envs/robot_env.py, gymnasium_robotics/envs/fetch/fetch_env.py]
+  main_data:
+    evidence: repro/data-manifest.json
+  td3_official:
+    commit: 34770ccdcb51df6f6c7d85c1ba7e40d71b940d16
+    url: https://github.com/sfujim/TD3/blob/34770ccdcb51df6f6c7d85c1ba7e40d71b940d16/TD3.py
+    local_path: artifacts/s1/sources/td3/TD3.py
+  qfilter_paper:
+    url: https://arxiv.org/pdf/1709.10089
+    sections: ['IV', 'Eq.6-8', 'V.B']
+  awac_paper:
+    url: https://arxiv.org/pdf/2006.09359
+    sections: ['Eq.13', 'Appendix B', 'Table II']
+  awac_official:
+    commit: ac45a9db24b89d97369bef302487273bcc3e3d84
+    url: https://github.com/rail-berkeley/rlkit/tree/ac45a9db24b89d97369bef302487273bcc3e3d84
+    local_path: artifacts/s1/sources/awac
+  rlpd_paper:
+    url: https://proceedings.mlr.press/v202/ball23a/ball23a.pdf
+    sections: ['4', 'Algorithm 1', 'Appendix B.2 Tables 1-2']
+  rlpd_official:
+    commit: c90fd4baf28c9c9ef40a81460a2e395092844f88
+    url: https://github.com/ikostrikov/rlpd/tree/c90fd4baf28c9c9ef40a81460a2e395092844f88
+    local_path: artifacts/s1/sources/rlpd
+bindings:
+  - selector: environment.num_envs
+    status: engineering_choice
+    sources: [user_scope, reproducer]
+    reason: 使用者要求32個CPU subprocess training envs，GPU批次選動作；屬獨立平行採樣候選，不回填單環境S3。
+  - selector: environment.seed_stride
+    status: engineering_choice
+    sources: [reproducer]
+    reason: 各lane使用training_seed加lane_index乘seed_stride，與training seeds的統計單位分開。
+  - selector: schema_version
+    status: engineering_choice
+    sources: [reproducer]
+    reason: 設定格式版本，不是算法參數。
+  - selector: experiment.*
+    status: verified_user_scope
+    sources: [user_scope]
+    reason: 固定FetchPush、五方法、固定示範且不得提前訓練；版本名稱為本次候選協議識別。
+  - selector: execution.*
+    status: engineering_choice
+    sources: [user_scope, reproducer, spred_main]
+    reason: 路徑與裝置由.env提供；seed所有RNG；保留未強制deterministic algorithms的公開碼行為並明列benchmark設定。
+  - selector: environment.*
+    status: verified_runtime
+    sources: [robotics_runtime, spred_main]
+    reason: S0已實測v2原生MuJoCo、shape、reward、horizon及termination；不升版。
+  - selector: environment.initial_seeded_training_reset_discarded
+    status: verified_code
+    sources: [spred_main]
+    reason: Standard_test先reset(seed)後，while首集又reset；保留已丟棄的seeded reset。
+  - selector: demonstrations.*
+    status: verified_data
+    sources: [main_data, spred_main, spred_paper]
+    reason: Hash及5000筆／100段／20%成功以鎖定環境驗算；零pretrain與不對demo加HER由入口確認。
+  - selector: stages.*
+    status: engineering_choice
+    sources: [user_scope, reproducer]
+    reason: 1M正式預算及五seeds符合需求；作者seed列表未公布，0-4及獨立short/pilot seed預先指定。
+  - selector: evaluation.*
+    status: verified_code
+    sources: [spred_main, spred_paper, robotics_runtime]
+    reason: 每100個50步episode對應5000steps、25集末步is_success；逐seed固定bank，非跨training seed共用單bank。
+  - selector: evaluation.force_at_final_step
+    status: engineering_choice
+    sources: [user_scope, reproducer]
+    reason: 正式1M與原評估grid對齊；短interface不足5000步仍輸出最終diagnostic eval。
+  - selector: evaluation.formal_bank_record
+    status: engineering_choice
+    sources: [reproducer, robotics_runtime]
+    reason: 保存125個正式reset指紋；只作驗證，不從檔案注入goal改變env。
+  - selector: shared.*
+    status: verified_code
+    sources: [spred_main]
+    reason: 保留float32網路、float64 Welford population variance、clip、reset/next/HER統計更新與FIFO插入語義。
+  - selector: shared.replay.her.reward_achieved_goal
+    status: conflict_selected
+    sources: [spred_main, robotics_runtime, reproducer]
+    reason: 主profile明確保留作者current achieved goal，雖然env.step及demo reward用next achieved goal；不是未揭露的修正算法。
+  - selector: recording.*
+    status: engineering_choice
+    sources: [user_scope, reproducer]
+    reason: W&B online、terminal、可恢復checkpoint及固定代表影片為使用者要求與必要工程；S2才實作。
+  - selector: statistics.*
+    status: engineering_choice
+    sources: [user_scope, spred_paper, reproducer]
+    reason: training seed是統計單位；ddof、trailing窗口、t區間及0.05描述性尺度是已明列的重現者選擇。
+  - selector: methods.sprede.*
+    status: verified_code
+    sources: [spred_main, spred_paper]
+    reason: main入口與SPReD-E branch的網路、loss、batch、noise、update流程及Adam明示或框架預設值。
+  - selector: methods.sprede.target.tau
+    status: conflict_selected
+    sources: [spred_main, spred_paper]
+    reason: 選main的0.005，不選paper的0.001；不能宣稱來源完全一致。
+  - selector: methods.sprede.loss.lambda1
+    status: conflict_selected
+    sources: [spred_main, spred_paper, spred_supplement]
+    reason: main與paper一致，supplement大10倍；Table1究竟用哪版未知。
+  - selector: methods.sprede.numerical.*
+    status: numerical_guard_selected
+    sources: [reproducer, spred_main]
+    reason: 有界權重的穩定計算、beta零值慣例及NaN即停；S2必須證明正常區間forward與actor梯度保持作者語義，不得偷偷detach。
+  - selector: methods.td3.*
+    status: assumed_for_spred_comparison
+    sources: [td3_official, spred_main, spred_paper, reproducer]
+    reason: 官方twin critics/Q1 actor；FetchPush batch/LR/gamma/episode schedule採SPReD任務配置，原TD3比較路徑未公布；不含demo與其統計。
+  - selector: methods.qfilter.*
+    status: paper_reconstruction
+    sources: [qfilter_paper, spred_paper, td3_official, reproducer]
+    reason: 依SPReD§3的full-demo期望與平方向量範數，採action sum、batch mean、嚴格大於；TD3/Q1是重建假設，絕非EnsQfilter換名。
+  - selector: methods.awac_r.*
+    status: assumed_for_spred_comparison
+    sources: [awac_paper, awac_official, spred_paper, reproducer]
+    reason: 依原文TableII的四層網路及manipulation beta與官方logprob update；取消pretraining、固定持續抽demo。比例與收集更新節奏未由SPReD公開。
+  - selector: methods.rlpd.*
+    status: assumed_for_spred_comparison
+    sources: [rlpd_paper, rlpd_official, spred_paper, reproducer]
+    reason: 原法10 critics/LayerNorm/50:50/G20保留；FetchPush暫轉用稀疏robotics的Adroit式三層及無entropy backup，非已查證的SPReD配置；entropy actor及其optimizer仍保留。
+decisions:
+  - id: D01_target_tau
+    selected_ref: methods.sprede.target.tau
+    paper_value: 0.001
+    code_value: 0.005
+    classification: paper_code_conflict
+    reason: main為可追溯起點，不依訓練成績選擇。
+  - id: D02_actor_lambda1
+    selected_ref: methods.sprede.loss.lambda1
+    paper_value: 0.001
+    code_value: 'main=0.001; supplement=0.01'
+    classification: author_source_conflict
+    reason: 選main與paper一致值；不聲稱知道Table1入口。
+  - id: D03_her_reward_time
+    selected_ref: shared.replay.her.reward_achieved_goal
+    paper_value: not_explicit_at_transition_time
+    code_value: current_observation_achieved_goal
+    classification: disclosed_legacy_semantics
+    reason: 主profile保留公開碼；若日後改next，必須新版本，不加額外消融或擇優。
+  - id: D04_bootstrap
+    selected_ref: environment.bootstrap_mask
+    code_value: 'main=terminated_only; supplement=terminated_or_truncated_for_online'
+    classification: author_source_conflict
+    reason: 選main及continuing task語義；時間截斷不關bootstrap。
+  - id: D05_warmup_unit
+    selected_ref: methods.sprede.schedule.warmup_unit
+    paper_value: collecting_10NR_initial_transitions_unit_ambiguous
+    code_value: replay_length_including_her_strictly_greater_than_10240
+    classification: code_selected
+    reason: 首次更新5150真實steps，不改成10240 env steps。
+  - id: D06_update_cadence
+    selected_ref: methods.sprede.schedule.critic_rounds_per_trigger
+    paper_value: two_critics_once_actor_per_iteration_iteration_unit_ambiguous
+    code_value: two_critic_rounds_per_episode
+    classification: code_selected
+    reason: warmup後critic UTD約0.04，不是每env step兩次。
+  - id: D07_weight_gradient
+    selected_ref: methods.sprede.loss.detach_weight
+    code_value: false
+    classification: code_selected
+    reason: 原碼有weight到actor的gradient；不得套用AWAC的detach慣例。
+  - id: D08_qfilter_reduction
+    selected_ref: methods.qfilter.loss.bc_batch_reduction
+    paper_value: 'SPReD§3 full-demo expectation; original Q-filter Eq8 sum'
+    code_value: EnsQfilter_accepted_only_mean_not_target_method
+    classification: paper_reconstruction
+    reason: 選SPReD文中full-demo expectation，action dimension用sum；不選accepted-only mean或原文ND總和，lambda2尺度差異完整揭露。
+  - id: D09_qfilter_base
+    selected_ref: methods.qfilter.network.num_critics
+    paper_value: original_qfilter_ddpg_single_point_vs_spred_td3_context
+    code_value: no_target_qfilter_implementation
+    classification: assumption
+    reason: 暫定TD3 twin、filter用Q1；原比較是否如此未知。
+  - id: D10_awac_beta
+    selected_ref: methods.awac_r.loss.beta
+    paper_value: 'AWAC AppendixB manipulation=0.3; MuJoCo benchmarks=1.0'
+    code_value: official_mujoco_example_sweep_overrides_beta_to_2
+    classification: domain_transfer_assumption
+    reason: FetchPush屬manipulation，優先原文0.3；不把官方locomotion範例beta當FetchPush作者設定。
+  - id: D11_awac_sampling
+    selected_ref: methods.awac_r.sampling.online
+    paper_value: 'AWAC total batch=1024; SPReD AWAC-r resampling ratio unpublished'
+    code_value: no_spred_awac_r_code
+    classification: assumption
+    reason: 保留原AWAC總batch1024，固定128demo及896online；不是初始放一次demo後隨online稀釋。
+  - id: D12_awac_architecture
+    selected_ref: methods.awac_r.network.critic_hidden_dims
+    paper_value: AWAC_TableII_four_layers_for_actor_and_q
+    code_value: official_mujoco_example_actor_four_q_two
+    classification: source_selection_assumption
+    reason: 網路優先原文TableII，不強制所有方法兩層。
+  - id: D13_awac_schedule
+    selected_ref: methods.awac_r.schedule.mode
+    code_value: official_example_batched_collection_and_training_with_roughly_one_update_per_step
+    classification: adapter_assumption
+    reason: 選per-env-step一輪更新、1000步warmup；原範例的分批收集／更新burst時序不聲稱完全保留。
+  - id: D14_rlpd_utd
+    selected_ref: methods.rlpd.schedule.critic_rounds_per_trigger
+    paper_value: original_RLPD_state_based_G20
+    code_value: 'original CLI default1; original README state based examples20; SPReD FetchPush unknown'
+    classification: high_impact_assumption
+    reason: 暫採原法推薦20但絕不稱SPReD已確認值；與SPReD慢更新差500倍，必須在S3估算成本並保留忠實性缺口。
+  - id: D15_rlpd_depth
+    selected_ref: methods.rlpd.network.critic_hidden_dims
+    paper_value: 'RLPD Table2 sparse Adroit=3 layers; locomotion=2'
+    code_value: configs_rlpd_default_two_layers
+    classification: domain_transfer_assumption
+    reason: 暫採稀疏robotics Adroit式三層；不是FetchPush-specific證據。
+  - id: D16_rlpd_entropy_backup
+    selected_ref: methods.rlpd.target.entropy_backup
+    paper_value: 'RLPD Table2 Adroit=false; locomotion=true'
+    code_value: learner_default_true
+    classification: domain_transfer_assumption
+    reason: 與三層相同理由選Adroit式無entropy backup，仍保留原actor entropy及temperature更新，未加入新temperature方法。
+  - id: D17_evaluation_bank
+    selected_ref: evaluation.bank_scope
+    code_value: training_seed_plus_100_seeded_reset_discard_then_25_sequential_resets
+    classification: code_selected
+    reason: 五方法在同training seed共用bank，五個training seeds彼此bank不同。
+  - id: D18_training_seeds
+    selected_ref: stages.formal.seeds
+    paper_value: five_seeds_list_unpublished
+    classification: predeclared_reproducer_choice
+    reason: 固定0-4；pilot與短跑獨立，不依表現挑seed。
+  - id: D19_sd
+    selected_ref: statistics.primary_sd_ddof
+    paper_value: sd_ddof_unpublished
+    classification: predeclared_reproducer_choice
+    reason: 主報sample SD，另附population SD，不擇近論文者。25集整數grid的條件推算支持paper可能用ddof0，但原統計腳本與是否raw endpoint未確認，不能當成已查證。
+  - id: D20_awac_density
+    selected_ref: methods.awac_r.network.actor_distribution
+    code_value: RLKit_GaussianPolicy_has_tanh_mean_but_unsquashed_Normal_density
+    classification: official_method_selected
+    reason: demo有24%action分量在邊界；Gaussian logprob有限，不自行加arctanh或裁切demonstrations。
+  - id: D21_td3_no_demo
+    selected_ref: methods.td3.demo.initialize_normalizer
+    paper_value: TD3_uses_no_demonstrations
+    classification: scope_constraint
+    reason: resolved TD3不含demo路徑或statistics；S2再驗證實際loader未讀取demo。
+  - id: D22_zero_iqr
+    selected_ref: methods.sprede.numerical.zero_beta_rule
+    code_value: division_by_zero_unprotected
+    classification: numerical_guard_selected
+    reason: beta=0取正advantage權重1、否則0；正常beta保持作者forward與gradient，S2以必要測試驗證。
+fidelity_gaps:
+  - id: G01_author_execution_version
+    severity: high
+    status: unresolved_original_setting
+    affects: [sprede, td3, qfilter, awac_r, rlpd]
+    detail: Table1使用main或supplement入口不明，lambda1與bootstrap有實質差異。
+  - id: G02_missing_baseline_implementations
+    severity: high
+    status: resolved_as_explicit_candidate_assumptions_not_verified_author_values
+    affects: [td3, qfilter, awac_r, rlpd]
+    detail: 四個目標baseline本地缺碼；S1已定義可移植／重建配置，S2尚未實作或驗證。
+  - id: G03_awac_fetchpush_protocol
+    severity: high
+    status: unresolved_original_setting
+    affects: [awac_r]
+    detail: 原比較的beta、架構、持續resample比例、warmup、收集更新節奏及eval action rule未公布。
+  - id: G04_rlpd_fetchpush_protocol
+    severity: high
+    status: unresolved_original_setting
+    affects: [rlpd]
+    detail: 原比較的UTD、depth、entropy backup與warmup未公布；本候選的20與三層／false是原法稀疏robotics轉用假設，不能從SPReD耗時圖反推出確值。
+  - id: G05_qfilter_identity_and_loss_scale
+    severity: high
+    status: unresolved_original_setting
+    affects: [qfilter]
+    detail: 原比較的DDPG或TD3、critic選擇、strict comparison與BC分母未知；本文重建不是現有EnsQfilter，也不偽裝為作者原碼。
+  - id: G06_legacy_her_reward
+    severity: high
+    status: disclosed_selected_code_behavior
+    affects: [sprede, td3, qfilter, awac_r, rlpd]
+    detail: 為公開碼追溯性保留current achieved goal HER reward；與locked env及demo的next-goal reward不一致，必須在最終報告揭露。
+  - id: G07_seed_sd_smoothing
+    severity: medium
+    status: unresolved_original_setting
+    affects: [sprede, td3, qfilter, awac_r, rlpd]
+    detail: 作者training seeds、SD ddof與5-point方向／padding未公開；重現者已預先固定口徑。
+  - id: G08_baseline_runtime_port
+    severity: medium
+    status: pending_s2_validation
+    affects: [awac_r, rlpd]
+    detail: 原RLPD為JAX、預計PyTorch移植；初始化與RNG不可宣稱bitwise相同。AWAC沿官方GaussianPolicy，不假設所有方法同policy family。

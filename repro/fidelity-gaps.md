@@ -1,0 +1,30 @@
+# S1 忠實性缺口
+
+S1工程／文件驗收通過，不等於已取得所有作者設定。以下欄位已選定單一候選，沒有未解析的訓練null，但未知的原比較值仍屬未知；未根據任何訓練成績選參數。
+
+| ID | 影響 | 狀態 | 缺口 |
+| --- | --- | --- | --- |
+| G01_author_execution_version | sprede, td3, qfilter, awac_r, rlpd | unresolved_original_setting | Table1使用main或supplement入口不明，lambda1與bootstrap有實質差異。 |
+| G02_missing_baseline_implementations | td3, qfilter, awac_r, rlpd | resolved_as_explicit_candidate_assumptions_not_verified_author_values | 四個目標baseline本地缺碼；S1已定義可移植／重建配置，S2已實作候選並通過更新／資料流／恢復測試；原作者特定配置仍未確認。 |
+| G03_awac_fetchpush_protocol | awac_r | unresolved_original_setting | 原比較的beta、架構、持續resample比例、warmup、收集更新節奏及eval action rule未公布。 |
+| G04_rlpd_fetchpush_protocol | rlpd | unresolved_original_setting | 原比較的UTD、depth、entropy backup與warmup未公布；本候選的20與三層／false是原法稀疏robotics轉用假設，不能從SPReD耗時圖反推出確值。 |
+| G05_qfilter_identity_and_loss_scale | qfilter | unresolved_original_setting | 原比較的DDPG或TD3、critic選擇、strict comparison與BC分母未知；本文重建不是現有EnsQfilter，也不偽裝為作者原碼。 |
+| G06_legacy_her_reward | sprede, td3, qfilter, awac_r, rlpd | disclosed_selected_code_behavior | 為公開碼追溯性保留current achieved goal HER reward；與locked env及demo的next-goal reward不一致，必須在最終報告揭露。 |
+| G07_seed_sd_smoothing | sprede, td3, qfilter, awac_r, rlpd | unresolved_original_setting | 作者training seeds、SD ddof與5-point方向／padding未公開；重現者已預先固定口徑。 |
+| G08_baseline_runtime_port | awac_r, rlpd | s2_semantics_validated_original_runtime_not_bitwise | 原RLPD為JAX，S2已完成PyTorch移植與語義驗收；初始化與RNG不可宣稱和JAX bitwise相同。AWAC沿官方GaussianPolicy，不假設所有方法同policy family。 |
+
+## S2與正式比較的條件
+
+S2已完成：候選五方法、單一YAML及Bash、W&B online、資料流／梯度／replay／HER／checkpoint恢復均已驗收。TD3實際loader不開demo且normalizer從0開始。可進S3的20k短跑；1k介面與synthetic更新並非性能重現。
+
+S3短跑／pilot／成本估算現已完成工程驗收，設定仍未凍結，不能直接進S4。若原比較設定仍無法查明，後續最多主張「公開碼／原法重建下的部分重現」，即使平均值接近或超過論文也不改變此判斷。
+
+若S2遇到必須改變本候選的語義，建立新版本並更新來源／測試，不自行把baseline改成同critic數、同UTD或同policy。數值修補與算法語義修正分開記錄，不新增本任務之外的controlled ablations。
+
+## S3實測後仍需揭露的事項
+
+- 200k／seed1001結果0.04／0.40／0.08／0.08／0.96，只作pilot診斷，不能與Table1的1M／5seed直接判定成功或失敗。SPReD-E梯度非零，但末次大多demo weights為0；原因仍未確認。
+- AWAC-r的Q值有低於bounded-reward理論回報範圍的偏移，CPU固定checkpoint探針mean Q約-138.48。raw/clipped target action配對mean Q差僅約-0.012，無法證明clipping是主因。保留run與診斷，不換分布、不做Q clipping或調參；原FetchPush AWAC-r配置仍未知。
+- RLPD早期學習遠快於論文曲線，並未消除G04配置缺口。其G20／10 critics／LayerNorm／50:50實際counter已驗證，但仍是明列的原法移植候選。
+- RLPD pilot中斷後用140k完整checkpoint另建非正式fork，保留原145.1k分支並計入額外5128–5150次training與1250次eval互動。不能將其稱作精確200k物理互動，更不能沿用這種說法滿足S4精確1M。lineage與重疊數值一致證據見`artifacts/s3/recovery-*.json`。
+- S3工程PASS且沒有已確認需要修改算法的程式錯誤；忠實性缺口與估值疑點不因此視為已解決。進S4前應明列能主張的重現等級，不能以完整忠實重現命名候選配置。

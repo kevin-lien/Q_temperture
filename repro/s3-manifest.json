@@ -1,0 +1,1484 @@
+{
+  "status": "PASS",
+  "stage": "s3",
+  "config_sha256": "f6be656962f317e3a49b7036b83257e0cc0a37f74cd319ab1176efe82c2c2ff2",
+  "completed_at": "2026-12-04T00:59:25.007590+08:00",
+  "implementation_sha256": "dc1a4fdf38dacd5a7beda1d62a0d91cc6d3b6f81505f4008578006e6992c67db",
+  "short": {
+    "status": "PASS",
+    "stage": "s3_short",
+    "config_sha256": "f6be656962f317e3a49b7036b83257e0cc0a37f74cd319ab1176efe82c2c2ff2",
+    "implementation_sha256": "dc1a4fdf38dacd5a7beda1d62a0d91cc6d3b6f81505f4008578006e6992c67db",
+    "runs": [
+      {
+        "status": "PASS",
+        "method": "sprede",
+        "stage": "short",
+        "training_seed": 1000,
+        "train_env_steps": 20000,
+        "eval_env_steps": 5000,
+        "counters": {
+          "critic_updates": 596,
+          "actor_updates": 298,
+          "target_updates": 298,
+          "temperature_updates": 0
+        },
+        "final_success_rate": 0.08,
+        "wandb_url": "https://wandb.ai/kevinboyulien-national-taiwan-university/spred-fetchpush/runs/dtt0305b",
+        "wandb_run_id": "dtt0305b",
+        "directory": "/home/kevinlien/Q_temperture/artifacts/s3/short/s3-main-reconstruction-v1/sprede-seed1000",
+        "elapsed_seconds": 65.71920804493129,
+        "timings": {
+          "reset": 0.4723528712056577,
+          "policy": 7.966901699546725,
+          "environment": 36.484649574616924,
+          "replay_normalization_her": 1.1144524421542883,
+          "updates": 6.848254623822868,
+          "evaluation": 12.031201742356643,
+          "logging": 0.38509938190691173,
+          "checkpoint": 0.4721646059770137
+        },
+        "cpu_peak_rss_bytes": 1734529024,
+        "cuda_peak_allocated_bytes": 82828288,
+        "checkpoint_bytes": 40801438,
+        "videos": [
+          {
+            "step": 10000,
+            "path": "/home/kevinlien/Q_temperture/artifacts/s3/short/s3-main-reconstruction-v1/sprede-seed1000/evaluation-step10000.mp4",
+            "frames": 50,
+            "bytes": 41674
+          },
+          {
+            "step": 20000,
+            "path": "/home/kevinlien/Q_temperture/artifacts/s3/short/s3-main-reconstruction-v1/sprede-seed1000/evaluation-step20000.mp4",
+            "frames": 50,
+            "bytes": 40272
+          }
+        ],
+        "heartbeat_count": 6,
+        "heartbeat_window_min": 9.99959540204145,
+        "heartbeat_window_max": 10.000389758963138,
+        "actor_zero_gradient_fraction": 0.0,
+        "q_mean_final": -1.8219718933105469,
+        "bc_weight_mean_final": 0.000288533978164196,
+        "bc_accept_fraction_final": null,
+        "reference_clean_pause_steps": []
+      },
+      {
+        "status": "PASS",
+        "method": "sprede",
+        "stage": "short",
+        "training_seed": 1000,
+        "train_env_steps": 20000,
+        "eval_env_steps": 5000,
+        "counters": {
+          "critic_updates": 596,
+          "actor_updates": 298,
+          "target_updates": 298,
+          "temperature_updates": 0
+        },
+        "final_success_rate": 0.08,
+        "wandb_url": "https://wandb.ai/kevinboyulien-national-taiwan-university/spred-fetchpush/runs/40o3v1q1",
+        "wandb_run_id": "40o3v1q1",
+        "directory": "/home/kevinlien/Q_temperture/artifacts/s3/resume-check/s3-main-reconstruction-v1/sprede-seed1000",
+        "elapsed_seconds": 65.77628936804831,
+        "timings": {
+          "reset": 0.4678394850343466,
+          "policy": 7.969636433757842,
+          "environment": 36.49966251011938,
+          "replay_normalization_her": 1.0932820888701826,
+          "updates": 6.70893657929264,
+          "evaluation": 12.160082623828202,
+          "logging": 0.4805655521340668,
+          "checkpoint": 0.28125986410304904
+        },
+        "cpu_peak_rss_bytes": 1758081024,
+        "cuda_peak_allocated_bytes": 82828288,
+        "checkpoint_bytes": 40801438,
+        "videos": [
+          {
+            "step": 10000,
+            "path": "/home/kevinlien/Q_temperture/artifacts/s3/resume-check/s3-main-reconstruction-v1/sprede-seed1000/evaluation-step10000.mp4",
+            "frames": 50,
+            "bytes": 41674
+          },
+          {
+            "step": 20000,
+            "path": "/home/kevinlien/Q_temperture/artifacts/s3/resume-check/s3-main-reconstruction-v1/sprede-seed1000/evaluation-step20000.mp4",
+            "frames": 50,
+            "bytes": 40272
+          }
+        ],
+        "heartbeat_count": 6,
+        "heartbeat_window_min": 9.99973496189341,
+        "heartbeat_window_max": 10.000298590166494,
+        "actor_zero_gradient_fraction": 0.0,
+        "q_mean_final": -1.8219718933105469,
+        "bc_weight_mean_final": 0.000288533978164196,
+        "bc_accept_fraction_final": null,
+        "resume_matches_continuous_exactly": true
+      },
+      {
+        "status": "PASS",
+        "method": "awac_r",
+        "stage": "short",
+        "training_seed": 1000,
+        "train_env_steps": 20000,
+        "eval_env_steps": 5000,
+        "counters": {
+          "critic_updates": 19001,
+          "actor_updates": 19001,
+          "target_updates": 19001,
+          "temperature_updates": 0
+        },
+        "final_success_rate": 0.16,
+        "wandb_url": "https://wandb.ai/kevinboyulien-national-taiwan-university/spred-fetchpush/runs/t8v6ttob",
+        "wandb_run_id": "t8v6ttob",
+        "directory": "/home/kevinlien/Q_temperture/artifacts/s3/short/s3-main-reconstruction-v1/awac_r-seed1000",
+        "elapsed_seconds": 291.02671280899085,
+        "timings": {
+          "reset": 0.47844844846986234,
+          "policy": 15.727442433359101,
+          "environment": 42.07502735150047,
+          "replay_normalization_her": 1.3054185283835977,
+          "updates": 217.38114686100744,
+          "evaluation": 13.036172256805003,
+          "logging": 0.44823699351400137,
+          "checkpoint": 0.4459073911421001
+        },
+        "cpu_peak_rss_bytes": 1472360448,
+        "cuda_peak_allocated_bytes": 45167104,
+        "checkpoint_bytes": 36537316,
+        "videos": [
+          {
+            "step": 10000,
+            "path": "/home/kevinlien/Q_temperture/artifacts/s3/short/s3-main-reconstruction-v1/awac_r-seed1000/evaluation-step10000.mp4",
+            "frames": 50,
+            "bytes": 33765
+          },
+          {
+            "step": 20000,
+            "path": "/home/kevinlien/Q_temperture/artifacts/s3/short/s3-main-reconstruction-v1/awac_r-seed1000/evaluation-step20000.mp4",
+            "frames": 50,
+            "bytes": 24801
+          }
+        ],
+        "heartbeat_count": 29,
+        "heartbeat_window_min": 9.999466391047463,
+        "heartbeat_window_max": 10.000460376031697,
+        "actor_zero_gradient_fraction": 0.0,
+        "q_mean_final": -33.409141540527344,
+        "bc_weight_mean_final": 1.0,
+        "bc_accept_fraction_final": null,
+        "reference_clean_pause_steps": []
+      },
+      {
+        "status": "PASS",
+        "method": "awac_r",
+        "stage": "short",
+        "training_seed": 1000,
+        "train_env_steps": 20000,
+        "eval_env_steps": 5000,
+        "counters": {
+          "critic_updates": 19001,
+          "actor_updates": 19001,
+          "target_updates": 19001,
+          "temperature_updates": 0
+        },
+        "final_success_rate": 0.16,
+        "wandb_url": "https://wandb.ai/kevinboyulien-national-taiwan-university/spred-fetchpush/runs/ttjdym49",
+        "wandb_run_id": "ttjdym49",
+        "directory": "/home/kevinlien/Q_temperture/artifacts/s3/resume-check/s3-main-reconstruction-v1/awac_r-seed1000",
+        "elapsed_seconds": 305.34728155704215,
+        "timings": {
+          "reset": 0.46915357862599194,
+          "policy": 15.766842391341925,
+          "environment": 41.647146105766296,
+          "replay_normalization_her": 1.2871188200078905,
+          "updates": 231.87612367980182,
+          "evaluation": 13.291794575983658,
+          "logging": 0.43604662199504673,
+          "checkpoint": 0.2591682730708271
+        },
+        "cpu_peak_rss_bytes": 1489854464,
+        "cuda_peak_allocated_bytes": 45167104,
+        "checkpoint_bytes": 36537380,
+        "videos": [
+          {
+            "step": 10000,
+            "path": "/home/kevinlien/Q_temperture/artifacts/s3/resume-check/s3-main-reconstruction-v1/awac_r-seed1000/evaluation-step10000.mp4",
+            "frames": 50,
+            "bytes": 33765
+          },
+          {
+            "step": 20000,
+            "path": "/home/kevinlien/Q_temperture/artifacts/s3/resume-check/s3-main-reconstruction-v1/awac_r-seed1000/evaluation-step20000.mp4",
+            "frames": 50,
+            "bytes": 24801
+          }
+        ],
+        "heartbeat_count": 29,
+        "heartbeat_window_min": 9.999607202131301,
+        "heartbeat_window_max": 10.00043643382378,
+        "actor_zero_gradient_fraction": 0.0,
+        "q_mean_final": -33.409141540527344,
+        "bc_weight_mean_final": 1.0,
+        "bc_accept_fraction_final": null,
+        "resume_matches_continuous_exactly": true
+      },
+      {
+        "status": "PASS",
+        "method": "qfilter",
+        "stage": "short",
+        "training_seed": 1000,
+        "train_env_steps": 20000,
+        "eval_env_steps": 5000,
+        "counters": {
+          "critic_updates": 596,
+          "actor_updates": 298,
+          "target_updates": 298,
+          "temperature_updates": 0
+        },
+        "final_success_rate": 0.08,
+        "wandb_url": "https://wandb.ai/kevinboyulien-national-taiwan-university/spred-fetchpush/runs/7kflnlwl",
+        "wandb_run_id": "7kflnlwl",
+        "directory": "/home/kevinlien/Q_temperture/artifacts/s3/short/s3-main-reconstruction-v1/qfilter-seed1000",
+        "elapsed_seconds": 64.15393778518774,
+        "timings": {
+          "reset": 0.45048597967252135,
+          "policy": 7.807882252847776,
+          "environment": 35.969670680584386,
+          "replay_normalization_her": 1.0803906237706542,
+          "updates": 6.583999423775822,
+          "evaluation": 11.545743368100375,
+          "logging": 0.3437770055606961,
+          "checkpoint": 0.39067333680577576
+        },
+        "cpu_peak_rss_bytes": 1393934336,
+        "cuda_peak_allocated_bytes": 31680512,
+        "checkpoint_bytes": 31219490,
+        "videos": [
+          {
+            "step": 10000,
+            "path": "/home/kevinlien/Q_temperture/artifacts/s3/short/s3-main-reconstruction-v1/qfilter-seed1000/evaluation-step10000.mp4",
+            "frames": 50,
+            "bytes": 35197
+          },
+          {
+            "step": 20000,
+            "path": "/home/kevinlien/Q_temperture/artifacts/s3/short/s3-main-reconstruction-v1/qfilter-seed1000/evaluation-step20000.mp4",
+            "frames": 50,
+            "bytes": 43326
+          }
+        ],
+        "heartbeat_count": 6,
+        "heartbeat_window_min": 9.999248705105856,
+        "heartbeat_window_max": 10.000670974841341,
+        "actor_zero_gradient_fraction": 0.0,
+        "q_mean_final": -1.0567518472671509,
+        "bc_weight_mean_final": null,
+        "bc_accept_fraction_final": 0.1015625,
+        "reference_clean_pause_steps": []
+      },
+      {
+        "status": "PASS",
+        "method": "qfilter",
+        "stage": "short",
+        "training_seed": 1000,
+        "train_env_steps": 20000,
+        "eval_env_steps": 5000,
+        "counters": {
+          "critic_updates": 596,
+          "actor_updates": 298,
+          "target_updates": 298,
+          "temperature_updates": 0
+        },
+        "final_success_rate": 0.08,
+        "wandb_url": "https://wandb.ai/kevinboyulien-national-taiwan-university/spred-fetchpush/runs/4y3p8az3",
+        "wandb_run_id": "4y3p8az3",
+        "directory": "/home/kevinlien/Q_temperture/artifacts/s3/resume-check/s3-main-reconstruction-v1/qfilter-seed1000",
+        "elapsed_seconds": 66.2716132227797,
+        "timings": {
+          "reset": 0.4781963580753654,
+          "policy": 8.012486695079133,
+          "environment": 36.773292674915865,
+          "replay_normalization_her": 1.1002067439258099,
+          "updates": 6.963300740579143,
+          "evaluation": 12.17173651093617,
+          "logging": 0.36741473665460944,
+          "checkpoint": 0.24531750311143696
+        },
+        "cpu_peak_rss_bytes": 1404956672,
+        "cuda_peak_allocated_bytes": 31680512,
+        "checkpoint_bytes": 31219554,
+        "videos": [
+          {
+            "step": 10000,
+            "path": "/home/kevinlien/Q_temperture/artifacts/s3/resume-check/s3-main-reconstruction-v1/qfilter-seed1000/evaluation-step10000.mp4",
+            "frames": 50,
+            "bytes": 35197
+          },
+          {
+            "step": 20000,
+            "path": "/home/kevinlien/Q_temperture/artifacts/s3/resume-check/s3-main-reconstruction-v1/qfilter-seed1000/evaluation-step20000.mp4",
+            "frames": 50,
+            "bytes": 43326
+          }
+        ],
+        "heartbeat_count": 6,
+        "heartbeat_window_min": 9.999312550062314,
+        "heartbeat_window_max": 10.000867092050612,
+        "actor_zero_gradient_fraction": 0.0,
+        "q_mean_final": -1.0567518472671509,
+        "bc_weight_mean_final": null,
+        "bc_accept_fraction_final": 0.1015625,
+        "resume_matches_continuous_exactly": true
+      },
+      {
+        "status": "PASS",
+        "method": "td3",
+        "stage": "short",
+        "training_seed": 1000,
+        "train_env_steps": 20000,
+        "eval_env_steps": 5000,
+        "counters": {
+          "critic_updates": 596,
+          "actor_updates": 298,
+          "target_updates": 298,
+          "temperature_updates": 0
+        },
+        "final_success_rate": 0.08,
+        "wandb_url": "https://wandb.ai/kevinboyulien-national-taiwan-university/spred-fetchpush/runs/mod4qami",
+        "wandb_run_id": "mod4qami",
+        "directory": "/home/kevinlien/Q_temperture/artifacts/s3/short/s3-main-reconstruction-v1/td3-seed1000",
+        "elapsed_seconds": 65.34113576402888,
+        "timings": {
+          "reset": 0.4638014400843531,
+          "policy": 7.838247488485649,
+          "environment": 38.15309169748798,
+          "replay_normalization_her": 1.0897667289245874,
+          "updates": 4.6618080153129995,
+          "evaluation": 12.410222755977884,
+          "logging": 0.3473792034201324,
+          "checkpoint": 0.3875957259442657
+        },
+        "cpu_peak_rss_bytes": 1379549184,
+        "cuda_peak_allocated_bytes": 31346688,
+        "checkpoint_bytes": 31169314,
+        "videos": [
+          {
+            "step": 10000,
+            "path": "/home/kevinlien/Q_temperture/artifacts/s3/short/s3-main-reconstruction-v1/td3-seed1000/evaluation-step10000.mp4",
+            "frames": 50,
+            "bytes": 36223
+          },
+          {
+            "step": 20000,
+            "path": "/home/kevinlien/Q_temperture/artifacts/s3/short/s3-main-reconstruction-v1/td3-seed1000/evaluation-step20000.mp4",
+            "frames": 50,
+            "bytes": 49582
+          }
+        ],
+        "heartbeat_count": 6,
+        "heartbeat_window_min": 9.99958397098817,
+        "heartbeat_window_max": 10.00029987981543,
+        "actor_zero_gradient_fraction": 0.0,
+        "q_mean_final": -1.0660966634750366,
+        "bc_weight_mean_final": null,
+        "bc_accept_fraction_final": null,
+        "reference_clean_pause_steps": []
+      },
+      {
+        "status": "PASS",
+        "method": "td3",
+        "stage": "short",
+        "training_seed": 1000,
+        "train_env_steps": 20000,
+        "eval_env_steps": 5000,
+        "counters": {
+          "critic_updates": 596,
+          "actor_updates": 298,
+          "target_updates": 298,
+          "temperature_updates": 0
+        },
+        "final_success_rate": 0.08,
+        "wandb_url": "https://wandb.ai/kevinboyulien-national-taiwan-university/spred-fetchpush/runs/7cqhnk63",
+        "wandb_run_id": "7cqhnk63",
+        "directory": "/home/kevinlien/Q_temperture/artifacts/s3/resume-check/s3-main-reconstruction-v1/td3-seed1000",
+        "elapsed_seconds": 65.94397520204075,
+        "timings": {
+          "reset": 0.4509993416722864,
+          "policy": 7.87787665752694,
+          "environment": 38.27470872551203,
+          "replay_normalization_her": 1.088246222352609,
+          "updates": 4.82578355493024,
+          "evaluation": 12.67554796882905,
+          "logging": 0.3430887572467327,
+          "checkpoint": 0.23752692202106118
+        },
+        "cpu_peak_rss_bytes": 1396494336,
+        "cuda_peak_allocated_bytes": 31346688,
+        "checkpoint_bytes": 31169378,
+        "videos": [
+          {
+            "step": 10000,
+            "path": "/home/kevinlien/Q_temperture/artifacts/s3/resume-check/s3-main-reconstruction-v1/td3-seed1000/evaluation-step10000.mp4",
+            "frames": 50,
+            "bytes": 36223
+          },
+          {
+            "step": 20000,
+            "path": "/home/kevinlien/Q_temperture/artifacts/s3/resume-check/s3-main-reconstruction-v1/td3-seed1000/evaluation-step20000.mp4",
+            "frames": 50,
+            "bytes": 49582
+          }
+        ],
+        "heartbeat_count": 6,
+        "heartbeat_window_min": 9.999789285007864,
+        "heartbeat_window_max": 10.000217312015593,
+        "actor_zero_gradient_fraction": 0.0,
+        "q_mean_final": -1.0660966634750366,
+        "bc_weight_mean_final": null,
+        "bc_accept_fraction_final": null,
+        "resume_matches_continuous_exactly": true
+      },
+      {
+        "status": "PASS",
+        "method": "rlpd",
+        "stage": "short",
+        "training_seed": 1000,
+        "train_env_steps": 20000,
+        "eval_env_steps": 5000,
+        "counters": {
+          "critic_updates": 300000,
+          "actor_updates": 15000,
+          "target_updates": 300000,
+          "temperature_updates": 15000
+        },
+        "final_success_rate": 0.12,
+        "wandb_url": "https://wandb.ai/kevinboyulien-national-taiwan-university/spred-fetchpush/runs/jvh75i47",
+        "wandb_run_id": "jvh75i47",
+        "directory": "/home/kevinlien/Q_temperture/artifacts/s3/short/s3-main-reconstruction-v1/rlpd-seed1000",
+        "elapsed_seconds": 1860.750023650704,
+        "timings": {
+          "reset": 0.4761779105756432,
+          "policy": 13.988155632279813,
+          "environment": 41.027785246726125,
+          "replay_normalization_her": 1.2740669175982475,
+          "updates": 1789.0636792895384,
+          "evaluation": 13.773629350354895,
+          "logging": 0.43593615875579417,
+          "checkpoint": 0.5462585669010878
+        },
+        "cpu_peak_rss_bytes": 1558700032,
+        "cuda_peak_allocated_bytes": 74123776,
+        "checkpoint_bytes": 51994882,
+        "videos": [
+          {
+            "step": 10000,
+            "path": "/home/kevinlien/Q_temperture/artifacts/s3/short/s3-main-reconstruction-v1/rlpd-seed1000/evaluation-step10000.mp4",
+            "frames": 50,
+            "bytes": 48330
+          },
+          {
+            "step": 20000,
+            "path": "/home/kevinlien/Q_temperture/artifacts/s3/short/s3-main-reconstruction-v1/rlpd-seed1000/evaluation-step20000.mp4",
+            "frames": 50,
+            "bytes": 32819
+          }
+        ],
+        "heartbeat_count": 186,
+        "heartbeat_window_min": 9.99977862695232,
+        "heartbeat_window_max": 10.026992022059858,
+        "actor_zero_gradient_fraction": 0.0,
+        "q_mean_final": -44.713592529296875,
+        "bc_weight_mean_final": null,
+        "bc_accept_fraction_final": null,
+        "reference_clean_pause_steps": [
+          6150,
+          8250
+        ]
+      },
+      {
+        "status": "PASS",
+        "method": "rlpd",
+        "stage": "short",
+        "training_seed": 1000,
+        "train_env_steps": 20000,
+        "eval_env_steps": 5000,
+        "counters": {
+          "critic_updates": 300000,
+          "actor_updates": 15000,
+          "target_updates": 300000,
+          "temperature_updates": 15000
+        },
+        "final_success_rate": 0.12,
+        "wandb_url": "https://wandb.ai/kevinboyulien-national-taiwan-university/spred-fetchpush/runs/nqstmh7o",
+        "wandb_run_id": "nqstmh7o",
+        "directory": "/home/kevinlien/Q_temperture/artifacts/s3/resume-check/s3-main-reconstruction-v1/rlpd-seed1000",
+        "elapsed_seconds": 1825.0796853748616,
+        "timings": {
+          "reset": 0.4712743500713259,
+          "policy": 13.835800000466406,
+          "environment": 40.63600450870581,
+          "replay_normalization_her": 1.2379716760478914,
+          "updates": 1753.7772975082044,
+          "evaluation": 14.086599784903228,
+          "logging": 0.4119589871261269,
+          "checkpoint": 0.3186918590217829
+        },
+        "cpu_peak_rss_bytes": 1578962944,
+        "cuda_peak_allocated_bytes": 74123776,
+        "checkpoint_bytes": 51994882,
+        "videos": [
+          {
+            "step": 10000,
+            "path": "/home/kevinlien/Q_temperture/artifacts/s3/resume-check/s3-main-reconstruction-v1/rlpd-seed1000/evaluation-step10000.mp4",
+            "frames": 50,
+            "bytes": 48330
+          },
+          {
+            "step": 20000,
+            "path": "/home/kevinlien/Q_temperture/artifacts/s3/resume-check/s3-main-reconstruction-v1/rlpd-seed1000/evaluation-step20000.mp4",
+            "frames": 50,
+            "bytes": 32819
+          }
+        ],
+        "heartbeat_count": 182,
+        "heartbeat_window_min": 9.999835913069546,
+        "heartbeat_window_max": 10.000151573913172,
+        "actor_zero_gradient_fraction": 0.0,
+        "q_mean_final": -44.713592529296875,
+        "bc_weight_mean_final": null,
+        "bc_accept_fraction_final": null,
+        "resume_matches_continuous_exactly": true
+      }
+    ],
+    "training_env_interactions": 200000,
+    "evaluation_env_interactions": 50000,
+    "all_five_resume_states_exact": true,
+    "performance_reproduction_pass": false
+  },
+  "pilot": [
+    {
+      "status": "PASS",
+      "method": "sprede",
+      "stage": "pilot",
+      "training_seed": 1001,
+      "train_env_steps": 200000,
+      "eval_env_steps": 50000,
+      "counters": {
+        "critic_updates": 7796,
+        "actor_updates": 3898,
+        "target_updates": 3898,
+        "temperature_updates": 0
+      },
+      "final_success_rate": 0.04,
+      "wandb_url": "https://wandb.ai/kevinboyulien-national-taiwan-university/spred-fetchpush/runs/kdkau0f7",
+      "wandb_run_id": "kdkau0f7",
+      "directory": "/home/kevinlien/Q_temperture/artifacts/s3/pilot/s3-main-reconstruction-v1/sprede-seed1001",
+      "elapsed_seconds": 713.0946278660558,
+      "timings": {
+        "reset": 5.2676020571962,
+        "policy": 81.58364338078536,
+        "environment": 377.4970381434541,
+        "replay_normalization_her": 11.334384442074224,
+        "updates": 91.0092991006095,
+        "evaluation": 113.71647819457576,
+        "logging": 4.438230027677491,
+        "checkpoint": 29.431997919688
+      },
+      "cpu_peak_rss_bytes": 3140763648,
+      "cuda_peak_allocated_bytes": 82828288,
+      "checkpoint_bytes": 290673310,
+      "videos": [
+        {
+          "step": 50000,
+          "path": "/home/kevinlien/Q_temperture/artifacts/s3/pilot/s3-main-reconstruction-v1/sprede-seed1001/evaluation-step50000.mp4",
+          "frames": 50,
+          "bytes": 46290
+        },
+        {
+          "step": 100000,
+          "path": "/home/kevinlien/Q_temperture/artifacts/s3/pilot/s3-main-reconstruction-v1/sprede-seed1001/evaluation-step100000.mp4",
+          "frames": 50,
+          "bytes": 40264
+        },
+        {
+          "step": 200000,
+          "path": "/home/kevinlien/Q_temperture/artifacts/s3/pilot/s3-main-reconstruction-v1/sprede-seed1001/evaluation-step200000.mp4",
+          "frames": 50,
+          "bytes": 45302
+        }
+      ],
+      "heartbeat_count": 71,
+      "heartbeat_window_min": 8.894856641069055,
+      "heartbeat_window_max": 11.105423914035782,
+      "actor_zero_gradient_fraction": 0.0,
+      "q_mean_final": -7.990230083465576,
+      "bc_weight_mean_final": 0.004765136167407036,
+      "bc_accept_fraction_final": null
+    },
+    {
+      "status": "PASS",
+      "method": "awac_r",
+      "stage": "pilot",
+      "training_seed": 1001,
+      "train_env_steps": 200000,
+      "eval_env_steps": 50000,
+      "counters": {
+        "critic_updates": 199001,
+        "actor_updates": 199001,
+        "target_updates": 199001,
+        "temperature_updates": 0
+      },
+      "final_success_rate": 0.4,
+      "wandb_url": "https://wandb.ai/kevinboyulien-national-taiwan-university/spred-fetchpush/runs/ytbck992",
+      "wandb_run_id": "ytbck992",
+      "directory": "/home/kevinlien/Q_temperture/artifacts/s3/pilot/s3-main-reconstruction-v1/awac_r-seed1001",
+      "elapsed_seconds": 3097.517383514205,
+      "timings": {
+        "reset": 4.889937470899895,
+        "policy": 164.03419317584485,
+        "environment": 442.1459858294111,
+        "replay_normalization_her": 13.4092764290981,
+        "updates": 2315.0039331915323,
+        "evaluation": 124.31627051276155,
+        "logging": 4.70005314075388,
+        "checkpoint": 28.317682845750824
+      },
+      "cpu_peak_rss_bytes": 2894905344,
+      "cuda_peak_allocated_bytes": 45167104,
+      "checkpoint_bytes": 283995172,
+      "videos": [
+        {
+          "step": 50000,
+          "path": "/home/kevinlien/Q_temperture/artifacts/s3/pilot/s3-main-reconstruction-v1/awac_r-seed1001/evaluation-step50000.mp4",
+          "frames": 50,
+          "bytes": 45837
+        },
+        {
+          "step": 100000,
+          "path": "/home/kevinlien/Q_temperture/artifacts/s3/pilot/s3-main-reconstruction-v1/awac_r-seed1001/evaluation-step100000.mp4",
+          "frames": 50,
+          "bytes": 44762
+        },
+        {
+          "step": 200000,
+          "path": "/home/kevinlien/Q_temperture/artifacts/s3/pilot/s3-main-reconstruction-v1/awac_r-seed1001/evaluation-step200000.mp4",
+          "frames": 50,
+          "bytes": 43108
+        }
+      ],
+      "heartbeat_count": 310,
+      "heartbeat_window_min": 9.829987276811153,
+      "heartbeat_window_max": 10.169994234107435,
+      "actor_zero_gradient_fraction": 0.0,
+      "q_mean_final": -140.79718017578125,
+      "bc_weight_mean_final": 1.0,
+      "bc_accept_fraction_final": null
+    },
+    {
+      "status": "PASS",
+      "method": "qfilter",
+      "stage": "pilot",
+      "training_seed": 1001,
+      "train_env_steps": 200000,
+      "eval_env_steps": 50000,
+      "counters": {
+        "critic_updates": 7796,
+        "actor_updates": 3898,
+        "target_updates": 3898,
+        "temperature_updates": 0
+      },
+      "final_success_rate": 0.08,
+      "wandb_url": "https://wandb.ai/kevinboyulien-national-taiwan-university/spred-fetchpush/runs/355a5ct9",
+      "wandb_run_id": "355a5ct9",
+      "directory": "/home/kevinlien/Q_temperture/artifacts/s3/pilot/s3-main-reconstruction-v1/qfilter-seed1001",
+      "elapsed_seconds": 709.4840058248956,
+      "timings": {
+        "reset": 5.030115880770609,
+        "policy": 81.26471648202278,
+        "environment": 381.0610796902329,
+        "replay_normalization_her": 11.250185985816643,
+        "updates": 84.93982356810011,
+        "evaluation": 114.81150796171278,
+        "logging": 4.068605906330049,
+        "checkpoint": 28.28143335552886
+      },
+      "cpu_peak_rss_bytes": 2814844928,
+      "cuda_peak_allocated_bytes": 31680512,
+      "checkpoint_bytes": 280446690,
+      "videos": [
+        {
+          "step": 50000,
+          "path": "/home/kevinlien/Q_temperture/artifacts/s3/pilot/s3-main-reconstruction-v1/qfilter-seed1001/evaluation-step50000.mp4",
+          "frames": 50,
+          "bytes": 38908
+        },
+        {
+          "step": 100000,
+          "path": "/home/kevinlien/Q_temperture/artifacts/s3/pilot/s3-main-reconstruction-v1/qfilter-seed1001/evaluation-step100000.mp4",
+          "frames": 50,
+          "bytes": 36729
+        },
+        {
+          "step": 200000,
+          "path": "/home/kevinlien/Q_temperture/artifacts/s3/pilot/s3-main-reconstruction-v1/qfilter-seed1001/evaluation-step200000.mp4",
+          "frames": 50,
+          "bytes": 45336
+        }
+      ],
+      "heartbeat_count": 71,
+      "heartbeat_window_min": 9.902778477873653,
+      "heartbeat_window_max": 10.09703964414075,
+      "actor_zero_gradient_fraction": 0.0,
+      "q_mean_final": -8.06525707244873,
+      "bc_weight_mean_final": null,
+      "bc_accept_fraction_final": 0.3125
+    },
+    {
+      "status": "PASS",
+      "method": "td3",
+      "stage": "pilot",
+      "training_seed": 1001,
+      "train_env_steps": 200000,
+      "eval_env_steps": 50000,
+      "counters": {
+        "critic_updates": 7796,
+        "actor_updates": 3898,
+        "target_updates": 3898,
+        "temperature_updates": 0
+      },
+      "final_success_rate": 0.08,
+      "wandb_url": "https://wandb.ai/kevinboyulien-national-taiwan-university/spred-fetchpush/runs/h4eqvhsm",
+      "wandb_run_id": "h4eqvhsm",
+      "directory": "/home/kevinlien/Q_temperture/artifacts/s3/pilot/s3-main-reconstruction-v1/td3-seed1001",
+      "elapsed_seconds": 702.686228747014,
+      "timings": {
+        "reset": 4.907851486699656,
+        "policy": 80.81949365860783,
+        "environment": 398.29062276589684,
+        "replay_normalization_her": 11.191686084493995,
+        "updates": 56.60534160397947,
+        "evaluation": 119.85128333838657,
+        "logging": 4.010446937289089,
+        "checkpoint": 28.089640638325363
+      },
+      "cpu_peak_rss_bytes": 2809303040,
+      "cuda_peak_allocated_bytes": 31346688,
+      "checkpoint_bytes": 279985698,
+      "videos": [
+        {
+          "step": 50000,
+          "path": "/home/kevinlien/Q_temperture/artifacts/s3/pilot/s3-main-reconstruction-v1/td3-seed1001/evaluation-step50000.mp4",
+          "frames": 50,
+          "bytes": 38769
+        },
+        {
+          "step": 100000,
+          "path": "/home/kevinlien/Q_temperture/artifacts/s3/pilot/s3-main-reconstruction-v1/td3-seed1001/evaluation-step100000.mp4",
+          "frames": 50,
+          "bytes": 44695
+        },
+        {
+          "step": 200000,
+          "path": "/home/kevinlien/Q_temperture/artifacts/s3/pilot/s3-main-reconstruction-v1/td3-seed1001/evaluation-step200000.mp4",
+          "frames": 50,
+          "bytes": 39539
+        }
+      ],
+      "heartbeat_count": 70,
+      "heartbeat_window_min": 9.585586146917194,
+      "heartbeat_window_max": 10.414191053947434,
+      "actor_zero_gradient_fraction": 0.0,
+      "q_mean_final": -7.3244171142578125,
+      "bc_weight_mean_final": null,
+      "bc_accept_fraction_final": null
+    },
+    {
+      "status": "PASS",
+      "method": "rlpd",
+      "stage": "pilot",
+      "training_seed": 1001,
+      "train_env_steps": 200000,
+      "eval_env_steps": 50000,
+      "counters": {
+        "critic_updates": 3900000,
+        "actor_updates": 195000,
+        "target_updates": 3900000,
+        "temperature_updates": 195000
+      },
+      "final_success_rate": 0.96,
+      "wandb_url": "https://wandb.ai/kevinboyulien-national-taiwan-university/spred-fetchpush/runs/2eoh6qfo",
+      "wandb_run_id": "2eoh6qfo",
+      "directory": "/home/kevinlien/Q_temperture/artifacts/s3/pilot/s3-main-reconstruction-v1/rlpd-seed1001",
+      "elapsed_seconds": 24350.9498603791,
+      "timings": {
+        "reset": 5.098633960122243,
+        "policy": 180.9366280825343,
+        "environment": 452.9167019063607,
+        "replay_normalization_her": 13.259639173047617,
+        "updates": 23531.665328430012,
+        "evaluation": 132.89583508647047,
+        "logging": 4.84779401589185,
+        "checkpoint": 28.15041307755746
+      },
+      "cpu_peak_rss_bytes": 3111665664,
+      "cuda_peak_allocated_bytes": 74123776,
+      "checkpoint_bytes": 299910658,
+      "videos": [
+        {
+          "step": 50000,
+          "path": "/home/kevinlien/Q_temperture/artifacts/s3/pilot/s3-main-reconstruction-v1/rlpd-seed1001/evaluation-step50000.mp4",
+          "frames": 50,
+          "bytes": 27006
+        },
+        {
+          "step": 100000,
+          "path": "/home/kevinlien/Q_temperture/artifacts/s3/pilot/s3-main-reconstruction-v1/rlpd-seed1001/evaluation-step100000.mp4",
+          "frames": 50,
+          "bytes": 37633
+        },
+        {
+          "step": 200000,
+          "path": "/home/kevinlien/Q_temperture/artifacts/s3/pilot/s3-main-reconstruction-v1/rlpd-seed1001/evaluation-step200000.mp4",
+          "frames": 50,
+          "bytes": 41403
+        }
+      ],
+      "heartbeat_count": 2435,
+      "heartbeat_window_min": 9.992453179089352,
+      "heartbeat_window_max": 10.007462728070095,
+      "actor_zero_gradient_fraction": 0.0,
+      "q_mean_final": -35.41505432128906,
+      "bc_weight_mean_final": null,
+      "bc_accept_fraction_final": null
+    }
+  ],
+  "semantic_tests": {
+    "status": "PASS",
+    "tests": 12,
+    "failures": 0,
+    "errors": 0,
+    "elapsed_seconds": 6.608123060083017,
+    "hardware": {
+      "physical_gpu_uuid": "GPU-c8a07b96-f3f6-7cf0-a329-3ec69caa4a7e",
+      "logical_device": "cuda:0",
+      "nvidia_smi": "GPU-c8a07b96-f3f6-7cf0-a329-3ec69caa4a7e, NVIDIA GeForce RTX 4070 Ti, 580.173.02",
+      "python": "3.8.20",
+      "packages": {
+        "torch": "2.2.2+cu121",
+        "numpy": "1.24.4",
+        "mujoco": "2.3.7",
+        "gym": "0.26.2",
+        "gymnasium": "0.29.1",
+        "gymnasium-robotics": "1.2.4",
+        "wandb": "0.19.11",
+        "PyYAML": "6.0.2"
+      },
+      "torch": "2.2.2+cu121",
+      "cuda_runtime": "12.1",
+      "torch_threads": 1
+    },
+    "not_a_performance_reproduction": true,
+    "details": {
+      "normalization": {
+        "td3_initial_count": 0,
+        "demo_initial_count": 5000,
+        "author_transform_exact": true
+      },
+      "numeric_safeguards": {
+        "empty_filter_zero": true,
+        "full_demo_denominator": true,
+        "normal_regime_author_weight_and_gradient_exact": true,
+        "zero_iqr_and_exp_overflow_finite": true
+      },
+      "her": {
+        "legacy_current_goal_preserved": true,
+        "next_goal_difference_detected": true,
+        "truncation_bootstraps": true,
+        "termination_does_not_bootstrap": true
+      },
+      "author_sprede_parity": {
+        "critic_rounds": 2,
+        "actor_rounds": 1,
+        "max_parameter_absolute_difference": 0.0,
+        "global_rng_consumption_exact": true,
+        "rtol": 1e-05,
+        "atol": 2e-07
+      },
+      "rlpd": {
+        "independent_critics": 10,
+        "layernorm_matches_scalar_reference": true,
+        "stable_saturated_tanh_log_probability": true,
+        "critic_to_actor_updates": 20
+      },
+      "five_method_updates": {
+        "sprede": {
+          "first_trigger_metrics": {
+            "critic_loss": 1.7950739860534668,
+            "critic_grad_norm": 7.007628917694092,
+            "q_mean": -1.3162637948989868,
+            "q_std": 0.5961889624595642,
+            "q_min": -3.878098487854004,
+            "q_max": 0.44693005084991455,
+            "target_q_mean": -1.4368324279785156,
+            "target_q_std": 0.6055959463119507,
+            "target_q_min": -2.8334174156188965,
+            "target_q_max": 0.27556735277175903,
+            "weight_mean": 0.0007162746042013168,
+            "weight_zero_fraction": 0.75,
+            "weight_one_fraction": 0.0,
+            "beta_min": 1.7407828569412231,
+            "beta_max": 13.742327690124512,
+            "beta_zero_count": 0,
+            "bc_loss": 0.00027133553521707654,
+            "actor_grad_norm": 2.321677857253235e-05,
+            "actor_loss": 0.0009865097235888243
+          },
+          "updates_after_one_trigger": {
+            "critic_updates": 2,
+            "actor_updates": 1,
+            "target_updates": 1,
+            "temperature_updates": 0
+          },
+          "sampling": {
+            "online_count": 1024,
+            "online_row_ids_sha256": "86ce5be7f680752a63689343353ffcd4ba48a2dd2769b1f5612129a41bebf723",
+            "demo_count": 128,
+            "demo_row_ids_sha256": "e2fbf5430acbfbe1bf8f956c7facc5f2d8025228a473aedc21fdfe07c4807e60"
+          },
+          "next_update_after_optimizer_rng_resume_exact": true
+        },
+        "awac_r": {
+          "first_trigger_metrics": {
+            "critic_loss": 1.3092690706253052,
+            "actor_loss": 261.74676513671875,
+            "critic_grad_norm": 1.8644609451293945,
+            "actor_grad_norm": 403.02752685546875,
+            "q_mean": 4.178228846285492e-05,
+            "q_std": 0.00031947315437719226,
+            "q_min": -0.0007131350575946271,
+            "q_max": 0.0008599418797530234,
+            "target_q_mean": -0.6545144319534302,
+            "target_q_std": 0.47559911012649536,
+            "target_q_min": -1.0005998611450195,
+            "target_q_max": 0.0001714225800242275,
+            "weight_mean": 1.0,
+            "weight_max": 1.000430941581726
+          },
+          "updates_after_one_trigger": {
+            "critic_updates": 1,
+            "actor_updates": 1,
+            "target_updates": 1,
+            "temperature_updates": 0
+          },
+          "sampling": {
+            "online_count": 896,
+            "online_row_ids_sha256": "59bddea5c639cda88c1667f929824202d84c0a5c922b5e51b8c4d37a79abeb30",
+            "demo_count": 128,
+            "demo_row_ids_sha256": "c0e98e4a0a0a92e525f80d8a4ae55a2a75a31f5830ccc980029e618d2af48817"
+          },
+          "next_update_after_optimizer_rng_resume_exact": true
+        },
+        "qfilter": {
+          "first_trigger_metrics": {
+            "critic_loss": 0.9987850189208984,
+            "critic_grad_norm": 2.3365683555603027,
+            "q_mean": -0.7914077639579773,
+            "q_std": 0.17621859908103943,
+            "q_min": -1.419804334640503,
+            "q_max": -0.3999660909175873,
+            "target_q_mean": -0.7639002203941345,
+            "target_q_std": 0.47956007719039917,
+            "target_q_min": -1.299976110458374,
+            "target_q_max": 0.06984185427427292,
+            "accepted_demo_fraction": 0.2578125,
+            "bc_loss": 0.2772074341773987,
+            "actor_grad_norm": 0.004575029481202364,
+            "actor_loss": 0.003192414529621601
+          },
+          "updates_after_one_trigger": {
+            "critic_updates": 2,
+            "actor_updates": 1,
+            "target_updates": 1,
+            "temperature_updates": 0
+          },
+          "sampling": {
+            "online_count": 1024,
+            "online_row_ids_sha256": "86ce5be7f680752a63689343353ffcd4ba48a2dd2769b1f5612129a41bebf723",
+            "demo_count": 128,
+            "demo_row_ids_sha256": "e2fbf5430acbfbe1bf8f956c7facc5f2d8025228a473aedc21fdfe07c4807e60"
+          },
+          "next_update_after_optimizer_rng_resume_exact": true
+        },
+        "td3": {
+          "first_trigger_metrics": {
+            "critic_loss": 0.5002932548522949,
+            "critic_grad_norm": 1.1971291303634644,
+            "q_mean": -0.7910743951797485,
+            "q_std": 0.17615938186645508,
+            "q_min": -1.3912770748138428,
+            "q_max": -0.4069710373878479,
+            "target_q_mean": -0.7695021033287048,
+            "target_q_std": 0.47700509428977966,
+            "target_q_min": -1.3061085939407349,
+            "target_q_max": 0.08704755455255508,
+            "actor_grad_norm": 0.07226186245679855,
+            "actor_loss": 1.025347113609314
+          },
+          "updates_after_one_trigger": {
+            "critic_updates": 2,
+            "actor_updates": 1,
+            "target_updates": 1,
+            "temperature_updates": 0
+          },
+          "sampling": {
+            "online_count": 1024,
+            "online_row_ids_sha256": "67feacdbdebb68d2cb907e648e36beea544eca2c564ba855319d2c22153eb6b9",
+            "demo_count": 0
+          },
+          "next_update_after_optimizer_rng_resume_exact": true
+        },
+        "rlpd": {
+          "first_trigger_metrics": {
+            "critic_loss": 0.5405182242393494,
+            "actor_loss": -1.1117563247680664,
+            "temperature_loss": 4.353376865386963,
+            "temperature": 0.9997000694274902,
+            "entropy": 2.353376865386963,
+            "critic_grad_norm": 2.091843366622925,
+            "actor_grad_norm": 3.290954113006592,
+            "temperature_grad_norm": 4.353376865386963,
+            "q_mean": -1.2442890405654907,
+            "q_std": 0.4149382412433624,
+            "q_min": -2.529789924621582,
+            "q_max": 0.15870101749897003,
+            "target_q_mean": -1.133913516998291,
+            "target_q_std": 0.6879191398620605,
+            "target_q_min": -2.7797064781188965,
+            "target_q_max": 0.49699077010154724
+          },
+          "updates_after_one_trigger": {
+            "critic_updates": 20,
+            "actor_updates": 1,
+            "target_updates": 20,
+            "temperature_updates": 1
+          },
+          "sampling": {
+            "online_count": 128,
+            "online_row_ids_sha256": "39ddb671595b0891f716bc257eaf134a4a524d97e9dd2115f9f1607c12237e42",
+            "demo_count": 128,
+            "demo_row_ids_sha256": "1fcc85a0df90bbf4a8fa0e93a00a38789a5f816fbdde0db4ead2bd117444e38c"
+          },
+          "next_update_after_optimizer_rng_resume_exact": true
+        }
+      },
+      "real_environment": {
+        "boundary_resume_next_50_transitions_exact": true,
+        "evaluation_seed_bank_with_policy_actions_matches": true,
+        "diagnostic_env_interactions": 1450,
+        "training_rng_and_normalizer_unchanged_by_eval": true
+      },
+      "schedules": {
+        "sprede": {
+          "first_update_env_step": 5150,
+          "critic_update_rounds": 39796,
+          "actor_updates": 19898,
+          "target_updates": 19898,
+          "temperature_updates": 0,
+          "note": "A round updates the method's full critic set; not a count of individual critic optimizers."
+        },
+        "awac_r": {
+          "first_update_env_step": 1000,
+          "critic_update_rounds": 999001,
+          "actor_updates": 999001,
+          "target_updates": 999001,
+          "temperature_updates": 0,
+          "note": "A round updates the method's full critic set; not a count of individual critic optimizers."
+        },
+        "qfilter": {
+          "first_update_env_step": 5150,
+          "critic_update_rounds": 39796,
+          "actor_updates": 19898,
+          "target_updates": 19898,
+          "temperature_updates": 0,
+          "note": "A round updates the method's full critic set; not a count of individual critic optimizers."
+        },
+        "td3": {
+          "first_update_env_step": 5150,
+          "critic_update_rounds": 39796,
+          "actor_updates": 19898,
+          "target_updates": 19898,
+          "temperature_updates": 0,
+          "note": "A round updates the method's full critic set; not a count of individual critic optimizers."
+        },
+        "rlpd": {
+          "first_update_env_step": 5001,
+          "critic_update_rounds": 19900000,
+          "actor_updates": 995000,
+          "target_updates": 19900000,
+          "temperature_updates": 995000,
+          "note": "A round updates the method's full critic set; not a count of individual critic optimizers."
+        }
+      },
+      "point_q_actor_and_filter": {
+        "td3_actor_independent_of_q2": true,
+        "qfilter_actor_and_mask_independent_of_q2": true
+      },
+      "terminal_progress": {
+        "timer_runs_during_stalled_training_and_evaluation": true,
+        "no_rng_changes": true,
+        "production_interval_seconds": 10,
+        "speed_unit": "real training environment steps per wall-clock second"
+      }
+    },
+    "config_sha256": "f6be656962f317e3a49b7036b83257e0cc0a37f74cd319ab1176efe82c2c2ff2",
+    "implementation_sha256": "dc1a4fdf38dacd5a7beda1d62a0d91cc6d3b6f81505f4008578006e6992c67db"
+  },
+  "interaction_accounting": {
+    "accepted_trajectory_train_env_steps": 1200000,
+    "accepted_trajectory_eval_env_steps": 300000,
+    "physical_training_interactions_lower_bound": 1205128,
+    "physical_training_interactions_upper_bound": 1205150,
+    "physical_training_interactions_exact": false,
+    "physical_evaluation_interactions": 301250,
+    "preflight_diagnostic_interactions_excluded": 1450,
+    "synthetic_storage_or_performance_probe_interactions": 0
+  },
+  "recovery_lineage": {
+    "prepared": true,
+    "stage": "s3",
+    "method": "rlpd",
+    "training_seed": 1001,
+    "recovery_type": "explicit_nonformal_checkpoint_fork_new_tracking_run",
+    "parent_wandb_run_id": "wmz9omvs",
+    "parent_wandb_url": "https://wandb.ai/kevinboyulien-national-taiwan-university/spred-fetchpush/runs/wmz9omvs",
+    "parent_archive": "/home/kevinlien/Q_temperture/artifacts/s3/interrupted-attempts/s3-main-reconstruction-v1/rlpd-seed1001-attempt1",
+    "checkpoint_step": 140000,
+    "source_checkpoint_sha256": "889960f2686b0cd70e5480adf7d97bd9ef27b84bafe3eda4e8eddfd7ebd3fea1",
+    "inherited_trajectory_train_steps": 140000,
+    "new_training_interactions_required": 60000,
+    "parent_observed_train_steps_lower_bound": 145128,
+    "parent_observed_train_steps_upper_bound": 145150,
+    "discarded_training_interactions_lower_bound": 5128,
+    "discarded_training_interactions_upper_bound": 5150,
+    "discarded_evaluation_interactions": 1250,
+    "algorithm_or_hyperparameter_changes": false,
+    "formal_1m_result": false,
+    "origin_of_external_termination": "unconfirmed; supervising command exited 143, no clean pause marker",
+    "accepted_trajectory_steps_target": 200000,
+    "physical_interactions_are_not_exactly_200000": true,
+    "new_wandb_run_id": "2eoh6qfo",
+    "new_wandb_url": "https://wandb.ai/kevinboyulien-national-taiwan-university/spred-fetchpush/runs/2eoh6qfo",
+    "fork_checkpoint_sha256": "b3c83e90b7d1bbc0dbf1606be8d73b43484aa145093881ffb771f38e6c000a85",
+    "model_optimizer_normalizer_replay_rng_environment_copied_exactly": true,
+    "prefix_metrics_sha256": "86752fe547dc7dd34c6abc3f3e23bfdd4bcacbc2abeda1f3557c8c1ed447e4a9",
+    "prefix_evaluation_sha256": "725a0061a577f2be654c2f897e025c2d2d59f1974bdaa46288206f52167d7a6d"
+  },
+  "pilot_diagnostics": {
+    "sprede": {
+      "method": "sprede",
+      "seed": 1001,
+      "step": 200000,
+      "final_success_rate": 0.04,
+      "actor_update_count": 3898,
+      "zero_actor_gradient_updates": 0,
+      "zero_iqr_events": 0,
+      "final_weight_mean": 0.004765136167407036,
+      "final_zero_weight_fraction": 0.9140625,
+      "final_beta_min": 0.7894992828369141,
+      "final_beta_max": 6.273931980133057,
+      "episode0": {
+        "training_seed": 1001,
+        "train_env_steps": 200000,
+        "episode": 0,
+        "success": 0.0,
+        "steps": 50,
+        "return": -50.0,
+        "terminated": false,
+        "truncated": true,
+        "policy_action_rule": "deterministic_actor",
+        "reset_observation_sha256": "aca4182095a93a520b70534da989e7d82162f7c658e2228cbd9bd7fd48dfdcdf",
+        "goal": [
+          1.3491171959764294,
+          0.7989724680200249,
+          0.424699749459536
+        ]
+      },
+      "video_review": "first/middle/final frames show an unsuccessful push in the declared fixed first evaluation episode",
+      "interpretation": "Finite, nonzero gradients and no zero-IQR event. Most demo weights are zero at the endpoint; this is a measured diagnostic, not proof of a causal explanation.",
+      "response": "Retain the full low-result run. No hyperparameters or algorithm changes; not a formal 1M reproduction result."
+    },
+    "awac_r": {
+      "method": "awac_r",
+      "seed": 1001,
+      "step": 200000,
+      "diagnostic_device": "cpu",
+      "probe_seed": 999,
+      "batch_size": 1024,
+      "no_environment_interactions": true,
+      "no_model_or_optimizer_updates": true,
+      "gamma": 0.99,
+      "bounded_reward_discounted_return_range": [
+        -100,
+        0
+      ],
+      "policy_std": [
+        0.30929964780807495,
+        0.3365994989871979,
+        0.2888455390930176,
+        0.27764442563056946
+      ],
+      "sampled_action_component_outside_bounds_fraction": 0.0341796875,
+      "sampled_action_any_component_outside_bounds_fraction": 0.12890625,
+      "data_q_min_mean": -138.48114013671875,
+      "data_q_fraction_below_minus_100": 0.734375,
+      "target_next_q_raw_mean": -137.68051147460938,
+      "target_next_q_clipped_mean": -137.66876220703125,
+      "target_next_q_raw_minus_clipped_mean": -0.011743977665901184,
+      "interpretation": "Finite critic values extend below the bounded-reward return range. Unclipped Gaussian target samples can be outside executed action support; paired Q predictions measure sensitivity, not proof of a causal explanation.",
+      "source_rule": "S1 explicitly selected official-style unclipped Gaussian samples for critic policy queries; original SPReD FetchPush AWAC-r configuration remains unknown.",
+      "response": "No Q clipping, distribution replacement, resampling change or hyperparameter tuning was applied.",
+      "paired_clipping_probe_note": "Mean Q difference is about -0.012, too small to explain the overall value shift by itself. Root cause remains unconfirmed; no algorithm change is justified by this probe alone."
+    }
+  },
+  "all_five_resume_states_exact": true,
+  "terminal_interval_seconds": 10,
+  "source_preservation": {
+    "original_tracked_files_unchanged": 27,
+    "old_conda_environments_unchanged": 3,
+    "head": "4a94e99da64523da66c07fa73355ab2bfb31b301"
+  },
+  "wandb": [
+    {
+      "url": "https://wandb.ai/kevinboyulien-national-taiwan-university/spred-fetchpush/runs/dtt0305b",
+      "run_id": "dtt0305b",
+      "remote_verified": true,
+      "eval_points": 4,
+      "artifacts": [
+        "fetchpush-run-dtt0305b:v0",
+        "run-dtt0305b-history:v0"
+      ]
+    },
+    {
+      "url": "https://wandb.ai/kevinboyulien-national-taiwan-university/spred-fetchpush/runs/40o3v1q1",
+      "run_id": "40o3v1q1",
+      "remote_verified": true,
+      "eval_points": 4,
+      "artifacts": [
+        "fetchpush-run-40o3v1q1:v0",
+        "fetchpush-run-40o3v1q1:v1",
+        "run-40o3v1q1-history:v0"
+      ]
+    },
+    {
+      "url": "https://wandb.ai/kevinboyulien-national-taiwan-university/spred-fetchpush/runs/t8v6ttob",
+      "run_id": "t8v6ttob",
+      "remote_verified": true,
+      "eval_points": 4,
+      "artifacts": [
+        "fetchpush-run-t8v6ttob:v0",
+        "run-t8v6ttob-history:v0"
+      ]
+    },
+    {
+      "url": "https://wandb.ai/kevinboyulien-national-taiwan-university/spred-fetchpush/runs/ttjdym49",
+      "run_id": "ttjdym49",
+      "remote_verified": true,
+      "eval_points": 4,
+      "artifacts": [
+        "fetchpush-run-ttjdym49:v0",
+        "fetchpush-run-ttjdym49:v1",
+        "run-ttjdym49-history:v0"
+      ]
+    },
+    {
+      "url": "https://wandb.ai/kevinboyulien-national-taiwan-university/spred-fetchpush/runs/7kflnlwl",
+      "run_id": "7kflnlwl",
+      "remote_verified": true,
+      "eval_points": 4,
+      "artifacts": [
+        "fetchpush-run-7kflnlwl:v0",
+        "run-7kflnlwl-history:v0"
+      ]
+    },
+    {
+      "url": "https://wandb.ai/kevinboyulien-national-taiwan-university/spred-fetchpush/runs/4y3p8az3",
+      "run_id": "4y3p8az3",
+      "remote_verified": true,
+      "eval_points": 4,
+      "artifacts": [
+        "fetchpush-run-4y3p8az3:v0",
+        "fetchpush-run-4y3p8az3:v1",
+        "run-4y3p8az3-history:v0"
+      ]
+    },
+    {
+      "url": "https://wandb.ai/kevinboyulien-national-taiwan-university/spred-fetchpush/runs/mod4qami",
+      "run_id": "mod4qami",
+      "remote_verified": true,
+      "eval_points": 4,
+      "artifacts": [
+        "fetchpush-run-mod4qami:v0",
+        "run-mod4qami-history:v0"
+      ]
+    },
+    {
+      "url": "https://wandb.ai/kevinboyulien-national-taiwan-university/spred-fetchpush/runs/7cqhnk63",
+      "run_id": "7cqhnk63",
+      "remote_verified": true,
+      "eval_points": 4,
+      "artifacts": [
+        "fetchpush-run-7cqhnk63:v0",
+        "fetchpush-run-7cqhnk63:v1",
+        "run-7cqhnk63-history:v0"
+      ]
+    },
+    {
+      "url": "https://wandb.ai/kevinboyulien-national-taiwan-university/spred-fetchpush/runs/jvh75i47",
+      "run_id": "jvh75i47",
+      "remote_verified": true,
+      "eval_points": 4,
+      "artifacts": [
+        "fetchpush-run-jvh75i47:v0",
+        "fetchpush-run-jvh75i47:v1",
+        "fetchpush-run-jvh75i47:v2",
+        "run-jvh75i47-history:v0"
+      ]
+    },
+    {
+      "url": "https://wandb.ai/kevinboyulien-national-taiwan-university/spred-fetchpush/runs/nqstmh7o",
+      "run_id": "nqstmh7o",
+      "remote_verified": true,
+      "eval_points": 4,
+      "artifacts": [
+        "fetchpush-run-nqstmh7o:v0",
+        "fetchpush-run-nqstmh7o:v1",
+        "run-nqstmh7o-history:v0"
+      ]
+    },
+    {
+      "url": "https://wandb.ai/kevinboyulien-national-taiwan-university/spred-fetchpush/runs/kdkau0f7",
+      "run_id": "kdkau0f7",
+      "remote_verified": true,
+      "eval_points": 40,
+      "artifacts": [
+        "fetchpush-run-kdkau0f7:v0",
+        "run-kdkau0f7-history:v0"
+      ]
+    },
+    {
+      "url": "https://wandb.ai/kevinboyulien-national-taiwan-university/spred-fetchpush/runs/ytbck992",
+      "run_id": "ytbck992",
+      "remote_verified": true,
+      "eval_points": 40,
+      "artifacts": [
+        "fetchpush-run-ytbck992:v0",
+        "run-ytbck992-history:v0"
+      ]
+    },
+    {
+      "url": "https://wandb.ai/kevinboyulien-national-taiwan-university/spred-fetchpush/runs/355a5ct9",
+      "run_id": "355a5ct9",
+      "remote_verified": true,
+      "eval_points": 40,
+      "artifacts": [
+        "fetchpush-run-355a5ct9:v0",
+        "run-355a5ct9-history:v0"
+      ]
+    },
+    {
+      "url": "https://wandb.ai/kevinboyulien-national-taiwan-university/spred-fetchpush/runs/h4eqvhsm",
+      "run_id": "h4eqvhsm",
+      "remote_verified": true,
+      "eval_points": 40,
+      "artifacts": [
+        "fetchpush-run-h4eqvhsm:v0",
+        "run-h4eqvhsm-history:v0"
+      ]
+    },
+    {
+      "url": "https://wandb.ai/kevinboyulien-national-taiwan-university/spred-fetchpush/runs/2eoh6qfo",
+      "run_id": "2eoh6qfo",
+      "remote_verified": true,
+      "eval_points": 40,
+      "artifacts": [
+        "fetchpush-run-2eoh6qfo:v0"
+      ]
+    }
+  ],
+  "storage_probe": {
+    "rows": 1000000,
+    "replay_array_bytes": 479000000,
+    "serialized_bytes": 479993428,
+    "write_seconds": 1.7234295650850981,
+    "read_seconds": 1.0063831529114395,
+    "digest_match": true,
+    "training_env_interactions": 0,
+    "temporary_synthetic_binary_removed": true
+  },
+  "budget": {
+    "methods": [
+      {
+        "method": "sprede",
+        "steady_wall_sps": 274.5995871145433,
+        "interval_sps_p10": 252.72785230390656,
+        "interval_sps_p90": 301.06402826420987,
+        "formal_five_seeds_hours": 5.057869545555958
+      },
+      {
+        "method": "awac_r",
+        "steady_wall_sps": 63.78050024125452,
+        "interval_sps_p10": 59.45960955717054,
+        "interval_sps_p90": 69.17938706624916,
+        "formal_five_seeds_hours": 21.776073935377
+      },
+      {
+        "method": "qfilter",
+        "steady_wall_sps": 278.5852494498704,
+        "interval_sps_p10": 254.500462086068,
+        "interval_sps_p90": 302.4026042009225,
+        "formal_five_seeds_hours": 4.985507637721538
+      },
+      {
+        "method": "td3",
+        "steady_wall_sps": 278.72081437780105,
+        "interval_sps_p10": 258.96826549827443,
+        "interval_sps_p90": 297.0973327418022,
+        "formal_five_seeds_hours": 4.983082774027328
+      },
+      {
+        "method": "rlpd",
+        "steady_wall_sps": 8.043543067069347,
+        "interval_sps_p10": 7.854236072920854,
+        "interval_sps_p90": 8.222125885759137,
+        "formal_five_seeds_hours": 172.67128146240267
+      }
+    ],
+    "formal_25_runs_hours": 209.4738153550845,
+    "throughput_range_hours": [
+      202.8785030804975,
+      216.5076910640097
+    ],
+    "range_is_statistical_confidence_interval": false,
+    "includes_periodic_evaluation_and_checkpoint_in_observed_wall_sps": true,
+    "formal_training_interactions": 25000000,
+    "formal_eval_interactions": 6250000,
+    "full_final_checkpoint_estimate_bytes": 14360057640.0,
+    "caveat": "Extrapolation from accepted 100k-200k trajectory elapsed time; excludes lost-branch work and external idle time. Larger replay/checkpoint I/O and contention can change speed.",
+    "recovery_overhead_included": false
+  },
+  "plots": [
+    "/home/kevinlien/Q_temperture/artifacts/s3/figures/pilot-raw.png",
+    "/home/kevinlien/Q_temperture/artifacts/s3/figures/pilot-raw.pdf",
+    "/home/kevinlien/Q_temperture/artifacts/s3/figures/pilot-trailing5.png",
+    "/home/kevinlien/Q_temperture/artifacts/s3/figures/pilot-trailing5.pdf"
+  ],
+  "performance_reproduction_pass": false,
+  "ready_for_formal_freeze_review": true,
+  "formal_runs_started": false,
+  "original_fidelity_assumptions_remain": true,
+  "report_wandb_url": "https://wandb.ai/kevinboyulien-national-taiwan-university/spred-fetchpush/runs/wfm3zcov"
+}

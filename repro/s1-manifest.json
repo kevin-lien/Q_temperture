@@ -1,0 +1,182 @@
+{
+  "stage": "S1",
+  "status": "PASS_WITH_DISCLOSED_ASSUMPTIONS",
+  "completed_at": "2026-12-03T13:42:25.355761+08:00",
+  "source_commit": "4a94e99da64523da66c07fa73355ab2bfb31b301",
+  "s0_reacceptance": {
+    "status": "PASS",
+    "reaccepted_at": "2026-12-03T13:34:18.343883+08:00",
+    "original_tracked_files_unchanged": true,
+    "existing_conda_metadata_unchanged": true,
+    "environment_lock_and_inputs_unchanged": true,
+    "fresh_cuda_env_video_wandb": "PASS",
+    "smoke_record": "artifacts/s0/reaccept-20261203/env-smoke.json",
+    "wandb_url": "https://wandb.ai/kevinboyulien-national-taiwan-university/spred-fetchpush/runs/50q4rn6n",
+    "training_env_interactions": 0,
+    "new_diagnostic_env_interactions": 101
+  },
+  "config_sha256": "0b3243cfbec54bec31d34aced151bb1e247c7c61d171dd9ef7ce9157d5b95b40",
+  "protocol_sha256": "68696d413c95fb6856c3d1727c6ff8e8470e816955714d5d99bcb6e48e9694b1",
+  "provenance_fields": 448,
+  "official_source_files_verified": 18,
+  "inputs_sha256": {
+    "configs/fetchpush.yaml": "0b3243cfbec54bec31d34aced151bb1e247c7c61d171dd9ef7ce9157d5b95b40",
+    "repro/protocol.yaml": "68696d413c95fb6856c3d1727c6ff8e8470e816955714d5d99bcb6e48e9694b1",
+    "repro/config.py": "3ba475d54beff78a51d0bfd9c2bf175161012dac4e4f2e6334a3a230ae2a32d8",
+    "repro/s1_checks.py": "c4e969ef4974409c27197a5ba0f629c3a9808cbd17f35d9ed8a489334142a9eb",
+    "repro/checks.py": "60eb5770c93c277db41debb1edf90413cb408c2f33c8e70751f4f958f73738c8",
+    "repro/data-manifest.json": "1ad8a91859ba8fb2da99f0c5fff2bf0e26adb36c9456772deaa4b1c98bc22e6e",
+    "repro/eval-bank.json": "f6797f47b6a1e5a91bd2bad08ff1b37b77b017d5c9a76c6684656c337a18d358",
+    "repro/source-manifest.json": "396f57c6ad84e95a529f87187329048001c10ce387558c0d73ff87dfc422357f",
+    "repro/sources.md": "09fdb284c934c30194c24c06b6e157e61f441b0ce81e08e6ebb2b7dbcad3331d",
+    "repro/fidelity-gaps.md": "9cbf4298f0efb90341a87ccacb827cbcae6afb28b77bc2c6701629e88360a3e8",
+    "repro/deviations.md": "52f651ecf7c3961ec0d363a9ddae702d06a80656b77702298a17038ab7391dab",
+    "artifacts/s1/settings-comparison.md": "2151db14d9326ba20be641c6cdda960bf0f25a56371bf5b93590a579aa727d2d",
+    "artifacts/s1/protocol-audit.json": "019ff96b4e2e18d8dde9502dba32285bdbaa127eba039ea7fec51fbf923f2ff3",
+    "artifacts/s1/sd-grid-inference.json": "43578a505140539c7aa625719883371ca06260de2c177e076766f4f1b114aba1"
+  },
+  "demonstrations": {
+    "transitions": 5000,
+    "inferred_episodes": 100,
+    "horizon": 50,
+    "final_success_rate": 0.2,
+    "original_next_goal_reward_mismatches": 0,
+    "hypothetical_her_current_vs_next_reward_mismatches": 67
+  },
+  "formal_eval_banks": {
+    "training_seeds": [
+      0,
+      1,
+      2,
+      3,
+      4
+    ],
+    "episodes_per_seed": 25,
+    "diagnostic_env_interactions": 6250,
+    "step_rng_unchanged": true
+  },
+  "validation_rejection_probes": {
+    "td3_demo_statistics": "rejected",
+    "missing_learning_rate": "rejected",
+    "qfilter_mislabelled_ensemble": "rejected",
+    "offline_wandb_fallback": "rejected",
+    "ablation_dataset": "rejected",
+    "duplicate_yaml_key": "rejected"
+  },
+  "fidelity_gaps": [
+    {
+      "id": "G01_author_execution_version",
+      "severity": "high",
+      "status": "unresolved_original_setting",
+      "affects": [
+        "sprede",
+        "td3",
+        "qfilter",
+        "awac_r",
+        "rlpd"
+      ],
+      "detail": "Table1\u4f7f\u7528main\u6216supplement\u5165\u53e3\u4e0d\u660e\uff0clambda1\u8207bootstrap\u6709\u5be6\u8cea\u5dee\u7570\u3002"
+    },
+    {
+      "id": "G02_missing_baseline_implementations",
+      "severity": "high",
+      "status": "resolved_as_explicit_candidate_assumptions_not_verified_author_values",
+      "affects": [
+        "td3",
+        "qfilter",
+        "awac_r",
+        "rlpd"
+      ],
+      "detail": "\u56db\u500b\u76ee\u6a19baseline\u672c\u5730\u7f3a\u78bc\uff1bS1\u5df2\u5b9a\u7fa9\u53ef\u79fb\u690d\uff0f\u91cd\u5efa\u914d\u7f6e\uff0cS2\u5c1a\u672a\u5be6\u4f5c\u6216\u9a57\u8b49\u3002"
+    },
+    {
+      "id": "G03_awac_fetchpush_protocol",
+      "severity": "high",
+      "status": "unresolved_original_setting",
+      "affects": [
+        "awac_r"
+      ],
+      "detail": "\u539f\u6bd4\u8f03\u7684beta\u3001\u67b6\u69cb\u3001\u6301\u7e8cresample\u6bd4\u4f8b\u3001warmup\u3001\u6536\u96c6\u66f4\u65b0\u7bc0\u594f\u53caeval action rule\u672a\u516c\u5e03\u3002"
+    },
+    {
+      "id": "G04_rlpd_fetchpush_protocol",
+      "severity": "high",
+      "status": "unresolved_original_setting",
+      "affects": [
+        "rlpd"
+      ],
+      "detail": "\u539f\u6bd4\u8f03\u7684UTD\u3001depth\u3001entropy backup\u8207warmup\u672a\u516c\u5e03\uff1b\u672c\u5019\u9078\u768420\u8207\u4e09\u5c64\uff0ffalse\u662f\u539f\u6cd5\u7a00\u758frobotics\u8f49\u7528\u5047\u8a2d\uff0c\u4e0d\u80fd\u5f9eSPReD\u8017\u6642\u5716\u53cd\u63a8\u51fa\u78ba\u503c\u3002"
+    },
+    {
+      "id": "G05_qfilter_identity_and_loss_scale",
+      "severity": "high",
+      "status": "unresolved_original_setting",
+      "affects": [
+        "qfilter"
+      ],
+      "detail": "\u539f\u6bd4\u8f03\u7684DDPG\u6216TD3\u3001critic\u9078\u64c7\u3001strict comparison\u8207BC\u5206\u6bcd\u672a\u77e5\uff1b\u672c\u6587\u91cd\u5efa\u4e0d\u662f\u73fe\u6709EnsQfilter\uff0c\u4e5f\u4e0d\u507d\u88dd\u70ba\u4f5c\u8005\u539f\u78bc\u3002"
+    },
+    {
+      "id": "G06_legacy_her_reward",
+      "severity": "high",
+      "status": "disclosed_selected_code_behavior",
+      "affects": [
+        "sprede",
+        "td3",
+        "qfilter",
+        "awac_r",
+        "rlpd"
+      ],
+      "detail": "\u70ba\u516c\u958b\u78bc\u8ffd\u6eaf\u6027\u4fdd\u7559current achieved goal HER reward\uff1b\u8207locked env\u53cademo\u7684next-goal reward\u4e0d\u4e00\u81f4\uff0c\u5fc5\u9808\u5728\u6700\u7d42\u5831\u544a\u63ed\u9732\u3002"
+    },
+    {
+      "id": "G07_seed_sd_smoothing",
+      "severity": "medium",
+      "status": "unresolved_original_setting",
+      "affects": [
+        "sprede",
+        "td3",
+        "qfilter",
+        "awac_r",
+        "rlpd"
+      ],
+      "detail": "\u4f5c\u8005training seeds\u3001SD ddof\u82075-point\u65b9\u5411\uff0fpadding\u672a\u516c\u958b\uff1b\u91cd\u73fe\u8005\u5df2\u9810\u5148\u56fa\u5b9a\u53e3\u5f91\u3002"
+    },
+    {
+      "id": "G08_baseline_runtime_port",
+      "severity": "medium",
+      "status": "pending_s2_validation",
+      "affects": [
+        "awac_r",
+        "rlpd"
+      ],
+      "detail": "\u539fRLPD\u70baJAX\u3001\u9810\u8a08PyTorch\u79fb\u690d\uff1b\u521d\u59cb\u5316\u8207RNG\u4e0d\u53ef\u5ba3\u7a31bitwise\u76f8\u540c\u3002AWAC\u6cbf\u5b98\u65b9GaussianPolicy\uff0c\u4e0d\u5047\u8a2d\u6240\u6709\u65b9\u6cd5\u540cpolicy family\u3002"
+    }
+  ],
+  "wandb": {
+    "mode": "online",
+    "run_id": "dkovtmyp",
+    "url": "https://wandb.ai/kevinboyulien-national-taiwan-university/spred-fetchpush/runs/dkovtmyp",
+    "entity": "kevinboyulien-national-taiwan-university",
+    "project": "spred-fetchpush",
+    "job_type": "protocol-audit",
+    "training_run": false,
+    "remote_readback_verified": true,
+    "artifacts": [
+      "fetchpush-s1-protocol:v0"
+    ]
+  },
+  "actual_training_runs": 0,
+  "training_env_interactions": 0,
+  "s0_total_diagnostic_interactions_including_reacceptance": 303,
+  "s1_diagnostic_env_interactions": 6250,
+  "ready_for_s2": true,
+  "ready_for_formal_training": false,
+  "baseline_implementations_pending": [
+    "td3",
+    "qfilter",
+    "awac_r",
+    "rlpd"
+  ],
+  "next_stage": "S2 (not started)"
+}

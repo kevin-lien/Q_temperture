@@ -1,0 +1,15 @@
+# FetchPush runtime and S0 engineering dependencies.
+# Mirrors requirements.txt except unused TensorFlow; rationale in deviations.md.
+mujoco==2.3.7
+gym==0.26.2
+gymnasium==0.29.1
+gymnasium-robotics==1.2.4
+torch
+numpy
+pandas
+Cython==0.29.21
+matplotlib
+wandb
+PyYAML
+imageio
+imageio-ffmpeg

@@ -1,0 +1,245 @@
+{
+  "baseline_code": [
+    {
+      "method": "td3",
+      "repository": "sfujim/TD3",
+      "commit": "34770ccdcb51df6f6c7d85c1ba7e40d71b940d16",
+      "path": "TD3.py",
+      "blob": "0b953d34412d86b398329afff5d4bb47f18ec5fb",
+      "url": "https://github.com/sfujim/TD3/blob/34770ccdcb51df6f6c7d85c1ba7e40d71b940d16/TD3.py",
+      "local_path": "artifacts/s1/sources/td3/TD3.py",
+      "bytes": 4766,
+      "sha256": "70bec1b3b9e7c623e732c1f81d95fb30618a550919bfcbaeea31c82d54754df0",
+      "git_blob_verified": true
+    },
+    {
+      "method": "awac",
+      "repository": "rail-berkeley/rlkit",
+      "commit": "ac45a9db24b89d97369bef302487273bcc3e3d84",
+      "path": "examples/awac/mujoco/awac1.py",
+      "blob": "1fac9db1333bdc98fe3256925133b4947128f947",
+      "url": "https://github.com/rail-berkeley/rlkit/blob/ac45a9db24b89d97369bef302487273bcc3e3d84/examples/awac/mujoco/awac1.py",
+      "local_path": "artifacts/s1/sources/awac/examples/awac/mujoco/awac1.py",
+      "bytes": 3632,
+      "sha256": "54163915b46ce27e1a95862cda19d7379d8411f3f632d05ce53e6f37e7f77734",
+      "git_blob_verified": true
+    },
+    {
+      "method": "awac",
+      "repository": "rail-berkeley/rlkit",
+      "commit": "ac45a9db24b89d97369bef302487273bcc3e3d84",
+      "path": "rlkit/torch/sac/awac_trainer.py",
+      "blob": "56feeb4f21fb404e6fbb45da5fe1b364337fd1d5",
+      "url": "https://github.com/rail-berkeley/rlkit/blob/ac45a9db24b89d97369bef302487273bcc3e3d84/rlkit/torch/sac/awac_trainer.py",
+      "local_path": "artifacts/s1/sources/awac/rlkit/torch/sac/awac_trainer.py",
+      "bytes": 36078,
+      "sha256": "61caac8b93efaf03be481c2e3ac7e359e2461079b16163a98eeba874d1159a5e",
+      "git_blob_verified": true
+    },
+    {
+      "method": "awac",
+      "repository": "rail-berkeley/rlkit",
+      "commit": "ac45a9db24b89d97369bef302487273bcc3e3d84",
+      "path": "rlkit/torch/sac/policies/gaussian_policy.py",
+      "blob": "e066d5da862b37bdfb1f48d6e9bb26a3214ad276",
+      "url": "https://github.com/rail-berkeley/rlkit/blob/ac45a9db24b89d97369bef302487273bcc3e3d84/rlkit/torch/sac/policies/gaussian_policy.py",
+      "local_path": "artifacts/s1/sources/awac/rlkit/torch/sac/policies/gaussian_policy.py",
+      "bytes": 17366,
+      "sha256": "8d529824abde22394e52bdc79f0d9761c42fcc7a07d817010e55d523d7511932",
+      "git_blob_verified": true
+    },
+    {
+      "method": "rlpd",
+      "repository": "ikostrikov/rlpd",
+      "commit": "c90fd4baf28c9c9ef40a81460a2e395092844f88",
+      "path": "configs/td_config.py",
+      "blob": "7737002385218af16b5203853130b88c76baecf1",
+      "url": "https://github.com/ikostrikov/rlpd/blob/c90fd4baf28c9c9ef40a81460a2e395092844f88/configs/td_config.py",
+      "local_path": "artifacts/s1/sources/rlpd/configs/td_config.py",
+      "bytes": 308,
+      "sha256": "178a64f891765c852e7dfc28bb88f066f10057c2fa8c3e53a9a729b9be810d9f",
+      "git_blob_verified": true
+    },
+    {
+      "method": "rlpd",
+      "repository": "ikostrikov/rlpd",
+      "commit": "c90fd4baf28c9c9ef40a81460a2e395092844f88",
+      "path": "configs/rlpd_config.py",
+      "blob": "357c8eef7fb3b734e7e06a39e66eaf72a1bf28e9",
+      "url": "https://github.com/ikostrikov/rlpd/blob/c90fd4baf28c9c9ef40a81460a2e395092844f88/configs/rlpd_config.py",
+      "local_path": "artifacts/s1/sources/rlpd/configs/rlpd_config.py",
+      "bytes": 191,
+      "sha256": "566d5328563290321cbf51684e1b48aae260bc594286ff4d10ead20db64e421e",
+      "git_blob_verified": true
+    },
+    {
+      "method": "rlpd",
+      "repository": "ikostrikov/rlpd",
+      "commit": "c90fd4baf28c9c9ef40a81460a2e395092844f88",
+      "path": "rlpd/networks/mlp.py",
+      "blob": "5db9f0404a3c0c6b386231ea6e0bf36eb2ec92c1",
+      "url": "https://github.com/ikostrikov/rlpd/blob/c90fd4baf28c9c9ef40a81460a2e395092844f88/rlpd/networks/mlp.py",
+      "local_path": "artifacts/s1/sources/rlpd/rlpd/networks/mlp.py",
+      "bytes": 1353,
+      "sha256": "2b8b6f646b6e5839bf8057e2e2cd96e717acbad11b02b408d5dd6edef074c635",
+      "git_blob_verified": true
+    },
+    {
+      "method": "rlpd",
+      "repository": "ikostrikov/rlpd",
+      "commit": "c90fd4baf28c9c9ef40a81460a2e395092844f88",
+      "path": "rlpd/distributions/tanh_normal.py",
+      "blob": "b9e4d39ad2fb00cf96754c43b126df8341e8a088",
+      "url": "https://github.com/ikostrikov/rlpd/blob/c90fd4baf28c9c9ef40a81460a2e395092844f88/rlpd/distributions/tanh_normal.py",
+      "local_path": "artifacts/s1/sources/rlpd/rlpd/distributions/tanh_normal.py",
+      "bytes": 1503,
+      "sha256": "58a52307431ee9ce88460066e2c11bfab8c26c38bd6ee1b5c90cc514e0b42167",
+      "git_blob_verified": true
+    },
+    {
+      "method": "rlpd",
+      "repository": "ikostrikov/rlpd",
+      "commit": "c90fd4baf28c9c9ef40a81460a2e395092844f88",
+      "path": "rlpd/agents/sac/sac_learner.py",
+      "blob": "90b8413506aa96368df840153bd6a69620e3635b",
+      "url": "https://github.com/ikostrikov/rlpd/blob/c90fd4baf28c9c9ef40a81460a2e395092844f88/rlpd/agents/sac/sac_learner.py",
+      "local_path": "artifacts/s1/sources/rlpd/rlpd/agents/sac/sac_learner.py",
+      "bytes": 9606,
+      "sha256": "a4b3bd6f00c0c526d1c936f3481df797b71f6872f887baedaedf95add2c5b7cb",
+      "git_blob_verified": true
+    },
+    {
+      "method": "rlpd",
+      "repository": "ikostrikov/rlpd",
+      "commit": "c90fd4baf28c9c9ef40a81460a2e395092844f88",
+      "path": "train_finetuning.py",
+      "blob": "80b1b9ca9a5073d98c3064452af709222a7704e1",
+      "url": "https://github.com/ikostrikov/rlpd/blob/c90fd4baf28c9c9ef40a81460a2e395092844f88/train_finetuning.py",
+      "local_path": "artifacts/s1/sources/rlpd/train_finetuning.py",
+      "bytes": 7628,
+      "sha256": "2b823153be70a93c3b2061f82cd2868313e01ba2619331666ddd22bc705258a4",
+      "git_blob_verified": true
+    },
+    {
+      "method": "rlpd",
+      "repository": "ikostrikov/rlpd",
+      "commit": "c90fd4baf28c9c9ef40a81460a2e395092844f88",
+      "path": "README.md",
+      "blob": "145e8a714b8cb4bde357762fc7c30f39d86d98a7",
+      "url": "https://github.com/ikostrikov/rlpd/blob/c90fd4baf28c9c9ef40a81460a2e395092844f88/README.md",
+      "local_path": "artifacts/s1/sources/rlpd/README.md",
+      "bytes": 3099,
+      "sha256": "6818377e2dd962f2b080863564a548781fb3f6f80e5102dc3703ed7955a0806d",
+      "git_blob_verified": true
+    },
+    {
+      "method": "rlpd",
+      "repository": "ikostrikov/rlpd",
+      "commit": "c90fd4baf28c9c9ef40a81460a2e395092844f88",
+      "path": "rlpd/networks/state_action_value.py",
+      "blob": "c2128fb9fc066ee8541a22edbc8cf0013035ede4",
+      "url": "https://github.com/ikostrikov/rlpd/blob/c90fd4baf28c9c9ef40a81460a2e395092844f88/rlpd/networks/state_action_value.py",
+      "local_path": "artifacts/s1/sources/rlpd/rlpd/networks/state_action_value.py",
+      "bytes": 516,
+      "sha256": "25db918dd8d98872d3380c3496b5268ea625022705242196cf4f0a084ecf66de",
+      "git_blob_verified": true
+    },
+    {
+      "method": "rlpd",
+      "repository": "ikostrikov/rlpd",
+      "commit": "c90fd4baf28c9c9ef40a81460a2e395092844f88",
+      "path": "rlpd/networks/__init__.py",
+      "blob": "2f841c33014b1b12e53e9b42ee31684cbf632055",
+      "url": "https://github.com/ikostrikov/rlpd/blob/c90fd4baf28c9c9ef40a81460a2e395092844f88/rlpd/networks/__init__.py",
+      "local_path": "artifacts/s1/sources/rlpd/rlpd/networks/__init__.py",
+      "bytes": 289,
+      "sha256": "9da6e9f65da4ae86bbd1ac346710f5161be674f059b4d3b8cb5fd8f1587074c5",
+      "git_blob_verified": true
+    },
+    {
+      "method": "rlpd",
+      "repository": "ikostrikov/rlpd",
+      "commit": "c90fd4baf28c9c9ef40a81460a2e395092844f88",
+      "path": "rlpd/evaluation.py",
+      "blob": "963a4e7369e5f5d8faedb57a22a4e3ee4e8c8dbd",
+      "url": "https://github.com/ikostrikov/rlpd/blob/c90fd4baf28c9c9ef40a81460a2e395092844f88/rlpd/evaluation.py",
+      "local_path": "artifacts/s1/sources/rlpd/rlpd/evaluation.py",
+      "bytes": 672,
+      "sha256": "c74b93494ab4b1a6916e5c322e75629b7af560c63763e7ca6b75a5f559fb671b",
+      "git_blob_verified": true
+    },
+    {
+      "method": "awac",
+      "repository": "rail-berkeley/rlkit",
+      "commit": "ac45a9db24b89d97369bef302487273bcc3e3d84",
+      "path": "rlkit/torch/networks/mlp.py",
+      "blob": "a9ad8f1950f37397e12c59c37585c2683f746bb9",
+      "url": "https://github.com/rail-berkeley/rlkit/blob/ac45a9db24b89d97369bef302487273bcc3e3d84/rlkit/torch/networks/mlp.py",
+      "local_path": "artifacts/s1/sources/awac/rlkit/torch/networks/mlp.py",
+      "bytes": 10854,
+      "sha256": "9b956b1b4223833b14825ee0a040b6003a231b8ec1926d4f2b7fb83e08be6f8f",
+      "git_blob_verified": true
+    },
+    {
+      "method": "awac",
+      "repository": "rail-berkeley/rlkit",
+      "commit": "ac45a9db24b89d97369bef302487273bcc3e3d84",
+      "path": "rlkit/torch/pytorch_util.py",
+      "blob": "3b8833cc9704e778d6d4ec44a3bc48818f35b13c",
+      "url": "https://github.com/rail-berkeley/rlkit/blob/ac45a9db24b89d97369bef302487273bcc3e3d84/rlkit/torch/pytorch_util.py",
+      "local_path": "artifacts/s1/sources/awac/rlkit/torch/pytorch_util.py",
+      "bytes": 8657,
+      "sha256": "c85164180ac091b0f962c28d4659b39afe5e2fd5f6765b6e7999b359099a8595",
+      "git_blob_verified": true
+    },
+    {
+      "method": "rlpd",
+      "repository": "ikostrikov/rlpd",
+      "commit": "c90fd4baf28c9c9ef40a81460a2e395092844f88",
+      "path": "rlpd/agents/agent.py",
+      "blob": "19b016645401386551ada76a0b5fec11b47ab35c",
+      "url": "https://github.com/ikostrikov/rlpd/blob/c90fd4baf28c9c9ef40a81460a2e395092844f88/rlpd/agents/agent.py",
+      "local_path": "artifacts/s1/sources/rlpd/rlpd/agents/agent.py",
+      "bytes": 1178,
+      "sha256": "79d0dd41f26c585627942158ca42957678953cd7a892e3b0047c634625cbf498",
+      "git_blob_verified": true
+    },
+    {
+      "method": "rlpd",
+      "repository": "ikostrikov/rlpd",
+      "commit": "c90fd4baf28c9c9ef40a81460a2e395092844f88",
+      "path": "rlpd/distributions/tanh_transformed.py",
+      "blob": "5491500c61a72d2eee7e28f855735a71983779ed",
+      "url": "https://github.com/ikostrikov/rlpd/blob/c90fd4baf28c9c9ef40a81460a2e395092844f88/rlpd/distributions/tanh_transformed.py",
+      "local_path": "artifacts/s1/sources/rlpd/rlpd/distributions/tanh_transformed.py",
+      "bytes": 986,
+      "sha256": "d3b777e9c3241158dda9a621dbc576314bd996670e1cf1fcf9538c5f2a7a06f7",
+      "git_blob_verified": true
+    }
+  ],
+  "baseline_papers": [
+    {
+      "id": "awac_paper",
+      "url": "https://arxiv.org/pdf/2006.09359",
+      "local_path": "artifacts/s1/sources/papers/awac.pdf",
+      "sha256": "c35d947c5a0318392ea561fd3d0f35189f2de29261bf4007ce868f12b43e4235",
+      "bytes": 5425527
+    },
+    {
+      "id": "rlpd_paper",
+      "url": "https://proceedings.mlr.press/v202/ball23a/ball23a.pdf",
+      "local_path": "artifacts/s1/sources/papers/rlpd.pdf",
+      "sha256": "c5f4789ffd5341f392438ce4721479966dcf5309014c183643021e08a4e50594",
+      "bytes": 3561578
+    },
+    {
+      "id": "qfilter_paper",
+      "url": "https://arxiv.org/pdf/1709.10089",
+      "local_path": "artifacts/s1/sources/papers/qfilter.pdf",
+      "sha256": "d28ea1cd0d2644378a576d825d9e1ca9af1d23714bc5cde1f5b5ff8ff2fe09a1",
+      "bytes": 2244037
+    }
+  ],
+  "spred_source_commit": "4a94e99da64523da66c07fa73355ab2bfb31b301",
+  "spred_paper_and_supplement": "artifacts/s0/sources.json"
+}

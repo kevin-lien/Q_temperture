@@ -1,0 +1,13 @@
+# S0 choices for Linux x86_64 / CPython 3.8.20, not claimed author pins.
+# The five original exact pins are retained in the input file.
+torch==2.2.2+cu121
+# NVIDIA's mirror has a different NCCL wheel build for this version.
+# Keep the original PyPI wheel (a9734707...) rather than accepting a new hash.
+nvidia-nccl-cu12 @ https://files.pythonhosted.org/packages/38/00/d0d4e48aef772ad5aebcf70b73028f88db6e5640b36c38e90445b7a57c45/nvidia_nccl_cu12-2.19.3-py3-none-manylinux1_x86_64.whl
+numpy==1.24.4
+pandas==2.0.3
+matplotlib==3.7.5
+wandb==0.19.11
+PyYAML==6.0.2
+imageio==2.35.1
+imageio-ffmpeg==0.5.1

@@ -1,0 +1,155 @@
+"""Runtime invariants and reproducible process state (no credentials in manifests)."""
+import contextlib
+import copy
+import hashlib
+import json
+import os
+from pathlib import Path
+import platform
+import random
+import re
+import subprocess
+
+import numpy as np
+import torch
+
+from repro.config import ConfigError, file_hash, leaves, require
+
+
+def write_json(path, value):
+    path = Path(path)
+    path.parent.mkdir(parents=True, exist_ok=True)
+    temporary = path.with_name(path.name + '.tmp')
+    temporary.write_text(json.dumps(value, ensure_ascii=False, indent=2, allow_nan=False) + '\n')
+    temporary.replace(path)
+
+
+def append_json(path, value):
+    line = json.dumps(value, ensure_ascii=False, allow_nan=False)
+    with Path(path).open('a') as stream:
+        stream.write(line + '\n')
+
+
+def rng_state():
+    return {'python': random.getstate(), 'numpy': np.random.get_state(),
+            'torch': torch.get_rng_state(),
+            'cuda': torch.cuda.get_rng_state_all() if torch.cuda.is_initialized() else []}
+
+
+def restore_rng(state):
+    random.setstate(state['python'])
+    np.random.set_state(state['numpy'])
+    torch.set_rng_state(state['torch'])
+    if state['cuda']:
+        torch.cuda.set_rng_state_all(state['cuda'])
+
+
+@contextlib.contextmanager
+def isolated_rng():
+    state = rng_state()
+    try:
+        yield
+    finally:
+        restore_rng(state)
+
+
+def seed_all(seed, config):
+    random.seed(seed)
+    np.random.seed(seed)
+    torch.manual_seed(seed)
+    if torch.cuda.is_available():
+        torch.cuda.manual_seed_all(seed)
+    torch.backends.cudnn.benchmark = config['execution']['cudnn_benchmark']
+    torch.use_deterministic_algorithms(config['execution']['deterministic_torch_algorithms'])
+    # Thread count changes throughput, not the declared algorithm. Avoid using every
+    # laboratory CPU for the small per-step networks. Persist in the run manifest.
+    torch.set_num_threads(int(os.environ.get('SPRED_TORCH_THREADS', '1')))
+
+
+def validate_runtime(config):
+    """Reject unsupported semantics instead of accepting ineffective YAML changes.
+
+    Numeric algorithm parameters remain in the task YAML. The contract records
+    implemented categorical choices; changing one requires an explicit implementation.
+    """
+    contract = json.loads((Path(__file__).parent/'runtime-contract.json').read_text())
+    actual = dict(leaves(config))
+    require(set(actual) == set(contract['__known_leaf_paths__']), 'Unknown/missing YAML field (possible typo)')
+    for path, expected in contract.items():
+        if path == '__known_leaf_paths__':
+            continue
+        require(actual.get(path) == expected, 'Unsupported runtime setting: ' + path)
+    require(bool(re.fullmatch(r'[A-Za-z0-9_.-]+', config['experiment']['version'])), 'Unsafe experiment version')
+    require(config['shared']['replay']['capacity_rows'] >= 1024, 'Replay capacity too small')
+    require(config['shared']['normalizer']['epsilon'] > 0, 'Normalizer epsilon must be positive')
+    require(config['recording']['terminal_interval_seconds'] > 0, 'Terminal heartbeat interval must be positive')
+    for interval in (config['evaluation']['every_env_steps'], config['recording']['checkpoint']['every_env_steps']):
+        require(interval > 0 and interval % config['environment']['horizon'] == 0,
+                'Evaluation/checkpoint intervals must be positive complete episodes')
+    for stage in config['stages'].values():
+        require(stage['max_env_steps'] % config['environment']['horizon'] == 0,
+                'Step budgets must end at a complete episode boundary')
+    for stage, steps in config['recording']['diagnostic_video_env_steps'].items():
+        require(stage in config['stages'], 'Unknown diagnostic video stage')
+        require(all(isinstance(step,int) and 0 < step <= config['stages'][stage]['max_env_steps']
+                    and (step % config['evaluation']['every_env_steps'] == 0 or
+                         step == config['stages'][stage]['max_env_steps']) for step in steps),
+                'Diagnostic videos must use existing evaluation points, not add training interactions')
+    for name, p in config['methods'].items():
+        require(0 < p['target']['tau'] <= 1 and 0 <= p['target']['gamma'] <= 1, 'Invalid target parameters')
+        require(p['target']['subset_size'] == 2, 'This comparison uses two target critics')
+        require(p['optimizer']['adam_epsilon'] > 0, 'Invalid Adam epsilon')
+        if name in ('sprede', 'td3', 'qfilter'):
+            require(len(p['network']['actor_hidden_dims']) == len(p['network']['critic_hidden_dims']) == 2,
+                    'Author deterministic networks have exactly two hidden layers')
+            require(p['target']['noise_std'] >= 0 and p['target']['noise_clip'] >= 0, 'Invalid target noise')
+            require(p['exploration']['sigma'] >= 0, 'Invalid exploration noise')
+        if name == 'awac_r':
+            require(p['schedule']['critic_rounds_per_trigger'] == p['schedule']['actor_every_critic_rounds'] == 1,
+                    'AWAC implementation performs one actor/critic round per trigger')
+            require(p['loss']['beta'] > 0, 'AWAC beta must be positive')
+        if name == 'sprede':
+            require(p['loss']['alpha'] >= 0, 'SPReD uncertainty scale must be nonnegative')
+        if name == 'rlpd':
+            require(p['network']['layer_norm_epsilon'] > 0, 'Invalid LayerNorm epsilon')
+            require(p['loss']['initial_entropy_temperature'] > 0, 'Invalid entropy temperature')
+    return config
+
+
+def implementation_manifest(root):
+    root = Path(root)
+    # Bind exact continuation to everything executed by a training worker.
+    # Audit/plot/test tools get their own snapshots; editing a report cannot alter
+    # actions or gradients and must not invalidate an otherwise exact checkpoint.
+    modules = ('__init__','checkpoint','config','data','env','evaluate','launch','logging',
+               'normalizer','parallel_train','progress','replay','runtime','train','vector_env')
+    paths = [root/'repro'/(module+'.py') for module in modules]
+    paths += list((root/'repro/agents').glob('*.py'))
+    paths += [root/'scripts/train.sh', root/'SPReD.py', root/'repro/runtime-contract.json',
+              root/'repro/requirements.lock.txt']
+    hashes = {str(p.relative_to(root)): file_hash(p) for p in sorted(paths)}
+    digest = hashlib.sha256(json.dumps(hashes, sort_keys=True).encode()).hexdigest()
+    return {'scope':'training_runtime_v3_parallel_collectors', 'sha256': digest, 'files': hashes}
+
+
+def gpu_manifest():
+    from importlib import metadata
+    baseline = json.loads((Path(__file__).parent/'env-manifest.json').read_text())
+    packages = {name:metadata.version(name) for name in
+                ('torch','numpy','mujoco','gym','gymnasium','gymnasium-robotics','wandb','PyYAML')}
+    require(platform.python_version() == '3.8.20', 'Use the S0-locked project Python 3.8.20')
+    for name, version in packages.items():
+        require(version == baseline['packages'][name], 'Runtime version differs from S0 lock: '+name)
+    expected = os.environ.get('SPRED_GPU_UUID')
+    require(bool(expected) and os.environ.get('CUDA_VISIBLE_DEVICES') == expected,
+            'Load .env: CUDA_VISIBLE_DEVICES must equal the selected physical GPU UUID')
+    require(torch.cuda.is_available() and torch.cuda.device_count() == 1, 'Exactly one selected CUDA GPU required')
+    require(os.environ.get('SPRED_DEVICE') == 'cuda:0', 'Selected physical GPU is logical cuda:0 after masking')
+    query = subprocess.check_output(['nvidia-smi', '-i', expected,
+                                    '--query-gpu=uuid,name,driver_version', '--format=csv,noheader'], text=True).strip()
+    require(os.environ.get('MUJOCO_GL') == 'egl' and os.environ.get('MUJOCO_EGL_DEVICE_ID') == '1',
+            'Preserve the S0-verified EGL selection for physical GPU 1')
+    return {'physical_gpu_uuid': expected, 'logical_device': 'cuda:0', 'nvidia_smi': query,
+            'python': platform.python_version(), 'packages': packages,
+            'torch': torch.__version__, 'cuda_runtime': torch.version.cuda,
+            'torch_threads': int(os.environ.get('SPRED_TORCH_THREADS', '1'))}

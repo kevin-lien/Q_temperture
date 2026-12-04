@@ -1,0 +1,86 @@
+{
+  "status": "PASS",
+  "stage": "s2",
+  "config_sha256": "0b3243cfbec54bec31d34aced151bb1e247c7c61d171dd9ef7ce9157d5b95b40",
+  "implementation_sha256": "bf80833246ca754b749ac05d6dae75b80363697be713c8cb01916057cfd99928",
+  "semantic_test_count": 11,
+  "five_method_interface_runs": 5,
+  "interface_steps_per_run": 1000,
+  "resume": "AWAC-r 500+500 vs continuous 1000: model/targets/optimizer/normalizer/replay/RNG/physics exact",
+  "training_env_interactions_this_interface_acceptance": 6000,
+  "evaluation_env_interactions_this_interface_acceptance": 7500,
+  "synthetic_updates_count_as_environment_interactions": false,
+  "s3_short_or_pilot_started": false,
+  "formal_runs_started": false,
+  "performance_reproduction_pass": false,
+  "ready_for_s3_engineering_short_runs": true,
+  "ready_for_formal_training": false,
+  "s1_reaccepted": "PASS_WITH_DISCLOSED_ASSUMPTIONS",
+  "source_preservation": {
+    "original_tracked_files_unchanged": 27,
+    "old_conda_environments_unchanged": 3,
+    "head": "4a94e99da64523da66c07fa73355ab2bfb31b301"
+  },
+  "wandb": [
+    {
+      "method": "sprede",
+      "run_id": "4yttz1x3",
+      "url": "https://wandb.ai/kevinboyulien-national-taiwan-university/spred-fetchpush/runs/4yttz1x3",
+      "remote_readback_verified": true,
+      "artifacts": [
+        "fetchpush-run-4yttz1x3:v0"
+      ]
+    },
+    {
+      "method": "awac_r",
+      "run_id": "tfurakkm",
+      "url": "https://wandb.ai/kevinboyulien-national-taiwan-university/spred-fetchpush/runs/tfurakkm",
+      "remote_readback_verified": true,
+      "artifacts": [
+        "fetchpush-run-tfurakkm:v0"
+      ]
+    },
+    {
+      "method": "qfilter",
+      "run_id": "qr2d3wqe",
+      "url": "https://wandb.ai/kevinboyulien-national-taiwan-university/spred-fetchpush/runs/qr2d3wqe",
+      "remote_readback_verified": true,
+      "artifacts": [
+        "fetchpush-run-qr2d3wqe:v0"
+      ]
+    },
+    {
+      "method": "td3",
+      "run_id": "c1b7tfg3",
+      "url": "https://wandb.ai/kevinboyulien-national-taiwan-university/spred-fetchpush/runs/c1b7tfg3",
+      "remote_readback_verified": true,
+      "artifacts": [
+        "fetchpush-run-c1b7tfg3:v0"
+      ]
+    },
+    {
+      "method": "rlpd",
+      "run_id": "06c6xbwv",
+      "url": "https://wandb.ai/kevinboyulien-national-taiwan-university/spred-fetchpush/runs/06c6xbwv",
+      "remote_readback_verified": true,
+      "artifacts": [
+        "fetchpush-run-06c6xbwv:v0"
+      ]
+    },
+    {
+      "method": "awac_r",
+      "run_id": "lirnddpd",
+      "url": "https://wandb.ai/kevinboyulien-national-taiwan-university/spred-fetchpush/runs/lirnddpd",
+      "remote_readback_verified": true,
+      "artifacts": [
+        "fetchpush-run-lirnddpd:v0",
+        "fetchpush-run-lirnddpd:v1"
+      ]
+    }
+  ],
+  "interface_root": "/home/kevinlien/Q_temperture/artifacts/s2/accepted-interface",
+  "resume_root": "/home/kevinlien/Q_temperture/artifacts/s2/accepted-resume",
+  "fidelity_limitations": "S1 assumptions remain; original missing-baseline FetchPush configurations unverified",
+  "resume_limitations": "Exact continuation only from recorded clean episode boundary, same config/code/runtime; SIGINT/SIGTERM finishes current episode. SIGKILL/crash may lose real interactions; never roll back silently or claim exact 1M for that attempt.",
+  "checkpoint_storage": "Full replay checkpoints local; W&B artifact stores index, SHA256, config and eval records"
+}

@@ -6,6 +6,11 @@ def build_agent(config, method, device):
         from .deterministic import DeterministicAgent
         return DeterministicAgent(config,method,device)
     if method=='awac_r':
+        import os
+        if os.environ.get('SPRED_AWAC_FAST')=='1':
+            # Same algorithm, fewer host/device syncs; see awac_fast.py.
+            from .awac_fast import FastAWACAgent
+            return FastAWACAgent(config,method,device)
         from .awac import AWACAgent
         return AWACAgent(config,method,device)
     if method=='rlpd':

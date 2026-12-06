@@ -9,6 +9,11 @@ def build_agent(config, method, device):
         from .awac import AWACAgent
         return AWACAgent(config,method,device)
     if method=='rlpd':
+        import os
+        if os.environ.get('SPRED_RLPD_FAST')=='1':
+            # Same algorithm, fewer host/device syncs; see rlpd_fast.py.
+            from .rlpd_fast import FastRLPDAgent
+            return FastRLPDAgent(config,method,device)
         from .rlpd import RLPDAgent
         return RLPDAgent(config,method,device)
     raise ValueError('Unknown method: '+method)

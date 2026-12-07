@@ -59,7 +59,7 @@ demonstrations:
 stages:
   interface: {seeds: [1000], max_env_steps: 1000}
   short: {seeds: [1000], max_env_steps: 20000}
-  pilot: {seeds: [1001], max_env_steps: 200000}
+  pilot: {seeds: [1001], max_env_steps: 1000000}
   formal: {seeds: [0, 1, 2, 3, 4], max_env_steps: 1000000}
 evaluation:
   every_env_steps: 5000

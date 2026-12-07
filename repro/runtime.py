@@ -57,8 +57,8 @@ def seed_all(seed, config):
     random.seed(seed)
     np.random.seed(seed)
     torch.manual_seed(seed)
-    if torch.cuda.is_available():
-        torch.cuda.manual_seed_all(seed)
+    # Lazy: queued until a PyTorch CUDA context exists, so JAX workers never create one.
+    torch.cuda.manual_seed_all(seed)
     torch.backends.cudnn.benchmark = config['execution']['cudnn_benchmark']
     torch.use_deterministic_algorithms(config['execution']['deterministic_torch_algorithms'])
     # Thread count changes throughput, not the declared algorithm. Avoid using every
@@ -129,27 +129,48 @@ def implementation_manifest(root):
               root/'repro/requirements.lock.txt']
     hashes = {str(p.relative_to(root)): file_hash(p) for p in sorted(paths)}
     digest = hashlib.sha256(json.dumps(hashes, sort_keys=True).encode()).hexdigest()
-    return {'scope':'training_runtime_v3_parallel_collectors', 'sha256': digest, 'files': hashes}
+    return {'scope':'training_runtime_v4_jax_learners', 'sha256': digest, 'files': hashes}
 
 
-def gpu_manifest():
+JAX_ENVIRONMENT = {'XLA_PYTHON_CLIENT_PREALLOCATE': 'false', 'XLA_FLAGS': '--xla_gpu_deterministic_ops=true'}
+
+
+def gpu_manifest(backend='torch'):
+    """Verify the locked runtime and the single selected GPU for a learner backend.
+
+    PyTorch learners are checked through torch.cuda; JAX learners through
+    jax.devices(), without ever touching torch.cuda (no second CUDA context).
+    """
     from importlib import metadata
     baseline = json.loads((Path(__file__).parent/'env-manifest.json').read_text())
-    packages = {name:metadata.version(name) for name in
-                ('torch','numpy','mujoco','gym','gymnasium','gymnasium-robotics','wandb','PyYAML')}
+    names = ['torch','numpy','mujoco','gym','gymnasium','gymnasium-robotics','wandb','PyYAML']
+    if backend == 'jax':
+        names += ['jax','jaxlib','optax','nvidia-cuda-nvcc-cu12']
+    packages = {name:metadata.version(name) for name in names}
     require(platform.python_version() == '3.8.20', 'Use the S0-locked project Python 3.8.20')
     for name, version in packages.items():
-        require(version == baseline['packages'][name], 'Runtime version differs from S0 lock: '+name)
+        require(version == baseline['packages'].get(name), 'Runtime version differs from the environment lock: '+name)
     expected = os.environ.get('SPRED_GPU_UUID')
     require(bool(expected) and os.environ.get('CUDA_VISIBLE_DEVICES') == expected,
             'Load .env: CUDA_VISIBLE_DEVICES must equal the selected physical GPU UUID')
-    require(torch.cuda.is_available() and torch.cuda.device_count() == 1, 'Exactly one selected CUDA GPU required')
+    extra = {}
+    if backend == 'torch':
+        require(torch.cuda.is_available() and torch.cuda.device_count() == 1, 'Exactly one selected CUDA GPU required')
+        extra = {'torch': torch.__version__, 'cuda_runtime': torch.version.cuda}
+    elif backend == 'jax':
+        for name, value in JAX_ENVIRONMENT.items():
+            require(os.environ.get(name) == value, 'Use scripts/train.sh: {} must be {}'.format(name, value))
+        import jax
+        devices = jax.devices()
+        require(len(devices) == 1 and devices[0].platform == 'gpu', 'Exactly one selected CUDA GPU required (JAX)')
+        extra = {'jax': jax.__version__, 'jax_device': str(devices[0]), 'jax_environment': dict(JAX_ENVIRONMENT)}
+    else:
+        raise ConfigError('Unknown learner backend: ' + str(backend))
     require(os.environ.get('SPRED_DEVICE') == 'cuda:0', 'Selected physical GPU is logical cuda:0 after masking')
     query = subprocess.check_output(['nvidia-smi', '-i', expected,
                                     '--query-gpu=uuid,name,driver_version', '--format=csv,noheader'], text=True).strip()
     require(os.environ.get('MUJOCO_GL') == 'egl' and os.environ.get('MUJOCO_EGL_DEVICE_ID') == '1',
             'Preserve the S0-verified EGL selection for physical GPU 1')
     return {'physical_gpu_uuid': expected, 'logical_device': 'cuda:0', 'nvidia_smi': query,
-            'python': platform.python_version(), 'packages': packages,
-            'torch': torch.__version__, 'cuda_runtime': torch.version.cuda,
+            'python': platform.python_version(), 'packages': packages, 'backend': backend, **extra,
             'torch_threads': int(os.environ.get('SPRED_TORCH_THREADS', '1'))}

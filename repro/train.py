@@ -11,7 +11,7 @@ import traceback
 
 import numpy as np
 
-from repro.agents import build_agent
+from repro.agents import BACKENDS, build_agent
 from repro.checkpoint import load_checkpoint, save_checkpoint
 from repro.config import expected_counters, file_hash, resolve_method
 from repro.data import add_final_her, load_demos
@@ -46,7 +46,7 @@ def run(config, config_path, method, stage, seed, directory, resume=None, stop_a
     config_sha = file_hash(config_path)
     root = Path(os.environ['SPRED_REPO_ROOT'])
     implementation = implementation_manifest(root)
-    hardware = gpu_manifest()
+    hardware = gpu_manifest(BACKENDS[method])
     budget = config['stages'][stage]['max_env_steps']
     horizon = config['environment']['horizon']
     stop = stop_after or budget
@@ -179,7 +179,8 @@ def run(config, config_path, method, stage, seed, directory, resume=None, stop_a
                     tick = time.monotonic()
                     agent.update(replay, demos, normalizer)
                     timings['updates'] += time.monotonic()-tick
-                    reporter.update(**agent.counters, critic_loss=agent.last_metrics.get('critic_loss'))
+                    # Counters only: reading losses here would force a device sync every update.
+                    reporter.update(**agent.counters)
                 obs = next_obs
             if len(episode) != horizon:
                 raise ValueError('Unexpected early termination: fixed FetchPush horizon protocol changed')
@@ -193,6 +194,7 @@ def run(config, config_path, method, stage, seed, directory, resume=None, stop_a
                                                                   (actions >= config['environment']['action_high']))),
                       **{'train/'+k: v for k, v in agent.counters.items()},
                       **{'train/'+k: v for k, v in agent.last_metrics.items()}}
+            reporter.update(critic_loss=values.get('train/critic_loss'))
             if step % config['evaluation']['every_env_steps'] == 0 or (step == budget and config['evaluation']['force_at_final_step']):
                 reporter.update(phase='evaluation')
                 video_steps = config['recording']['diagnostic_video_env_steps'][stage]
@@ -252,13 +254,12 @@ def run(config, config_path, method, stage, seed, directory, resume=None, stop_a
                                ('target_updates', 'target_updates'), ('temperature_updates', 'temperature_updates')]:
             if actual[key] != expected[reference]:
                 raise ValueError('Update schedule count mismatch for '+key)
-        import torch
         manifest.update(status='completed' if step == budget else 'paused_at_episode_boundary',
                         train_env_steps=step, eval_env_steps=eval_steps, counters=actual,
                         replay_digest=replay.digest(), elapsed_seconds=elapsed,
                         last_sampling=agent.last_sampling, normalizer_count=normalizer.obs.count,
                         timings=timings, cpu_peak_rss_bytes=resource.getrusage(resource.RUSAGE_SELF).ru_maxrss*1024,
-                        cuda_peak_allocated_bytes=torch.cuda.max_memory_allocated(),
+                        cuda_peak_allocated_bytes=agent.peak_device_memory(),
                         engineering_result='execution_only_not_performance_acceptance', **last_eval)
         write_json(directory/'run.json', manifest)
         progress['status'] = manifest['status']

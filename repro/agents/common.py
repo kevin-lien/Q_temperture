@@ -101,6 +101,12 @@ class Agent(nn.Module):
         if not torch.isfinite(action).all():raise FloatingPointError('Nonfinite policy action')
         return action.cpu().numpy()
 
+    backend = 'torch'
+
+    @staticmethod
+    def peak_device_memory():
+        return int(torch.cuda.max_memory_allocated())
+
     def checkpoint_state(self):
         return {'models':self.state_dict(),'optimizers':{k:o.state_dict() for k,o in self.optimizers.items()},
                 'counters':copy.deepcopy(self.counters),'last_metrics':copy.deepcopy(self.last_metrics),

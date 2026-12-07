@@ -14,7 +14,7 @@ import traceback
 
 import numpy as np
 
-from repro.agents import build_agent
+from repro.agents import BACKENDS,build_agent
 from repro.checkpoint import load_checkpoint,save_checkpoint
 from repro.config import expected_counters,file_hash,resolve_method
 from repro.data import add_final_her,load_demos
@@ -55,7 +55,7 @@ def next_batch_size(step,stop,n,cursor,config,method):
 def run(config,config_path,method,stage,seed,directory,resume=None,stop_after=None,video=False):
     directory=Path(directory).resolve();directory.mkdir(parents=True,exist_ok=True)
     config_sha=file_hash(config_path);implementation=implementation_manifest(os.environ['SPRED_REPO_ROOT'])
-    hardware=gpu_manifest();budget=config['stages'][stage]['max_env_steps'];stop=stop_after or budget
+    hardware=gpu_manifest(BACKENDS[method]);budget=config['stages'][stage]['max_env_steps'];stop=stop_after or budget
     horizon=config['environment']['horizon'];n=config['environment']['num_envs']
     if stage=='formal':raise ValueError('Parallel collection is a non-formal candidate; serial S3 certification does not cover it')
     if not 0<stop<=budget or stop%horizon:raise ValueError('Stop must be a positive multiple of the horizon within budget')
@@ -165,7 +165,6 @@ def run(config,config_path,method,stage,seed,directory,resume=None,stop_after=No
                 if desired>agent.counters['critic_updates']:
                     reporter.update(phase='update')
                     catch_up_updates(config,method,step,agent,replay,demos,normalizer)
-                    reporter.update(critic_loss=agent.last_metrics.get('critic_loss'))
                 timings['updates']+=time.monotonic()-tick
                 if step%horizon:continue
                 action_array=np.asarray(window_actions);window_actions=[]
@@ -175,6 +174,8 @@ def run(config,config_path,method,stage,seed,directory,resume=None,stop_after=No
                     'train/partial_episode_transitions':sum(len(b) for b in buffers),
                     'train/action_bound_fraction':float(np.mean((action_array<=-1)|(action_array>=1))),
                     **{'train/'+k:v for k,v in agent.counters.items()},**{'train/'+k:v for k,v in agent.last_metrics.items()}}
+                # Losses are read once per logging boundary (one device sync), not per update.
+                reporter.update(critic_loss=values.get('train/critic_loss'))
                 evaluate_now=step%config['evaluation']['every_env_steps']==0 or (step==budget and config['evaluation']['force_at_final_step'])
                 if evaluate_now:
                     assert step==pool.completed_step_calls,'Evaluation must not trail uncounted physical interactions'
@@ -222,7 +223,6 @@ def run(config,config_path,method,stage,seed,directory,resume=None,stop_after=No
         for key,reference in [('critic_updates','critic_update_rounds'),('actor_updates','actor_updates'),
                               ('target_updates','target_updates'),('temperature_updates','temperature_updates')]:
             if agent.counters[key]!=expected[reference]:raise ValueError('Parallel schedule mismatch: '+key)
-        import torch
         manifest.update(status='completed' if step==budget else 'paused_at_collector_boundary',train_env_steps=step,
             eval_env_steps=eval_steps,counters=agent.counters,replay_digest=replay.digest(),
             elapsed_seconds=elapsed_prior+time.monotonic()-started,timings=timings,last_sampling=agent.last_sampling,
@@ -230,7 +230,7 @@ def run(config,config_path,method,stage,seed,directory,resume=None,stop_after=No
             partial_episode_transitions=sum(len(b) for b in buffers),her_rows_inserted=replay.next_id-step,
             physical_training_interactions=pool.completed_step_calls,
             cpu_peak_rss_bytes=resource.getrusage(resource.RUSAGE_SELF).ru_maxrss*1024,
-            cuda_peak_allocated_bytes=torch.cuda.max_memory_allocated(),
+            cuda_peak_allocated_bytes=agent.peak_device_memory(),
             engineering_result='parallel_execution_only_not_serial_s3_or_paper_acceptance',**last_eval)
         write_json(directory/'run.json',manifest)
         write_json(directory/'progress.json',{'train_env_steps':step,'event':logger.event,'episode':episodes,

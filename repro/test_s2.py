@@ -19,10 +19,11 @@ import torch.nn.functional as F
 
 import SPReD as author
 from repro.agents import build_agent
-from repro.agents.awac import awac_weights
+from repro.agents.reference_torch import build_reference
+from repro.agents.reference_torch.awac import awac_weights
 from repro.agents.common import tensor_batch
 from repro.agents.deterministic import exponential_weight, hard_bc
-from repro.agents.rlpd import EnsembleCritic
+from repro.agents.reference_torch.rlpd import EnsembleCritic
 from repro.checkpoint import load_checkpoint, save_checkpoint
 from repro.config import ConfigError, METHODS, expected_counters, load_config, validate_config
 from repro.data import add_final_her, load_demos
@@ -194,7 +195,8 @@ class S2Semantics(unittest.TestCase):
         del reference,actual;gc.collect();torch.cuda.empty_cache()
 
     def test_06_awac_density_and_detached_weights(self):
-        agent=build_agent(CONFIG,'awac_r','cuda:0')
+        # PyTorch reference learner (the JAX learner is checked against it in test_jax_learners).
+        agent=build_reference(CONFIG,'awac_r','cuda:0')
         x=torch.zeros(3,28,device='cuda:0')
         dist=agent.actor(x)
         torch.testing.assert_close(dist.base_dist.scale,torch.full((3,4),math.exp(-3),device='cuda:0'))
@@ -223,7 +225,7 @@ class S2Semantics(unittest.TestCase):
         torch.testing.assert_close(critic(x,a),torch.stack(values),rtol=1e-5,atol=2e-6)
         indices=torch.tensor([3,8])
         torch.testing.assert_close(critic(x,a,indices),critic(x,a)[indices],rtol=1e-5,atol=2e-6)
-        agent=build_agent(CONFIG,'rlpd','cuda:0')
+        agent=build_reference(CONFIG,'rlpd','cuda:0')
         extreme=torch.full((4,28),1000.,device='cuda:0')
         actions,logprob=agent.actor.sample(extreme)
         self.assertTrue(torch.isfinite(logprob).all())
@@ -235,7 +237,8 @@ class S2Semantics(unittest.TestCase):
     def test_08_all_five_updates_and_optimizer_rng_resume(self):
         replay,demos,norm,_,_=fixture()
         details={}
-        for method in METHODS:
+        # PyTorch learners only; RLPD/AWAC-r (JAX) resume is covered by test_jax_learners.
+        for method in ('sprede','td3','qfilter'):
             with self.subTest(method=method):
                 seed_all(103,CONFIG)
                 agent=build_agent(CONFIG,method,'cuda:0')

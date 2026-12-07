@@ -162,7 +162,7 @@
 
 - [x] P0 依賴可行性（2026-12-07）：jax/jaxlib 0.4.13+cuda12.cudnn89、flax 0.7.2、optax 0.1.7 與 torch 2.2.2+cu121 在 Python 3.8.20 共存；既有 12 項 S2 測試通過。必須釘 `nvidia-cuda-nvcc-cu12==12.1.105`（ptxas 須與系統 CUDA 12.1 nvlink 同版）。
 - [x] P1 速度門檻（2026-12-07，GPU1，replay 10 萬列）：RLPD 134→11.1 ms/trigger（12.1×）；AWAC-r 15.9→2.5 ms/update（6.3×）。RLPD jit 本體 9.3 ms、host 抽樣 3.9 ms（部分重疊）。TF32 只快 22%，維持 fp32 highest；`--xla_gpu_deterministic_ops=true` 無額外成本；scan 展開無效益。
-- [ ] P2 Runtime 去除 torch 綁定
+- [x] P2 Runtime backend 化（2026-12-07）：`gpu_manifest(backend)` 對 JAX 只查 jax.devices()；`seed_all` 改為 lazy CUDA seed；peak memory 由 agent 回報；runner 不再每次更新讀 loss（只在 logging 邊界讀一次）；`scripts/train.sh` 匯出 `XLA_PYTHON_CLIENT_PREALLOCATE=false`、`XLA_FLAGS=--xla_gpu_deterministic_ops=true`。S2 12 項、parallel 8 項（1 opt-in skip）測試通過。
 - [ ] P3 RLPD JAX
 - [ ] P4 AWAC-r JAX
 - [ ] P5 整合與 short run

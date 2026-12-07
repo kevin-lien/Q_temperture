@@ -160,8 +160,8 @@
 
 ## 進度追蹤
 
-- [ ] P0 依賴可行性
-- [ ] P1 速度門檻
+- [x] P0 依賴可行性（2026-12-07）：jax/jaxlib 0.4.13+cuda12.cudnn89、flax 0.7.2、optax 0.1.7 與 torch 2.2.2+cu121 在 Python 3.8.20 共存；既有 12 項 S2 測試通過。必須釘 `nvidia-cuda-nvcc-cu12==12.1.105`（ptxas 須與系統 CUDA 12.1 nvlink 同版）。
+- [x] P1 速度門檻（2026-12-07，GPU1，replay 10 萬列）：RLPD 134→11.1 ms/trigger（12.1×）；AWAC-r 15.9→2.5 ms/update（6.3×）。RLPD jit 本體 9.3 ms、host 抽樣 3.9 ms（部分重疊）。TF32 只快 22%，維持 fp32 highest；`--xla_gpu_deterministic_ops=true` 無額外成本；scan 展開無效益。
 - [ ] P2 Runtime 去除 torch 綁定
 - [ ] P3 RLPD JAX
 - [ ] P4 AWAC-r JAX
@@ -176,3 +176,8 @@
 | 2026-12-07 | 只把 RLPD 與 AWAC-r 換成 JAX，其他三個方法維持 torch | SPReD-E 需要保留作者原碼依據；這三個方法不是瓶頸 |
 | 2026-12-07 | 在現有 repo 的新 branch 上改，不從原始 repo 重寫 | 保留 S1 決策與現有測試作為 oracle，見 §0 |
 | 2026-12-07 | 資料路徑先用階段 A（CPU 抽樣、每個 trigger 搬一次） | 抽樣結果與 torch 版完全相同，可逐步比對 |
+| 2026-12-07 | 參數用純 JAX pytree + optax，不用 Flax module | layout 與 torch reference 一一對應，可直接複製權重做 parity；checkpoint 只是 numpy leaves；少一層版本相依 |
+| 2026-12-07 | matmul precision 固定為 fp32 highest，啟用 XLA deterministic ops | 與 torch reference 數值一致（torch 預設不用 TF32）；TF32 只快 22%；deterministic ops 無成本且可精確續跑 |
+| 2026-12-07 | 每個 trigger 一次抽出 G 組 minibatch（NumPy randint 一次呼叫），打包成單一 float32 陣列搬上 GPU | 與逐 round 抽樣同分布；row 不再與舊 torch 版逐一相同，parity 改在「相同 batch + 相同 noise」層級比對 |
+| 2026-12-07 | 非有限值檢查延到每個 logging 邊界（≤50 env steps）一次 host 讀取 | 每次更新都 sync 會抵消加速；仍在任何 eval/checkpoint 之前停止 |
+| 2026-12-07 | 序列化仍用 torch.save（JAX worker 只 import CPU torch，不建立 torch CUDA context） | checkpoint 格式對三個 torch 方法不變，風險最低 |

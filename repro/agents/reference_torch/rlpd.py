@@ -4,7 +4,7 @@ import math
 import torch
 from torch import nn
 import torch.nn.functional as F
-from .common import Agent,MLP,gradient_step,polyak,q_diagnostics
+from ..common import Agent,MLP,gradient_step,polyak,q_diagnostics
 
 
 class TanhGaussian(nn.Module):

@@ -2,7 +2,7 @@
 import copy
 import torch
 from torch import nn
-from .common import Agent,MLP,TwinCritic,gradient_step,polyak,q_diagnostics
+from ..common import Agent,MLP,TwinCritic,gradient_step,polyak,q_diagnostics
 
 
 class GaussianPolicy(nn.Module):

@@ -163,8 +163,8 @@
 - [x] P0 依賴可行性（2026-12-07）：jax/jaxlib 0.4.13+cuda12.cudnn89、flax 0.7.2、optax 0.1.7 與 torch 2.2.2+cu121 在 Python 3.8.20 共存；既有 12 項 S2 測試通過。必須釘 `nvidia-cuda-nvcc-cu12==12.1.105`（ptxas 須與系統 CUDA 12.1 nvlink 同版）。
 - [x] P1 速度門檻（2026-12-07，GPU1，replay 10 萬列）：RLPD 134→11.1 ms/trigger（12.1×）；AWAC-r 15.9→2.5 ms/update（6.3×）。RLPD jit 本體 9.3 ms、host 抽樣 3.9 ms（部分重疊）。TF32 只快 22%，維持 fp32 highest；`--xla_gpu_deterministic_ops=true` 無額外成本；scan 展開無效益。
 - [x] P2 Runtime backend 化（2026-12-07）：`gpu_manifest(backend)` 對 JAX 只查 jax.devices()；`seed_all` 改為 lazy CUDA seed；peak memory 由 agent 回報；runner 不再每次更新讀 loss（只在 logging 邊界讀一次）；`scripts/train.sh` 匯出 `XLA_PYTHON_CLIENT_PREALLOCATE=false`、`XLA_FLAGS=--xla_gpu_deterministic_ops=true`。S2 12 項、parallel 8 項（1 opt-in skip）測試通過。
-- [ ] P3 RLPD JAX
-- [ ] P4 AWAC-r JAX
+- [x] P3 RLPD JAX（2026-12-07）：`agents/rlpd_jax.py`；與 torch reference 同權重／同 batch／同 noise：梯度相對誤差 ≤2e-7、metrics ≤3e-6；G20 後參數只有 0.16% 元素 >1e-5（Adam 首步 ≈lr·sign(g)，round-off 級梯度翻號），全部 <2×lr。learner 與真實 32-lane runner 暫停／續跑 bitwise 相同；JAX worker 不初始化 torch CUDA。
+- [x] P4 AWAC-r JAX（2026-12-07）：`agents/awac_jax.py`；梯度（含 L2）相對誤差 ≤1e-6、metrics ≤2e-7；runner 暫停／續跑 bitwise 相同。
 - [ ] P5 整合與 short run
 - [ ] P6 文件
 - [ ] P7 清理（需使用者確認）
@@ -181,3 +181,5 @@
 | 2026-12-07 | 每個 trigger 一次抽出 G 組 minibatch（NumPy randint 一次呼叫），打包成單一 float32 陣列搬上 GPU | 與逐 round 抽樣同分布；row 不再與舊 torch 版逐一相同，parity 改在「相同 batch + 相同 noise」層級比對 |
 | 2026-12-07 | 非有限值檢查延到每個 logging 邊界（≤50 env steps）一次 host 讀取 | 每次更新都 sync 會抵消加速；仍在任何 eval/checkpoint 之前停止 |
 | 2026-12-07 | 序列化仍用 torch.save（JAX worker 只 import CPU torch，不建立 torch CUDA context） | checkpoint 格式對三個 torch 方法不變，風險最低 |
+| 2026-12-07 | parity 標準：梯度（Adam 一階動量）與 metrics 緊密比對；參數只要求「>1e-5 的元素比例極小且 <2×lr」 | Adam 首步把 round-off 級梯度放大成 ±lr，逐元素 atol 不是正確標準 |
+| 2026-12-07 | runner 續跑測試的暫停點必須是連續執行也存在的 collector batch 邊界 | 中途 stop_after 會改變 32-lane 切分（部分 lane 用不同版本 policy）；SIGINT 暫停一定在 batch 結尾，不受影響 |

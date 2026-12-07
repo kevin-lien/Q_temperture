@@ -122,7 +122,7 @@ def implementation_manifest(root):
     # Audit/plot/test tools get their own snapshots; editing a report cannot alter
     # actions or gradients and must not invalidate an otherwise exact checkpoint.
     modules = ('__init__','checkpoint','config','data','env','evaluate','launch','logging',
-               'normalizer','parallel_train','progress','replay','runtime','train','vector_env')
+               'launch_concurrent','normalizer','parallel_train','progress','replay','runtime','train','vector_env')
     paths = [root/'repro'/(module+'.py') for module in modules]
     paths += list((root/'repro/agents').glob('*.py'))
     paths += [root/'scripts/train.sh', root/'SPReD.py', root/'repro/runtime-contract.json',
@@ -131,6 +131,11 @@ def implementation_manifest(root):
     digest = hashlib.sha256(json.dumps(hashes, sort_keys=True).encode()).hexdigest()
     return {'scope':'training_runtime_v4_jax_learners', 'sha256': digest, 'files': hashes}
 
+
+# EGL enumerates physical GPUs independently of CUDA_VISIBLE_DEVICES. Each pair was
+# verified with repro.checks.egl_identity (EGL persistent UUID == physical GPU UUID).
+VERIFIED_EGL_DEVICE = {'GPU-c8a07b96-f3f6-7cf0-a329-3ec69caa4a7e': '1',   # physical GPU 1 (S0 default)
+                       'GPU-e210c744-ce0f-b76f-fb00-ef838c014d81': '0'}   # physical GPU 0 (concurrent runs)
 
 JAX_ENVIRONMENT = {'XLA_PYTHON_CLIENT_PREALLOCATE': 'false', 'XLA_FLAGS': '--xla_gpu_deterministic_ops=true'}
 
@@ -169,8 +174,9 @@ def gpu_manifest(backend='torch'):
     require(os.environ.get('SPRED_DEVICE') == 'cuda:0', 'Selected physical GPU is logical cuda:0 after masking')
     query = subprocess.check_output(['nvidia-smi', '-i', expected,
                                     '--query-gpu=uuid,name,driver_version', '--format=csv,noheader'], text=True).strip()
-    require(os.environ.get('MUJOCO_GL') == 'egl' and os.environ.get('MUJOCO_EGL_DEVICE_ID') == '1',
-            'Preserve the S0-verified EGL selection for physical GPU 1')
+    require(os.environ.get('MUJOCO_GL') == 'egl'
+            and os.environ.get('MUJOCO_EGL_DEVICE_ID') == VERIFIED_EGL_DEVICE.get(expected),
+            'MUJOCO_EGL_DEVICE_ID must be the EGL device verified for the selected physical GPU')
     return {'physical_gpu_uuid': expected, 'logical_device': 'cuda:0', 'nvidia_smi': query,
             'python': platform.python_version(), 'packages': packages, 'backend': backend, **extra,
             'torch_threads': int(os.environ.get('SPRED_TORCH_THREADS', '1'))}

@@ -40,6 +40,35 @@ bash scripts/train.sh --config configs/fetchpush.yaml \
 
 Choose a fresh `--run-root` for each attempt (completed runs with the same code and config are skipped). `--method` accepts `all` or a comma-separated subset of `sprede,awac_r,qfilter,td3,rlpd`; methods run one after another on the selected GPU. `short` = 20k interactions per method, `pilot` = 200k; evaluation every 5k interactions over 25 episodes. `--video` records the scheduled evaluation episodes. Progress prints every 10 seconds. Ctrl+C pauses at the end of the current collector batch and saves a full checkpoint (resume with `--resume <run>/checkpoints/latest.pt`, one method and seed). The formal protocol (1M interactions x 5 seeds per method) remains gated.
 
+### Running several methods at the same time on one GPU (interface/short/pilot)
+
+**`scripts/train_concurrent.sh --gpu INDEX`** starts every selected method/seed as its own worker process at the same time on the physical GPU `INDEX`. Each run uses the same training code, config and seeds as `scripts/train.sh`; only the scheduling differs.
+
+The script finds the GPU UUID through `nvidia-smi`. `repro/runtime.py` (`VERIFIED_EGL_DEVICE`) accepts only the GPU/EGL pairs that `repro.checks.egl_identity` has verified: GPU0 is EGL 0 and GPU1 is EGL 1. A `WANDB_PROJECT=...` set in front of the command overrides `.env`.
+
+```bash
+WANDB_PROJECT=spred-fetchpush-concurrent bash scripts/train_concurrent.sh --gpu 0 \
+  --config configs/fetchpush.yaml --stage pilot --method all \
+  --run-root artifacts/s3/concurrent-gpu0-01 --video
+```
+
+- **Output.** A status table prints every 30 s (`--status-interval`). Each run writes `<run-root>/<method>-seed<seed>/worker.log`, and the batch is recorded in `<run-root>/concurrent-manifest.json`.
+- **Pause and resume.** Ctrl+C pauses all runs at a collector boundary. Rerun the same command with `--resume` to continue the paused runs and skip the completed ones.
+- **Limiting concurrency.** `--max-concurrent N` caps how many runs execute at once; the slowest methods start first.
+- **Restrictions.** The launcher refuses to start when the GPU already runs compute processes, unless `--allow-busy-gpu` is given. Formal runs are not available here.
+
+Measured on GPU0 with 5 x 32 environments, `short` stage, while a serial pilot ran on GPU1:
+
+| Measure | Result |
+| --- | --- |
+| Wall-clock time | 240 s, vs 377 s for the five runs one after another |
+| GPU memory | 1.7 GB peak |
+| CPU load | 15-23 on 20 cores |
+| RLPD speed | 55-65 SPS while other runs were active, vs 81 alone |
+| TD3, SPReD-E and Q-filter speed | about 300 SPS under shared CPU |
+
+RLPD sets the total time. Adding more runs mainly slows the others, because RLPD keeps the GPU at 85-93 % and the deterministic methods are CPU-bound. Per-run SPS from concurrent batches is not comparable with serial SPS.
+
 ## Original README entry point
 
 `python Standard_test.py --env FetchPickAndPlace-v2` remains the author's standalone training/evaluation entry point. It defaults to **SPReD-P (`SPReDP`), seed 1, and 4M interactions**; it does not run all five methods or use the new YAML, parallel collector, W&B integration, or video recorder.

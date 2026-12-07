@@ -9,6 +9,13 @@ import sys
 from repro.config import METHODS, file_hash, load_config, resolve_method
 from repro.runtime import validate_runtime, write_json
 
+# Execution order for `--method all`: fastest first, so results arrive as early as
+# possible. Measured late-run SPS (FetchPush, 32 envs, GPU1, 20k short, 2026-12-07):
+# TD3 601, SPReD-E 550, Q-filter 546, AWAC-r 246, RLPD 81.
+# An explicit list (e.g. --method rlpd,td3) always runs in the order given.
+ALL_METHODS_EXECUTION_ORDER = ('td3', 'sprede', 'qfilter', 'awac_r', 'rlpd')
+assert sorted(ALL_METHODS_EXECUTION_ORDER) == sorted(METHODS)
+
 
 def main():
     parser = argparse.ArgumentParser(description=__doc__)
@@ -25,7 +32,7 @@ def main():
     parser.add_argument('--_worker', action='store_true', help=argparse.SUPPRESS)
     args = parser.parse_args()
     config = validate_runtime(load_config(args.config))
-    methods = list(METHODS) if args.method == 'all' else args.method.split(',')
+    methods = list(ALL_METHODS_EXECUTION_ORDER) if args.method == 'all' else args.method.split(',')
     if len(set(methods)) != len(methods) or not set(methods) <= set(METHODS):
         parser.error('Unknown or duplicated method')
     seeds = args.seed or config['stages'][args.stage]['seeds']

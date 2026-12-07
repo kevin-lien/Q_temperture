@@ -87,7 +87,17 @@
     "smmap": "5.0.3",
     "numpy": "1.24.4",
     "six": "1.17.0",
-    "MarkupSafe": "2.1.5"
+    "MarkupSafe": "2.1.5",
+    "jax": "0.4.13",
+    "jaxlib": "0.4.13+cuda12.cudnn89",
+    "optax": "0.1.7",
+    "chex": "0.1.7",
+    "ml-dtypes": "0.2.0",
+    "opt-einsum": "3.4.0",
+    "dm-tree": "0.1.8",
+    "toolz": "1.0.0",
+    "scipy": "1.10.1",
+    "nvidia-cuda-nvcc-cu12": "12.1.105"
   },
   "cuda": {
     "status": "PASS",
@@ -349,5 +359,27 @@
     "wandb_url": "https://wandb.ai/kevinboyulien-national-taiwan-university/spred-fetchpush/runs/50q4rn6n",
     "training_env_interactions": 0,
     "new_diagnostic_env_interactions": 101
+  },
+  "jax_migration": {
+    "date": "2026-12-07",
+    "packages_added": {
+      "jax": "0.4.13",
+      "jaxlib": "0.4.13+cuda12.cudnn89",
+      "optax": "0.1.7",
+      "chex": "0.1.7",
+      "ml-dtypes": "0.2.0",
+      "opt-einsum": "3.4.0",
+      "dm-tree": "0.1.8",
+      "toolz": "1.0.0",
+      "scipy": "1.10.1",
+      "nvidia-cuda-nvcc-cu12": "12.1.105"
+    },
+    "existing_package_versions_changed": false,
+    "reason": "RLPD and AWAC-r learners moved to JAX (jax_migration_plan.md)",
+    "runtime_environment": {
+      "XLA_PYTHON_CLIENT_PREALLOCATE": "false",
+      "XLA_FLAGS": "--xla_gpu_deterministic_ops=true"
+    },
+    "note": "ptxas from nvidia-cuda-nvcc-cu12 12.1.105 must match the system CUDA 12.1 nvlink; 12.9 fails with \"newer than toolkit\"."
   }
 }

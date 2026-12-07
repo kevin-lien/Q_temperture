@@ -11,7 +11,7 @@ S1工程／文件驗收通過，不等於已取得所有作者設定。以下欄
 | G05_qfilter_identity_and_loss_scale | qfilter | unresolved_original_setting | 原比較的DDPG或TD3、critic選擇、strict comparison與BC分母未知；本文重建不是現有EnsQfilter，也不偽裝為作者原碼。 |
 | G06_legacy_her_reward | sprede, td3, qfilter, awac_r, rlpd | disclosed_selected_code_behavior | 為公開碼追溯性保留current achieved goal HER reward；與locked env及demo的next-goal reward不一致，必須在最終報告揭露。 |
 | G07_seed_sd_smoothing | sprede, td3, qfilter, awac_r, rlpd | unresolved_original_setting | 作者training seeds、SD ddof與5-point方向／padding未公開；重現者已預先固定口徑。 |
-| G08_baseline_runtime_port | awac_r, rlpd | s2_semantics_validated_original_runtime_not_bitwise | 原RLPD為JAX，S2已完成PyTorch移植與語義驗收；初始化與RNG不可宣稱和JAX bitwise相同。AWAC沿官方GaussianPolicy，不假設所有方法同policy family。 |
+| G08_baseline_runtime_port | awac_r, rlpd | jax_learners_validated_against_pytorch_oracle_not_bitwise_to_official | 原RLPD為JAX。2026-12-07起RLPD與AWAC-r改用JAX learner（RLPD依官方`sac_learner.py`結構一次jit完成G20），以先前通過S2的PyTorch版為oracle：同權重／batch／noise下梯度相對誤差≤1e-6。官方用Flax／TFP，本實作為純JAX pytree與等價穩定tanh log-density；亂數流與官方不同，不宣稱bitwise。AWAC沿官方GaussianPolicy。 |
 
 ## S2與正式比較的條件
 

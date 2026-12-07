@@ -18,5 +18,6 @@ fi
   'import sys; assert sys.version_info[:3] == (3, 8, 20), sys.version'
 uv pip sync --python "$SPRED_ENV_PREFIX/bin/python" --require-hashes \
   --torch-backend cu121 --extra-index-url https://pypi.nvidia.com \
+  --find-links https://storage.googleapis.com/jax-releases/jax_cuda_releases.html \
   repro/requirements.lock.txt
 uv pip check --python "$SPRED_ENV_PREFIX/bin/python"

@@ -320,4 +320,4 @@ fidelity_gaps:
     severity: medium
     status: pending_s2_validation
     affects: [awac_r, rlpd]
-    detail: 原RLPD為JAX、預計PyTorch移植；初始化與RNG不可宣稱bitwise相同。AWAC沿官方GaussianPolicy，不假設所有方法同policy family。
+    detail: 原RLPD為JAX。S2曾用PyTorch移植；2026-12-07起RLPD／AWAC-r改為JAX learner（RLPD依官方sac_learner結構、一次jit完成G20），並以PyTorch版為oracle驗證梯度一致。官方用Flax／TFP，本實作用純JAX pytree與等價的穩定tanh log-density；初始化分布相同但亂數流不同，不宣稱與官方程式bitwise相同。AWAC沿官方GaussianPolicy，不假設所有方法同policy family。

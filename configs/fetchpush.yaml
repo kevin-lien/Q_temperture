@@ -1,9 +1,10 @@
 # Single editable source for this task. Evidence is in repro/protocol.yaml.
 # Parallel collector candidate; serial S3 snapshots and SPS are archived under artifacts/parallel32/before.
+# RLPD and AWAC-r run on JAX learners (jax_migration_plan.md); SPReD-E, TD3 and Q-filter on PyTorch.
 schema_version: 1
 experiment:
   name: spred-fetchpush
-  version: s3-parallel32-v1
+  version: s3-parallel32-jax-v1
   status: candidate_not_frozen_for_formal
   task: FetchPush-v2
   methods: [sprede, awac_r, qfilter, td3, rlpd]
@@ -302,7 +303,7 @@ methods:
     evaluation_action: deterministic_actor
   awac_r:
     label: AWAC-r
-    implementation: official_awac_update_with_persistent_demo_resampling
+    implementation: official_awac_update_jax_with_persistent_demo_resampling
     source_status: official_method_plus_assumed_spred_resampling_protocol
     demo: {enabled: true, initialize_normalizer: true, resample_every_update: true}
     network:
@@ -369,7 +370,7 @@ methods:
     evaluation_action: gaussian_mean
   rlpd:
     label: RLPD
-    implementation: official_rlpd_pytorch_port_goal_normalization_and_her_adapter
+    implementation: official_rlpd_jax_learner_goal_normalization_and_her_adapter
     source_status: official_method_plus_assumed_sparse_robotics_transfer
     demo: {enabled: true, initialize_normalizer: true, resample_every_update: true}
     network:

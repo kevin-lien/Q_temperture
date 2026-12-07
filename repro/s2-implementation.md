@@ -9,8 +9,8 @@
 | SPReD-E | 作者原網路／更新adapter＋明列數值防護 | `agents/deterministic.py`直接import原`SPReD.Actor/VectorisedCritic` | 10 critics、online1024＋demo128分開MSE、actor ensemble mean、action-mean BC、未detach的exp/IQR權重、episode-end兩critic／一actor；正常更新與作者實測一致。不是聲稱未修改的原train函式。 |
 | TD3 | 官方算法更新移植＋假定的SPReD任務介面 | 同檔的twin分支 | 2 critics、target min、actor Q1、delayed targets；不開demo檔、不讀demo統計。warmup／HER／episode cadence沿S1任務假設，非已確認原比較設定。 |
 | Q-filter | 依論文重建 | 同檔的point Q1分支 | 2 critics、Q1 strict `>`、action-sum／full-demo-mean BC；空mask為0。不是現有EnsQfilter，也不是原Q-filter paper完整DDPG系統。 |
-| AWAC-r | 官方RLKit更新移植＋持續resample adapter | `agents/awac.py` | 4×256 actor/Q、tanh mean但非tanh-transformed Gaussian、可訓練state-independent std；actor是detached advantage加權data-action logprob，不是DPG＋MSE。896 online＋128 demo、beta0.3、零pretrain；SPReD特定比例／排程仍未知。 |
-| RLPD | 官方原法PyTorch移植＋goal/HER adapter | `agents/rlpd.py` | 10獨立3×256 critics，每hidden Dense→LayerNorm→ReLU；128:128、每互動G20 critic及target更新後一次actor／temperature；target隨機取2、critic不含entropy backup。這些是S1明列的稀疏robotics轉用假設，不是已取得SPReD FetchPush配置。 |
+| AWAC-r | 官方RLKit更新移植＋持續resample adapter | `agents/awac_jax.py`（2026-12-07起JAX；原PyTorch版`agents/reference_torch/awac.py`僅作測試oracle） | 4×256 actor/Q、tanh mean但非tanh-transformed Gaussian、可訓練state-independent std；actor是detached advantage加權data-action logprob，不是DPG＋MSE。896 online＋128 demo、beta0.3、零pretrain；SPReD特定比例／排程仍未知。 |
+| RLPD | 官方原法移植＋goal/HER adapter | `agents/rlpd_jax.py`（2026-12-07起依官方JAX learner結構實作；原PyTorch版`agents/reference_torch/rlpd.py`僅作測試oracle） | 10獨立3×256 critics，每hidden Dense→LayerNorm→ReLU；128:128、每互動G20 critic及target更新後一次actor／temperature；target隨機取2、critic不含entropy backup。這些是S1明列的稀疏robotics轉用假設，不是已取得SPReD FetchPush配置。 |
 
 固定來源：SPReD `4a94e99da64523da66c07fa73355ab2bfb31b301`；TD3 `34770ccdcb51df6f6c7d85c1ba7e40d71b940d16`；RLKit/AWAC `ac45a9db24b89d97369bef302487273bcc3e3d84`；RLPD `c90fd4baf28c9c9ef40a81460a2e395092844f88`。原方法paper、具體檔案、Git blob與hash見[`source-manifest.json`](source-manifest.json)、[`sources.md`](sources.md)、[`protocol.yaml`](protocol.yaml)。RLPD的JAX→PyTorch初始化與RNG不宣稱跨框架位元一致；同機PyTorch checkpoint續跑另有精確測試。
 
@@ -39,7 +39,7 @@ RLPD原法的entropy temperature optimizer是其算法元件，沒有新增第�
 
 `scripts/train.sh`→`launch.py`→`train.py`；單一YAML、manifest預覽／讀回、單方法／子集合／全方法及stage內seed選擇。launcher以file lock只啟動一個訓練worker；CUDA只見實體GPU1的UUID，logical cuda:0。核心版本偏離S0、重複YAML key、未知字段或不支援語義即報錯。學習率、batch、架構寬度、gamma／tau、noise、warmup、G、loss係數均由task YAML提供；不另建各方法的可修改config。
 
-每完整episode記錄JSONL／W&B：train steps、eval steps、original＋HER rows、normalizer count、各optimizer counters、action飽和率、loss／gradient／Q與target的mean/std/min/max及可用的BC診斷。terminal每1000步或30秒顯示SPS／loss／eval；warmup不造假0 loss。W&B SDK必須online，已有登入沿用，初始化失敗無offline fallback；雲端讀回驗證summary、history、config hash、artifact。
+每完整episode記錄JSONL／W&B：train steps、eval steps、original＋HER rows、normalizer count、各optimizer counters、action飽和率、loss／gradient／Q與target的mean/std/min/max及可用的BC診斷。terminal每10秒（`recording.terminal_interval_seconds`）顯示SPS／loss／eval；warmup不造假0 loss。W&B SDK必須online，已有登入沿用，初始化失敗無offline fallback；雲端讀回驗證summary、history、config hash、artifact。
 
 完整checkpoint atomic replace，保存所有模型／targets／optimizer（含AWAC std與RLPD temperature）、normalizer、replay內容／指標、counter、四類global RNG、環境／action RNG與MuJoCo狀態、W&B id及code/config/runtime指紋。同hash及完整episode乾淨暫停點才可exact resume；`resume='must'`接回原run與event索引。Ctrl+C／SIGTERM等episode完成後保存，crash／SIGKILL不靜默rollback。完整replay檔案保留本機；W&B存index/hash而非宣稱全數雲端備份。
 

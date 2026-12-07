@@ -1,45 +1,44 @@
 # Current Issues and Usage
 
-Updated: 2026-12-04
+Updated: 2026-12-07
 
-This is an experimental FetchPush reproduction branch. Five methods run, but paper-level reproduction and the RLPD runtime configuration are not yet verified.
+Experimental FetchPush reproduction branch (`wip/jax-learners`). Five methods run; RLPD and AWAC-r now use JAX learners. Paper-level reproduction is not yet verified.
 
-## Current issues
+## Status of the previous issues
 
-1. **Move the RLPD learner to the official JAX/JIT execution path.** The current PyTorch port spends about 98% of its 32-environment short run inside updates. The planned change is to integrate the pinned official RLPD learner through a new adapter and `repro/agents/__init__.py`, prepare all G20 minibatches together, and reduce repeated host/device transfers and metric synchronization. Keep G20, loss definitions, critic count, and data ratios fixed during this comparison. JAX support is **not implemented yet**; this is not a migration of every method.
+1. **RLPD/AWAC-r on the JAX execution path: done.** `repro/agents/rlpd_jax.py` follows the pinned official RLPD learner (one `jax.jit` call performs the 20 critic rounds, the actor step and the temperature step). `repro/agents/awac_jax.py` is the RLKit AWAC update with persistent demo resampling. G20, losses, critic counts, batch sizes, data ratios and all other YAML values are unchanged. SPReD-E, TD3 and Q-filter stay on PyTorch (SPReD-E uses the author's networks). The old PyTorch RLPD/AWAC-r learners live in `repro/agents/reference_torch/` and serve only as a test oracle: with identical weights, minibatch and noise, gradients agree within 1e-6 relative error. Details: `jax_migration_plan.md`, `repro/deviations.md`.
 
-2. **RLPD remains too slow for long runs.** Measurements below come from completed FetchPush runs with 32 training environments, one GPU learner, seed 1000, and 20,000 real training interactions per method.
+2. **Throughput.** FetchPush, 32 training environments, one GPU learner (physical GPU 1), seed 1000, 20,000 interactions per method; late-run SPS is measured over steps 10k–20k and includes evaluation and checkpoint time.
 
-   | Method | Average SPS, entire 20k run | Late-run SPS, 10k–20k | Estimated time for 10M interactions |
-   | --- | ---: | ---: | ---: |
-   | SPReD-E | 576.04 | 532.04 | 5.2 hours |
-   | AWAC-r | 70.36 | 66.96 | 41.5 hours / 1.7 days |
-   | Q-filter | 582.41 | 551.09 | 5.0 hours |
-   | TD3 | 626.01 | 591.98 | 4.7 hours |
-   | RLPD | 11.39 | 8.70 | 319.2 hours / 13.3 days |
+   | Method | Late-run SPS before (PyTorch) | Late-run SPS now | Speed-up | Estimated formal time (5 seeds x 1M) |
+   | --- | ---: | ---: | ---: | ---: |
+   | SPReD-E | 532.0 | 550.1 | — | 2.5 h |
+   | AWAC-r | 67.0 | 245.6 | 3.7x | 5.7 h |
+   | Q-filter | 551.1 | 545.7 | — | 2.5 h |
+   | TD3 | 592.0 | 600.8 | — | 2.3 h |
+   | RLPD | 8.7 | 81.0 | 9.3x | 17.1 h |
 
-   Estimates use `10,000,000 / late_run_SPS / 3600`, using unrounded measurements. Late-run throughput avoids the fast initial warmup, which particularly inflates RLPD's whole-run average. Timing includes evaluation and checkpoint work, but excludes initial worker/W&B setup. These are short-run extrapolations, not measured 10M runtimes; larger replay buffers and checkpoint I/O can change throughput. Source records: `artifacts/s3/parallel32-test01/<method>-seed1000/{run.json,metrics.jsonl}` (local, Git-ignored).
+   Total for all 25 formal runs, run sequentially: about 30 hours, down from about 190 hours. These are short-run extrapolations (`5,000,000 / late_SPS`); larger replay buffers can change throughput. RLPD now spends about 92% of its time in the jitted update, which is GPU compute for the 10-critic ensemble. Sources: `artifacts/s3/parallel32-test01/` (before) and `artifacts/s3/parallel32-jax-short-01/` (after); both are local and Git-ignored.
 
-   SPReD Appendix C reports about 4.8 hours for RLPD over 4M **FetchPickAndPlace** interactions, implying roughly 231 SPS. This is a reference from a different task/hardware setup, not proof of achievable FetchPush speed. The current gap remains unresolved. [Paper](https://arxiv.org/html/2509.15981v1#S0.SS3).
-
-3. **Baseline fidelity and clean-clone setup need work.** The SPReD release does not include its full RLPD baseline implementation or FetchPush launch configuration. Our G20 has an official RLPD source, but its use in SPReD's comparison is unconfirmed. A JAX backend alone will not settle that question. Also, training currently checks a local `artifacts/s2/acceptance.json`; a fresh clone must regenerate the required setup/acceptance artifacts before training. Portable bootstrap remains a handoff issue.
+3. **Still open.**
+   - Baseline fidelity: the SPReD release does not include its RLPD/AWAC-r/Q-filter/TD3 baseline code or FetchPush settings (gaps G01–G08 in `repro/fidelity-gaps.md`).
+   - The formal stage is still gated. `launch.py` rejects `num_envs > 1` for formal runs, and the configuration is not frozen.
+   - A fresh clone must regenerate `artifacts/s2/acceptance.json` before short or pilot runs.
 
 ## How to run the current FetchPush version
 
-- Configure `.env`: repository/data/output paths, Python environment path, GPU UUID, headless rendering, and W&B project. Use `.env.example` as the template on a new machine; keep an existing `.env` intact. W&B must be logged in and online.
-- Edit **`configs/fetchpush.yaml`** for algorithm parameters and step budgets. `environment.num_envs: 32` controls parallel training environments; evaluation uses one separate environment.
-- Use **`scripts/train.sh`**. It automatically sources `.env` and selects the Python interpreter from `SPRED_ENV_PREFIX`; manual activation or `source .env` is unnecessary for this entry point.
+- Configure `.env` (paths, Python environment, GPU UUID, headless rendering, W&B project). Use `.env.example` on a new machine. W&B must be logged in and online.
+- Edit **`configs/fetchpush.yaml`** for algorithm parameters and step budgets. `environment.num_envs: 32` sets the number of parallel training environments; evaluation uses one separate environment.
+- Run **`scripts/train.sh`**. It sources `.env`, sets the XLA variables needed by the JAX learners, and uses the project Python; no manual activation is needed.
 
 ```bash
 cd /home/kevinlien/Q_temperture
 bash scripts/train.sh --config configs/fetchpush.yaml \
   --stage short --method all \
-  --run-root artifacts/s3/parallel32-team-01 --video
+  --run-root artifacts/s3/parallel32-jax-team-01 --video
 ```
 
-Choose a fresh `--run-root` for each new attempt. Replace `all` with `rlpd`, `td3`, `sprede`, `awac_r`, or `qfilter` to run one method. Methods run sequentially on the selected GPU.
-
-`short` means **20k total interactions per method**, not per environment; `pilot` means 200k. Evaluation runs every 5k training interactions over 25 episodes. `--video` records the scheduled/final evaluation episode. Terminal progress appears every 10 seconds. The formal FetchPush protocol is **1M interactions × 5 seeds per method** and remains gated; the 10M estimates above are budgeting examples.
+Choose a fresh `--run-root` for each attempt (completed runs with the same code and config are skipped). `--method` accepts `all` or a comma-separated subset of `sprede,awac_r,qfilter,td3,rlpd`; methods run one after another on the selected GPU. `short` = 20k interactions per method, `pilot` = 200k; evaluation every 5k interactions over 25 episodes. `--video` records the scheduled evaluation episodes. Progress prints every 10 seconds. Ctrl+C pauses at the end of the current collector batch and saves a full checkpoint (resume with `--resume <run>/checkpoints/latest.pt`, one method and seed). The formal protocol (1M interactions x 5 seeds per method) remains gated.
 
 ## Original README entry point
 

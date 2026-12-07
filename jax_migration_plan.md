@@ -165,9 +165,9 @@
 - [x] P2 Runtime backend 化（2026-12-07）：`gpu_manifest(backend)` 對 JAX 只查 jax.devices()；`seed_all` 改為 lazy CUDA seed；peak memory 由 agent 回報；runner 不再每次更新讀 loss（只在 logging 邊界讀一次）；`scripts/train.sh` 匯出 `XLA_PYTHON_CLIENT_PREALLOCATE=false`、`XLA_FLAGS=--xla_gpu_deterministic_ops=true`。S2 12 項、parallel 8 項（1 opt-in skip）測試通過。
 - [x] P3 RLPD JAX（2026-12-07）：`agents/rlpd_jax.py`；與 torch reference 同權重／同 batch／同 noise：梯度相對誤差 ≤2e-7、metrics ≤3e-6；G20 後參數只有 0.16% 元素 >1e-5（Adam 首步 ≈lr·sign(g)，round-off 級梯度翻號），全部 <2×lr。learner 與真實 32-lane runner 暫停／續跑 bitwise 相同；JAX worker 不初始化 torch CUDA。
 - [x] P4 AWAC-r JAX（2026-12-07）：`agents/awac_jax.py`；梯度（含 L2）相對誤差 ≤1e-6、metrics ≤2e-7；runner 暫停／續跑 bitwise 相同。
-- [ ] P5 整合與 short run
-- [ ] P6 文件
-- [ ] P7 清理（需使用者確認）
+- [x] P5 整合與 short run（2026-12-07）：正式 lock 只新增 JAX 套件、正式環境同步；YAML 版本 `s3-parallel32-jax-v1`、contract 與 implementation 名稱更新（factory 會拒絕不符的名稱）。正式環境測試：S2 12、parallel 8、JAX 11 全過。20k short（W&B online、影片）late-run SPS：SPReD-E 550、AWAC-r 246（原 67，3.7×）、Q-filter 546、TD3 601、RLPD 81（原 8.7，9.3×）；counter 全符合排程。正式 25 runs 預估約 30 小時（原約 190 小時）。
+- [x] P6 文件：current_issue.md、repro/README.md、deviations.md、fidelity-gaps.md（G08）、protocol.yaml（G08 detail）、s2-implementation.md、parallel32.md。
+- [x] P7 清理：刪除失效的 `performance_check.py` 與只適用 serial S3 的 `s3.py`、`summarize.py`、`recover_s3.py`、`scripts/check_s3.sh`、`scripts/resume_s3_recovery.sh`（可用 `git show 30bed37:<path>` 取回）；刪除 `.cache/{triton,torchinductor}` 與暫存 `.envs/jax-probe`。被程式讀取的設定／證據檔與受保護文件全部保留。
 
 ## 決策紀錄
 
@@ -183,3 +183,4 @@
 | 2026-12-07 | 序列化仍用 torch.save（JAX worker 只 import CPU torch，不建立 torch CUDA context） | checkpoint 格式對三個 torch 方法不變，風險最低 |
 | 2026-12-07 | parity 標準：梯度（Adam 一階動量）與 metrics 緊密比對；參數只要求「>1e-5 的元素比例極小且 <2×lr」 | Adam 首步把 round-off 級梯度放大成 ±lr，逐元素 atol 不是正確標準 |
 | 2026-12-07 | runner 續跑測試的暫停點必須是連續執行也存在的 collector batch 邊界 | 中途 stop_after 會改變 32-lane 切分（部分 lane 用不同版本 policy）；SIGINT 暫停一定在 batch 結尾，不受影響 |
+| 2026-12-07 | P7 直接刪除（不建 archive/），以 git 歷史保存 | 使用者授權刪除不需要的檔案；archive 內的檔案 import 會失效，git 歷史是更乾淨的保存方式 |

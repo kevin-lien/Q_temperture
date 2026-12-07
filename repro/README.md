@@ -1,5 +1,18 @@
 # FetchPush 重現：S0–S3
 
+> **目前狀態（2026-12-07）**：RLPD 與 AWAC-r 的 learner 已改為 JAX（`agents/rlpd_jax.py`、`agents/awac_jax.py`），SPReD-E／TD3／Q-filter 仍為 PyTorch。實驗版本 `s3-parallel32-jax-v1`。演算法數值（G20、10 critics、LayerNorm、128:128、AWAC 896:128、beta、LR、gamma、tau、warmup、loss）完全不變。遷移過程、驗收數據與決策見 [`../jax_migration_plan.md`](../jax_migration_plan.md)；偏差分類見 [`deviations.md`](deviations.md) 末節。
+>
+> 驗證（正式環境、實體 GPU1）：
+> ```bash
+> set -a; source .env; set +a
+> export XLA_PYTHON_CLIENT_PREALLOCATE=false XLA_FLAGS=--xla_gpu_deterministic_ops=true
+> "$SPRED_ENV_PREFIX/bin/python" -m repro.test_s2                       # PyTorch 方法語義（12 項）
+> "$SPRED_ENV_PREFIX/bin/python" -m unittest repro.test_parallel        # 32-lane collector（8 項）
+> "$SPRED_ENV_PREFIX/bin/python" -m repro.test_jax_learners --out artifacts/jax/test-jax-learners.json
+> "$SPRED_ENV_PREFIX/bin/python" -m repro.bench_learners --torch-reference   # learner 吞吐
+> ```
+> `test_jax_learners` 以舊 PyTorch learner（`agents/reference_torch/`）為 oracle：相同權重、batch 與隨機數下比對梯度與 metrics，並在真實 FetchPush 32-lane runner 上做暫停／續跑 bitwise 比對。訓練入口不變，仍是 `scripts/train.sh`（它會匯出上面兩個 XLA 變數）。
+
 目前task YAML已按使用者要求改成`environment.num_envs: 32`及獨立版本`s3-parallel32-v1`；歷史S0–S3驗收仍屬原單環境設定。平行版操作、既有SPS與驗證範圍見[`parallel32.md`](parallel32.md)。此變更未執行GPU benchmark，請用新的run-root自行試跑，不用歷史serial S3 auditor驗收平行版。
 
 S0環境、S1資料／設定、S2五方法與工程介面均已驗收。S3於2026-12-04完成：12項語義測試、五方法20k短跑、五方法10k＋10k精確恢復對照、五方法200k／seed1001 pilot與15個W&B讀回。使用`s3-main-reconstruction-v1`，算法參數保持S2原值，新增10秒終端heartbeat與分段診斷影片；歷史S0–S2快照保留。詳[`S3報告`](../artifacts/s3/report.md)、[`S3 manifest`](s3-manifest.json)、[W&B彙整](https://wandb.ai/kevinboyulien-national-taiwan-university/spred-fetchpush/runs/wfm3zcov)。這是工程PASS，尚未完成正式25 runs或Table1性能重現。
@@ -117,7 +130,7 @@ bash scripts/train.sh --config configs/fetchpush.yaml --stage pilot --method all
 
 正式命令`--stage formal --method all`仍有閘門：需要`frozen_for_formal`狀態與同config hash的`artifacts/s3/acceptance.json`，目前會拒絕開始。`--validate-only`可安全預覽25個run。
 
-五方法實作：`agents/deterministic.py`包含作者網路SPReD-E、官方更新移植TD3及依paper重建的point Q-filter；`agents/awac.py`移植weighted logprob且持續重抽固定demo、不pretrain；`agents/rlpd.py`移植10 critics／LayerNorm／50:50／20:1。來源分類及修改邊界見[`s2-implementation.md`](s2-implementation.md)。
+五方法實作：`agents/deterministic.py`包含作者網路SPReD-E、官方更新移植TD3及依paper重建的point Q-filter（PyTorch）；`agents/awac_jax.py`為RLKit weighted logprob更新、持續重抽固定demo、不pretrain；`agents/rlpd_jax.py`依官方JAX learner實作10 critics／LayerNorm／50:50／20:1（兩者皆JAX）。原PyTorch版保留於`agents/reference_torch/`僅供測試比對。來源分類及修改邊界見[`s2-implementation.md`](s2-implementation.md)。
 
 數值超參數（LR／batch／gamma／tau／warmup／G等）讀唯一task YAML；`runtime-contract.json`只列**已實作的語義與字段名稱**，不是第二套超參數。拼錯字段、未知activation/loss/normalization等會明確報錯，避免改了YAML卻沒生效。若要改算法語義，須實作、驗證並建立新實驗版本。
 
@@ -146,6 +159,8 @@ S2工程PASS代表可進S3；1k介面曲線與影片不能代替五seed的正式
 
 
 ## S3：10秒進度、短跑與pilot
+
+> 2026-12-07：單環境 S3 專用的驗收／恢復工具（`s3.py`、`summarize.py`、`recover_s3.py`、`scripts/check_s3.sh`、`scripts/resume_s3_recovery.sh`）與已失效的 `performance_check.py` 已從工作樹移除；它們只適用歷史 serial S3（`s3.py` 本身拒絕平行版設定）。需要重看時以 `git show 30bed37:<path>` 取回。下文提到 `check_s3.sh` 的段落僅為歷史紀錄；目前執行訓練請用 `scripts/train.sh`。
 
 `recording.terminal_interval_seconds: 10`是目前的唯一進度間隔設定。訓練開始後，獨立timer每10秒在stdout直接印出並flush：
 

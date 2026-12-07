@@ -13,3 +13,10 @@ wandb
 PyYAML
 imageio
 imageio-ffmpeg
+# JAX learners for RLPD and AWAC-r (jax_migration_plan.md). 0.4.13 is the last
+# JAX release supporting Python 3.8; CUDA 12 / cuDNN 8.9 wheels share torch's
+# NVIDIA runtime packages. ptxas must match the system CUDA 12.1 nvlink.
+jax
+jaxlib
+optax
+nvidia-cuda-nvcc-cu12

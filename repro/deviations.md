@@ -54,3 +54,18 @@ S1 仍須決定 paper／main／supplement 的 tau、lambda1、HER reward、boots
 ## 使用者要求的平行採樣候選（2026-12-04）
 
 另建`s3-parallel32-v1`，由`environment.num_envs`控制CPU subprocess數量，預設32。保留各方法原agent／loss／batch及全域optimizer更新預算，GPU批次選動作。此改動會改變lane seeds、policy批次使用時點、HER完成／插入時機、normalizer與replay資料順序；不能宣稱bitwise或完整作者串行協議等價。短跑結束時保留未完成軌跡而不偽造HER。詳細checkpoint邊界、保存基準、CPU檢查與GPU尚未執行範圍見`parallel32.md`。既有S3驗收與原程式snapshot不覆寫，formal仍封鎖；GPU實測由使用者執行。
+
+## RLPD／AWAC-r 改用 JAX learner（2026-12-07）
+
+背景：PyTorch eager 版 RLPD 每次互動的 G20 更新約 130 ms（約 8 SPS），profiler 顯示 GPU 利用率約 11%，瓶頸是逐個 kernel 的 dispatch／launch；AWAC-r 每次更新約 13–16 ms。完整紀錄見 `../jax_migration_plan.md`。
+
+| 類別 | 內容 | 對忠實性的解讀 |
+| --- | --- | --- |
+| 依賴 | 新增 jax／jaxlib 0.4.13（cuda12.cudnn89）、optax 0.1.7 與其相依套件；`nvidia-cuda-nvcc-cu12==12.1.105`（ptxas 必須與系統 CUDA 12.1 nvlink 同版）。既有套件版本一個都沒變 | Python 3.8 可用的最後一版 JAX；只影響 RLPD／AWAC-r 的 learner |
+| 執行環境 | `scripts/train.sh` 匯出 `XLA_PYTHON_CLIENT_PREALLOCATE=false`、`XLA_FLAGS=--xla_gpu_deterministic_ops=true`；matmul 精度固定 fp32（不用 TF32） | 與 PyTorch 預設精度一致；deterministic ops 讓精確續跑可行，實測無速度成本 |
+| 工程：抽樣 | 每個 trigger 一次 `randint` 抽出 G 組 minibatch，在 CPU 正規化後打包成單一 float32 陣列搬上 GPU | 與逐 round 抽樣同分布（有放回、demo 先的交錯、AWAC 的 online+demo 串接都不變），但 row 序列與舊 PyTorch 版不同 |
+| 工程：數值檢查 | 非有限 loss／gradient 在 GPU 上累積旗標，於每個 logging 邊界（≤50 env steps）與每次 checkpoint 前讀回一次 | 仍在任何 eval／checkpoint 之前停止，不 nan_to_num、不 clipping |
+| 工程：隨機數 | JAX PRNG key 由已 seed 的 NumPy 亂數流抽一個整數初始化，並存入 checkpoint | 新版本的確定性亂數流；不與舊 PyTorch 版或官方 RLPD bitwise 相同 |
+| 驗證 | `repro/test_jax_learners.py`：相同權重／batch／noise 下，梯度相對誤差 ≤1e-6、metrics ≤3e-6；G20 後 >1e-5 的參數元素 ≤0.16%，全部 <2×lr（Adam 首步把 round-off 級梯度的正負號放大）；learner 與真實 32-lane runner 暫停／續跑 bitwise 相同 | 演算法語義與已驗收的 PyTorch 版相同 |
+
+舊版 `s3-parallel32-v1`（PyTorch RLPD／AWAC-r）的結果與新版本 `s3-parallel32-jax-v1` 不可混在同一張圖或表中。

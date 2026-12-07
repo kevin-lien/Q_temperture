@@ -11,3 +11,8 @@ wandb==0.19.11
 PyYAML==6.0.2
 imageio==2.35.1
 imageio-ffmpeg==0.5.1
+# JAX learner stack (RLPD, AWAC-r); see jax_migration_plan.md P0.
+jax==0.4.13
+jaxlib==0.4.13+cuda12.cudnn89
+optax==0.1.7
+nvidia-cuda-nvcc-cu12==12.1.105

@@ -73,8 +73,9 @@ def worker(args):
 def main():
     parser = argparse.ArgumentParser(description=__doc__, formatter_class=argparse.RawDescriptionHelpFormatter)
     parser.add_argument('--config', required=True)
-    parser.add_argument('--stage', choices=['interface', 'short', 'pilot'], required=True,
-                        help='formal is not available here; use scripts/train.sh')
+    parser.add_argument('--stage', choices=['interface', 'short', 'pilot', 'formal'], required=True,
+                        help='formal only for a frozen serial (num_envs 1) config with a matching PASS '
+                             'acceptance (same gate as scripts/train.sh)')
     parser.add_argument('--method', default='all', help='all or comma-separated: ' + ','.join(METHODS))
     parser.add_argument('--seed', type=int, action='append', help='Subset of the declared stage seeds; repeatable')
     parser.add_argument('--run-root', required=True, help='Fresh output directory for this concurrent batch')
@@ -123,8 +124,14 @@ def main():
                           'runs': len(rows), 'max_concurrent': concurrency, 'gpu': uuid}))
         return
     s2 = Path(os.environ['SPRED_OUTPUT_ROOT']) / 's2/acceptance.json'
-    if args.stage in ('short', 'pilot') and (not s2.exists() or json.loads(s2.read_text()).get('status') != 'PASS'):
+    if args.stage in ('short', 'pilot', 'formal') and (
+            not s2.exists() or json.loads(s2.read_text()).get('status') != 'PASS'):
         parser.error('S2 acceptance must pass before S3 execution')
+    if args.stage == 'formal':
+        from repro.launch import formal_gate
+        problem = formal_gate(config, config_sha)
+        if problem:
+            parser.error(problem)
     busy = compute_processes(uuid)
     if busy and not args.allow_busy_gpu:
         parser.error('Selected GPU already runs compute processes ({}); pick another GPU or pass '

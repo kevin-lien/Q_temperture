@@ -1,0 +1,21 @@
+{
+  "source": "docs/spred2509.15981v2.pdf, Table 1, FetchPush row (5 seeds, success rate after 1M env interactions)",
+  "demo_success_rate": 0.20,
+  "methods": {
+    "td3":        {"mean": 0.304, "sd": 0.272},
+    "enstd3":     {"mean": 0.272, "sd": 0.227},
+    "qfilter":    {"mean": 0.792, "sd": 0.016},
+    "ensqfilter": {"mean": 0.880, "sd": 0.044},
+    "rlpd":       {"mean": 0.968, "sd": 0.016},
+    "awac":       {"mean": 0.112, "sd": 0.078},
+    "awac_p":     {"mean": 0.064, "sd": 0.032},
+    "awac_r":     {"mean": 0.280, "sd": 0.076},
+    "spredp":     {"mean": 0.976, "sd": 0.020},
+    "sprede":     {"mean": 0.984, "sd": 0.032}
+  },
+  "figure4_hours_per_4M_steps_fetchpickandplace": {
+    "td3": 2.5, "enstd3": 2.45, "qfilter": 2.55, "ensqfilter": 2.6, "rlpd": 4.75,
+    "awac_r": 3.0, "spredp": 2.6, "sprede": 2.62,
+    "note": "read from the bar chart; text gives SPReD ~2.6 h, RLPD ~4.8 h"
+  }
+}

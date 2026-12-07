@@ -36,8 +36,10 @@ class AWACJaxAgent(JaxAgent):
     def __init__(self, config, method, device):
         super().__init__(config, method, device)
         n, o, s = self.p['network'], self.p['optimizer'], self.p['schedule']
-        if s['critic_rounds_per_trigger'] != 1 or s['actor_every_critic_rounds'] != 1:
-            raise ValueError('AWAC-r performs one critic and one actor step per trigger')
+        if s['actor_every_critic_rounds'] != 1 or s['target_every'] != 'critic_update':
+            raise ValueError('AWAC-r updates critic, actor and target together in every round')
+        # k rounds per trigger: 1 per env step (fetchpush.yaml) or 2 per episode (paper loop).
+        self.rounds = s['critic_rounds_per_trigger']
         self.log_std_range = (n['log_std_min'], n['log_std_max'])
         self.tx = {'actor': adam_l2(o, 'actor'), 'critic': adam_l2(o, 'critic')}
         self.key, k_actor, k_critic = jax.random.split(self.key, 3)
@@ -64,7 +66,11 @@ class AWACJaxAgent(JaxAgent):
 
     def update_with_noise(self, state, packed, policy_noise, next_noise):
         """Deterministic core: packed (1,B,W); noises (B,A) for a~pi(s) and a'~pi(s')."""
-        batch = jax.tree_util.tree_map(lambda leaf: leaf[0], self.unpack(packed))
+        return self._round(state, packed[0], policy_noise, next_noise)
+
+    def _round(self, state, row, policy_noise, next_noise):
+        """One full AWAC update (critic, actor, target) on one packed minibatch (B,W)."""
+        batch = self.unpack(row)
         p, loss = self.p['target'], self.p['loss']
         mean, log_std = self._moments(state['actor'], batch['state'])
         sampled = mean + jnp.exp(log_std) * policy_noise
@@ -100,17 +106,32 @@ class AWACJaxAgent(JaxAgent):
                                   & jnp.isfinite(c_norm) & jnp.isfinite(a_norm))}
         return state, metrics
 
-    def _update_from_key(self, state, packed, key):
+    def _noise(self, key, rows):
         k_policy, k_next = jax.random.split(key)
-        shape = (packed.shape[1], self.action_dim)
-        return self.update_with_noise(state, packed, jax.random.normal(k_policy, shape),
-                                      jax.random.normal(k_next, shape))
+        shape = (rows, self.action_dim)
+        return jax.random.normal(k_policy, shape), jax.random.normal(k_next, shape)
+
+    def _update_from_key(self, state, packed, key):
+        """packed (k,B,W): k sequential full updates. k=1 is bit-identical to the
+        one-update-per-trigger version (same key use)."""
+        rounds, rows = packed.shape[0], packed.shape[1]
+        if rounds == 1:
+            return self.update_with_noise(state, packed, *self._noise(key, rows))
+
+        def body(carry, xs):
+            row, round_key = xs
+            carry, info = self._round(carry, row, *self._noise(round_key, rows))
+            return carry, info
+        state, infos = jax.lax.scan(body, state, (packed, jax.random.split(key, rounds)))
+        metrics = {k: v[-1] for k, v in infos.items() if k != 'nonfinite'}
+        metrics['nonfinite'] = infos['nonfinite'].any()
+        return state, metrics
 
     def update(self, replay, demos, normalizer):
-        packed = self.draw(replay, demos, normalizer, 1)
+        packed = self.draw(replay, demos, normalizer, self.rounds)
         self.key, key = jax.random.split(self.key)
         self.state, metrics = self._update(self.state, packed, key)
         self._record(metrics)
         for name in ('critic_updates', 'actor_updates', 'target_updates'):
-            self.counters[name] += 1
+            self.counters[name] += self.rounds
         return None

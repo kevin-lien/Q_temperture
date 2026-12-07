@@ -57,6 +57,7 @@ def run(config,config_path,method,stage,seed,directory,resume=None,stop_after=No
     config_sha=file_hash(config_path);implementation=implementation_manifest(os.environ['SPRED_REPO_ROOT'])
     hardware=gpu_manifest(BACKENDS[method]);budget=config['stages'][stage]['max_env_steps'];stop=stop_after or budget
     horizon=config['environment']['horizon'];n=config['environment']['num_envs']
+    log_every=config['recording'].get('log_every_env_steps',horizon)  # absent = every episode, as before
     if stage=='formal':raise ValueError('Parallel collection is a non-formal candidate; serial S3 certification does not cover it')
     if not 0<stop<=budget or stop%horizon:raise ValueError('Stop must be a positive multiple of the horizon within budget')
     saved=load_checkpoint(resume) if resume else None
@@ -167,6 +168,15 @@ def run(config,config_path,method,stage,seed,directory,resume=None,stop_after=No
                     catch_up_updates(config,method,step,agent,replay,demos,normalizer)
                 timings['updates']+=time.monotonic()-tick
                 if step%horizon:continue
+                evaluate_now=step%config['evaluation']['every_env_steps']==0 or (step==budget and config['evaluation']['force_at_final_step'])
+                if not (evaluate_now or step==stop or step==budget or step%log_every==0
+                        or step%config['recording']['checkpoint']['every_env_steps']==0):
+                    # Thinned W&B/journal rows (recording.log_every_env_steps); progress stays per episode grid.
+                    tick=time.monotonic()
+                    write_json(directory/'progress.json',{'train_env_steps':step,'event':logger.event,'episode':episodes,
+                               'eval_env_steps':eval_steps,'status':'running','collected_env_steps':pool.completed_step_calls})
+                    timings['logging']+=time.monotonic()-tick
+                    continue
                 action_array=np.asarray(window_actions);window_actions=[]
                 values={'train_env_steps':step,'train/episodes':episodes,'train/num_envs':n,
                     'train/replay_rows':len(replay),'train/replay_rows_inserted':replay.next_id,
@@ -176,7 +186,6 @@ def run(config,config_path,method,stage,seed,directory,resume=None,stop_after=No
                     **{'train/'+k:v for k,v in agent.counters.items()},**{'train/'+k:v for k,v in agent.last_metrics.items()}}
                 # Losses are read once per logging boundary (one device sync), not per update.
                 reporter.update(critic_loss=values.get('train/critic_loss'))
-                evaluate_now=step%config['evaluation']['every_env_steps']==0 or (step==budget and config['evaluation']['force_at_final_step'])
                 if evaluate_now:
                     assert step==pool.completed_step_calls,'Evaluation must not trail uncounted physical interactions'
                     reporter.update(phase='evaluation');tick=time.monotonic()

@@ -156,6 +156,22 @@ bindings:
     status: assumed_for_spred_comparison
     sources: [rlpd_paper, rlpd_official, spred_paper, reproducer]
     reason: 原法10 critics/LayerNorm/50:50/G20保留；FetchPush暫轉用稀疏robotics的Adroit式三層及無entropy backup，非已查證的SPReD配置；entropy actor及其optimizer仍保留。
+  - selector: methods.rlpd.schedule.*
+    status: conflict_selected
+    sources: [rlpd_paper, rlpd_official, spred_paper, spred_main, reproducer]
+    reason: fetchpush.yaml保留官方每env step G20；fix200 paperloop設定改為作者episode迴圈（Standard_test.py每episode呼叫train(iterations=k)），RLPD k=20。依據為SPReD論文Fig.4耗時（repro/schedule_cost.py：每step G20預估為論文的66倍，每episode G20為1.3倍）；仍非作者確認值。
+  - selector: methods.awac_r.schedule.*
+    status: conflict_selected
+    sources: [awac_official, spred_paper, spred_main, reproducer]
+    reason: fetchpush.yaml每env step 1次；fix200 paperloop改作者episode迴圈k=2、replay rows>10240開始。依據SPReD論文Fig.4耗時（每step預估35倍、每episode 1.4倍）；仍非作者確認值。
+  - selector: recording.log_every_env_steps
+    status: engineering_choice
+    sources: [reproducer]
+    reason: fix200 S3：W&B／metrics.jsonl每1000步一列（eval、checkpoint、最終步一定記錄）；progress.json仍每episode。只影響記錄，不影響演算法。
+  - selector: execution.jax_matmul_precision
+    status: engineering_choice
+    sources: [reproducer]
+    reason: JAX learner matmul精度；預設highest（與PyTorch reference一致）。tensorfloat32只用於S8速度版本，數值不同，需另標版本。
 decisions:
   - id: D01_target_tau
     selected_ref: methods.sprede.target.tau

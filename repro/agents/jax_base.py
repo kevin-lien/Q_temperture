@@ -32,6 +32,10 @@ class JaxAgent:
         if device not in ('cuda:0', 'gpu', 'cpu'):
             raise ValueError('Unsupported device for the JAX backend: ' + str(device))
         self.method = method
+        # Default fp32 "highest" (parity with the PyTorch reference). "tensorfloat32" is an
+        # opt-in speed setting (roadmap_fix200 S8): it changes numerics, so it is a new version.
+        self.matmul_precision = config['execution'].get('jax_matmul_precision', 'highest')
+        jax.config.update('jax_default_matmul_precision', self.matmul_precision)
         self.p = copy.deepcopy(config['methods'][method])
         env = config['environment']
         self.input_dim = env['observation_dim'] + env['desired_goal_dim']

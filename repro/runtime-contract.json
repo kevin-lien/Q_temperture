@@ -166,9 +166,24 @@
   "methods.awac_r.optimizer.critic_layout": "separate_per_critic",
   "methods.awac_r.sampling.replacement": true,
   "methods.awac_r.sampling.actor_rl_states": "mixed_online_and_demo",
-  "methods.awac_r.schedule.mode": "per_env_step",
-  "methods.awac_r.schedule.warmup_unit": "train_env_steps",
-  "methods.awac_r.schedule.warmup_comparison": "gte",
+  "methods.awac_r.schedule.mode": {
+    "one_of": [
+      "per_env_step",
+      "episode_end"
+    ]
+  },
+  "methods.awac_r.schedule.warmup_unit": {
+    "one_of": [
+      "train_env_steps",
+      "replay_rows_including_her"
+    ]
+  },
+  "methods.awac_r.schedule.warmup_comparison": {
+    "one_of": [
+      "gte",
+      "gt"
+    ]
+  },
   "methods.awac_r.schedule.target_every": "critic_update",
   "methods.awac_r.exploration.kind": "policy_distribution_sample_then_action_clip",
   "methods.awac_r.exploration.random_warmup": false,
@@ -211,13 +226,28 @@
   "methods.rlpd.sampling.replacement": true,
   "methods.rlpd.sampling.actor_rl_states": "last_critic_minibatch_mixed_online_and_demo",
   "methods.rlpd.sampling.outer_batch": "concatenate_critic_rounds_per_trigger_independent_symmetric_minibatches",
-  "methods.rlpd.schedule.mode": "per_env_step",
-  "methods.rlpd.schedule.warmup_unit": "train_env_steps",
+  "methods.rlpd.schedule.mode": {
+    "one_of": [
+      "per_env_step",
+      "episode_end"
+    ]
+  },
+  "methods.rlpd.schedule.warmup_unit": {
+    "one_of": [
+      "train_env_steps",
+      "replay_rows_including_her"
+    ]
+  },
   "methods.rlpd.schedule.warmup_comparison": "gt",
   "methods.rlpd.schedule.temperature_every": "actor_update",
   "methods.rlpd.schedule.target_every": "critic_update",
   "methods.rlpd.exploration.kind": "policy_distribution_sample",
-  "methods.rlpd.exploration.random_warmup": true,
+  "methods.rlpd.exploration.random_warmup": {
+    "one_of": [
+      true,
+      false
+    ]
+  },
   "methods.rlpd.target.subset_sampling": "without_replacement_per_critic_update",
   "methods.rlpd.target.reduction": "min",
   "methods.rlpd.target.entropy_backup": false,
@@ -702,5 +732,16 @@
     "statistics.unit"
   ],
   "execution.vector_backend": "subprocess",
-  "execution.parallel_update_schedule": "serial_equivalent_global_train_steps"
+  "execution.parallel_update_schedule": "serial_equivalent_global_train_steps",
+  "__optional_leaf_paths__": [
+    "recording.log_every_env_steps",
+    "execution.jax_matmul_precision"
+  ],
+  "execution.jax_matmul_precision": {
+    "one_of": [
+      "highest",
+      "tensorfloat32"
+    ],
+    "optional": true
+  }
 }

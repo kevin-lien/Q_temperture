@@ -74,11 +74,21 @@ def validate_runtime(config):
     """
     contract = json.loads((Path(__file__).parent/'runtime-contract.json').read_text())
     actual = dict(leaves(config))
-    require(set(actual) == set(contract['__known_leaf_paths__']), 'Unknown/missing YAML field (possible typo)')
+    known, optional = set(contract['__known_leaf_paths__']), set(contract.get('__optional_leaf_paths__', []))
+    require(known <= set(actual) <= known | optional, 'Unknown/missing YAML field (possible typo)')
     for path, expected in contract.items():
-        if path == '__known_leaf_paths__':
+        if path.startswith('__'):
+            continue
+        if isinstance(expected, dict) and 'one_of' in expected:
+            # Implemented alternatives (e.g. RLPD/AWAC-r per-step or paper-loop episode schedule).
+            if path not in actual and expected.get('optional'):
+                continue
+            require(actual.get(path) in expected['one_of'], 'Unsupported runtime setting: ' + path)
             continue
         require(actual.get(path) == expected, 'Unsupported runtime setting: ' + path)
+    log_every = config['recording'].get('log_every_env_steps', config['environment']['horizon'])
+    require(type(log_every) is int and log_every > 0 and log_every % config['environment']['horizon'] == 0,
+            'recording.log_every_env_steps must be a positive multiple of the horizon')
     require(bool(re.fullmatch(r'[A-Za-z0-9_.-]+', config['experiment']['version'])), 'Unsafe experiment version')
     require(config['shared']['replay']['capacity_rows'] >= 1024, 'Replay capacity too small')
     require(config['shared']['normalizer']['epsilon'] > 0, 'Normalizer epsilon must be positive')
@@ -105,8 +115,9 @@ def validate_runtime(config):
             require(p['target']['noise_std'] >= 0 and p['target']['noise_clip'] >= 0, 'Invalid target noise')
             require(p['exploration']['sigma'] >= 0, 'Invalid exploration noise')
         if name == 'awac_r':
-            require(p['schedule']['critic_rounds_per_trigger'] == p['schedule']['actor_every_critic_rounds'] == 1,
-                    'AWAC implementation performs one actor/critic round per trigger')
+            # k full rounds per trigger: k=1 per env step (official), k=2 per episode (paper loop).
+            require(p['schedule']['critic_rounds_per_trigger'] >= 1 and p['schedule']['actor_every_critic_rounds'] == 1,
+                    'AWAC implementation updates actor and critic together in every round')
             require(p['loss']['beta'] > 0, 'AWAC beta must be positive')
         if name == 'sprede':
             require(p['loss']['alpha'] >= 0, 'SPReD uncertainty scale must be nonnegative')

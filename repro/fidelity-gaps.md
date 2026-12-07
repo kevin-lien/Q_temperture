@@ -6,8 +6,8 @@ S1工程／文件驗收通過，不等於已取得所有作者設定。以下欄
 | --- | --- | --- | --- |
 | G01_author_execution_version | sprede, td3, qfilter, awac_r, rlpd | unresolved_original_setting | Table1使用main或supplement入口不明，lambda1與bootstrap有實質差異。 |
 | G02_missing_baseline_implementations | td3, qfilter, awac_r, rlpd | resolved_as_explicit_candidate_assumptions_not_verified_author_values | 四個目標baseline本地缺碼；S1已定義可移植／重建配置，S2已實作候選並通過更新／資料流／恢復測試；原作者特定配置仍未確認。 |
-| G03_awac_fetchpush_protocol | awac_r | unresolved_original_setting | 原比較的beta、架構、持續resample比例、warmup、收集更新節奏及eval action rule未公布。 |
-| G04_rlpd_fetchpush_protocol | rlpd | unresolved_original_setting | 原比較的UTD、depth、entropy backup與warmup未公布；本候選的20與三層／false是原法稀疏robotics轉用假設，不能從SPReD耗時圖反推出確值。 |
+| G03_awac_fetchpush_protocol | awac_r | unresolved_original_setting | 原比較的beta、架構、持續resample比例、warmup、收集更新節奏及eval action rule未公布。2026-12-07 fix200：更新節奏依Fig.4耗時推論為作者episode迴圈每episode 2次（見G04同一證據），其餘仍未知。 |
+| G04_rlpd_fetchpush_protocol | rlpd | unresolved_original_setting | 原比較的UTD、depth、entropy backup與warmup未公布；本候選的20與三層／false是原法稀疏robotics轉用假設，不能從SPReD耗時圖反推出確值。**2026-12-07 fix200更新**：Fig.4耗時（RLPD 4.75h、AWAC-r 3.0h、TD3 2.5h／4M步）排除「每env step G20」（預估為論文多出時間的66倍）與AWAC-r「每step 1次」（35倍）；「每episode G20」（1.3倍）與AWAC-r「每episode 2次」（1.4倍）相符，見`repro/schedule_cost.py`、`artifacts/fix200/schedule-cost.json`。`configs/fetchpush-paperloop*.yaml`採此推論；仍是由耗時推得、非作者確認值，depth／entropy backup／warmup仍未知（S5備援設定見`configs/fix200-s5/`）。 |
 | G05_qfilter_identity_and_loss_scale | qfilter | unresolved_original_setting | 原比較的DDPG或TD3、critic選擇、strict comparison與BC分母未知；本文重建不是現有EnsQfilter，也不偽裝為作者原碼。 |
 | G06_legacy_her_reward | sprede, td3, qfilter, awac_r, rlpd | disclosed_selected_code_behavior | 為公開碼追溯性保留current achieved goal HER reward；與locked env及demo的next-goal reward不一致，必須在最終報告揭露。 |
 | G07_seed_sd_smoothing | sprede, td3, qfilter, awac_r, rlpd | unresolved_original_setting | 作者training seeds、SD ddof與5-point方向／padding未公開；重現者已預先固定口徑。 |

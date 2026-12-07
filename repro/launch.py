@@ -17,6 +17,28 @@ ALL_METHODS_EXECUTION_ORDER = ('td3', 'sprede', 'qfilter', 'awac_r', 'rlpd')
 assert sorted(ALL_METHODS_EXECUTION_ORDER) == sorted(METHODS)
 
 
+def formal_gate(config, config_sha):
+    """Return None if formal runs may start, else the reason they may not.
+
+    Formal needs: the serial collector, experiment.status frozen_for_formal, and a PASS
+    acceptance whose config_sha256 matches this exact file. Accepted records: the
+    historical S3 gate (s3/acceptance.json) or a fix200 S6 gate written by
+    repro.accept_fix200 (fix200/acceptance-<experiment version>.json).
+    """
+    if config['environment'].get('num_envs', 1) > 1:
+        return 'Parallel collector is a non-formal throughput candidate; it needs separate acceptance before formal use'
+    if config['experiment']['status'] != 'frozen_for_formal':
+        return 'Formal execution requires a frozen protocol (experiment.status frozen_for_formal)'
+    output = Path(os.environ['SPRED_OUTPUT_ROOT'])
+    for gate in (output/'s3/acceptance.json',
+                 output/'fix200'/('acceptance-' + config['experiment']['version'] + '.json')):
+        if gate.exists():
+            approval = json.loads(gate.read_text())
+            if approval.get('status') == 'PASS' and approval.get('config_sha256') == config_sha:
+                return None
+    return 'No PASS acceptance matches this frozen configuration (run python -m repro.accept_fix200)'
+
+
 def main():
     parser = argparse.ArgumentParser(description=__doc__)
     parser.add_argument('--config', required=True)
@@ -70,14 +92,9 @@ def main():
         if not s2.exists() or json.loads(s2.read_text()).get('status') != 'PASS':
             parser.error('S2 acceptance must pass before S3/S4 execution')
     if args.stage == 'formal':
-        if config['environment'].get('num_envs',1)>1:
-            parser.error('Parallel collector is a non-formal throughput candidate; it needs separate acceptance before formal use')
-        gate = Path(os.environ['SPRED_OUTPUT_ROOT'])/'s3/acceptance.json'
-        if config['experiment']['status'] != 'frozen_for_formal' or not gate.exists():
-            parser.error('Formal execution requires a frozen protocol and S3 acceptance')
-        approval = json.loads(gate.read_text())
-        if approval.get('status') != 'PASS' or approval.get('config_sha256') != config_sha:
-            parser.error('S3 acceptance is missing or does not match the frozen configuration')
+        problem = formal_gate(config, config_sha)
+        if problem:
+            parser.error(problem)
     if args._worker:
         from repro.train import run
         run(config, args.config, methods[0], args.stage, seeds[0], rows[0]['directory'],

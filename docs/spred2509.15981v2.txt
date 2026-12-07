@@ -1,0 +1,1411 @@
+                                          Uncertainty-Based Smooth Policy Regularisation for
+                                           Reinforcement Learning with Few Demonstrations
+
+
+                                               Yujie Zhu1 , Charles A. Hepburn1 , Matthew Thorpe1 , and Giovanni Montana1,2
+                                                            1
+                                                              Department of Statistics, 2 Warwick Manufacturing Group
+                                                                              University of Warwick
+                                                                                     CV4 7AL
+arXiv:2509.15981v2 [cs.LG] 31 Oct 2025
+
+
+
+
+                                             {yujie.zhu, charles.hepburn, matthew.thorpe, g.montana}@warwick.ac.uk
+
+
+
+                                                                                      Abstract
+                                                  In reinforcement learning with sparse rewards, demonstrations can accelerate
+                                                  learning, but determining when to imitate them remains challenging. We propose
+                                                  Smooth Policy Regularisation from Demonstrations (SPReD), a framework that
+                                                  addresses the fundamental question: when should an agent imitate a demonstra-
+                                                  tion versus follow its own policy? SPReD uses ensemble methods to explicitly
+                                                  model Q-value distributions for both demonstration and policy actions, quantifying
+                                                  uncertainty for comparisons. We develop two complementary uncertainty-aware
+                                                  methods: a probabilistic approach estimating the likelihood of demonstration superi-
+                                                  ority, and an advantage-based approach scaling imitation by statistical significance.
+                                                  Unlike prevailing methods (e.g. Q-filter) that make binary imitation decisions,
+                                                  SPReD applies continuous, uncertainty-proportional regularisation weights, re-
+                                                  ducing gradient variance during training. Despite its computational simplicity,
+                                                  SPReD achieves remarkable gains in experiments across eight robotics tasks, out-
+                                                  performing existing approaches by up to a factor of 14 in complex tasks while
+                                                  maintaining robustness to demonstration quality and quantity. Our code is available
+                                                  at https://github.com/YujieZhu7/SPReD.
+
+
+                                         1   Introduction
+                                         Reinforcement learning (RL) has proven effective for sequential decision problems in robotics [1, 2]
+                                         and games [3, 4], yet complex tasks require extensive iterations that introduce risks and costs when
+                                         learning must occur in real-world settings. To accelerate learning, researchers have incorporated
+                                         pre-collected demonstrations [5, 6, 7], particularly valuable for sparse-reward environments where
+                                         agents struggle with minimal feedback. While dense reward functions could help, they require
+                                         domain expertise and become increasingly difficult to design for complex dynamics. Sparse rewards,
+                                         though simpler and less susceptible to local optima [5], significantly intensify the exploration
+                                         challenge—making demonstrations essential for effective learning.
+                                         The field has produced numerous approaches to leverage demonstrations in RL, with varying degrees
+                                         of success. Early methods employ prioritised replay mechanisms but require extensive parameter
+                                         tuning and struggle with demonstration quality adaptation [5, 8]. Other techniques use weighted
+                                         behaviour cloning (BC) with predetermined decay factors that reduce demonstration influence over
+                                         time regardless of their continuing utility [7]. More recent methods attempt to address limited or
+                                         suboptimal demonstrations through reduced Q-values for undemonstrated actions [9] or variance
+                                         estimates as weighted guidance signals [10], but are restricted to discrete action spaces. Jing et al.
+                                         [11] treat demonstrations as a soft constraint on policy exploration, formulating a constrained policy
+                                         optimisation problem. Although they reduce overhead by applying a local linear search on its
+                                         dual, the approach still involves considerable computational complexity. Efficiently leveraging such
+                                         demonstrations remains an underexplored problem.
+
+                                         Preprint. Under review.
+The Q-filter approach [6] brought significant advancements by selectively applying behaviour cloning
+only when demonstration actions yield higher Q-values than policy actions. This intuitive method
+has become foundational in RL with demonstrations, yet our analysis reveals two critical limitations:
+it relies on single point estimates without accounting for estimation uncertainty, and it makes
+binary decisions that introduce high variance during training. These limitations become particularly
+problematic with limited or suboptimal demonstrations—common scenarios in practical applications.
+To directly address these fundamental limitations of Q-filter, we propose Smooth Policy Regularisation
+from Demonstrations (SPReD), which reformulates demonstration utilisation as a distributional
+comparison problem. Our approach employs ensembles of critics to model two distinct Q-value
+distributions: one evaluating demonstration actions and another evaluating current policy actions.
+Unlike Q-filter’s binary approach, SPReD applies continuous weights to the behavioural cloning
+loss, determining how strongly each demonstration action should influence policy updates. These
+weights scale smoothly with our statistical confidence that demonstration actions outperform the
+current policy. We develop two complementary methods for this value distribution comparison:
+a probabilistic weighting based on the likelihood that demonstration actions are superior, and an
+exponential scaling inspired by weighted behavioural cloning that calibrates imitation strength based
+on the statistical significance of advantages. Both methods yield state-adaptive regularisation that
+enables smoother policy learning across diverse environments.
+Our theoretical analysis establishes several key properties: continuous weights strictly reduce policy
+gradient variance compared to binary decisions; they adapt systematically to uncertainty levels;
+and they progressively diminish influence from suboptimal demonstrations as policy performance
+improves. These properties provide a sound foundation for the empirical improvements we observe.
+Through experiments across eight robotic tasks, we demonstrate that SPReD consistently outperforms
+existing methods, achieving up to 14× success rates with the same interaction steps in complex
+manipulation tasks like block stacking (0.920 vs. 0.064) and significant improvements even with
+severely limited or suboptimal demonstrations. Despite using ensembles, our implementation main-
+tains efficiency comparable to standard methods by leveraging the same critic networks for both target
+computation and uncertainty estimation. Our results demonstrate that our uncertainty-aware approach
+to comparing value distributions enables effective learning from limited or noisy demonstrations.
+
+
+2   Related work
+
+RL from expert demonstrations. Expert demonstrations enhance online RL across various ap-
+proaches [12]. Atkeson and Schaal [13] pioneered demonstration-based task model and reward
+function learning as initialisation for policy learning. More advanced methods leverage demonstra-
+tions throughout the entire learning process. DDPGfD [5] and DQfD [8] utilise prioritised replay
+buffers combining demonstrations and interactions, but require extensive parameter tuning and lack
+mechanisms for handling suboptimal demonstrations. DAPG [7] implements an on-policy method
+with weighted BC loss based on the advantage function, but its influence diminishes through a
+non-adaptive decay factor regardless of demonstration quality. Our method differs by employing
+weighted BC with adaptive Q-value comparisons specific to each state-action pair, enabling smooth
+regularisation that effectively incorporates both expert and suboptimal demonstrations—addressing a
+key limitation of previous approaches.
+
+
+RL from suboptimal demonstrations. Recent research focuses on handling imperfect demonstra-
+tions adaptively. Nair et al. [6] introduced the Q-filter by incorporating demonstrations in DDPG
+without pretraining, using BC loss filtered by estimated Q-values to selectively imitate demonstrators.
+Our ensemble method directly enhances this concept through uncertainty quantification. Other
+approaches include Assisted DDPG [14], which relies on external controllers, LIDAR [15], which
+considers the advantage of demonstrations, and NAC [9], which reduces Q-values of unobserved
+demonstration actions in discrete spaces. While some methods require demonstration pretraining [9],
+our approach remains sample efficient without this step. Alternative approaches include constrained
+policy optimisation [11], BQfD’s variance-based guidance [10], and RLPD [16], which uses symmet-
+ric buffer sampling and ensemble critics with Layer normalisation. We select Q-filter and RLPD as
+primary baselines given their comparable settings—both handle suboptimal demonstrations without
+pretraining and provide state-of-the-art performance.
+
+
+                                                  2
+Offline-to-online RL. Offline RL enables learning policies that surpass static dataset performance
+without online interactions [17, 18, 19], but remains constrained by dataset coverage and quality.
+Offline-to-online RL addresses this through subsequent fine-tuning, facing challenges with inaccurate
+Q-value estimates for out-of-distribution state-action pairs [20]. IQL [21] uses expectile regression to
+learn a value function and performs advantage-weighted policy extraction to learn a policy without
+explicit bootstrapping from the policy. Methods like AWAC [22] implement fine-tuning through
+implicit policy constraints, while others gradually relax BC constraints [23], employ ensemble
+pretraining with pessimistic Q-functions [20], or generate interactions from composite policies
+[24]. Unlike our approach, these methods typically require extensive offline datasets for pretraining,
+whereas our method operates effectively with few demonstrations in a purely online manner.
+
+Uncertainty in RL Uncertainty in RL is typically categorised as aleatoric (inherent environmental
+randomness) or epistemic (model knowledge limitations) [25]. While uncertainty quantification
+has proven valuable for exploration-exploitation balancing [26, 27], safety constraints [28], and
+offline learning [29], its application to demonstration utilisation remains underdeveloped. Common
+approaches for uncertainty estimation include bootstrapping [30], ensemble techniques [31], and MC-
+dropout [32], with some methods explicitly addressing both uncertainty types [33]. UWAC [34] is an
+offline RL method that weights critic and actor updates using dropout-based uncertainty to manage out-
+of-distribution actions. Most online RL approaches employing uncertainty with demonstrations—such
+as Active DQN [35], RCMP [36], and CHAT [37]—make binary decisions about demonstration
+usage. Our work differs by using ensemble-based epistemic uncertainty estimates to enable smooth,
+continuous regularisation based on quantified confidence in demonstration superiority.
+
+
+3    Preliminaries
+
+Setup We consider the standard Markov decision process (MDP) framework M =
+(S, A, P, R, γ, ρ0 ) where an agent interacts with an environment E over discrete time steps. The
+initial state distribution is ρ0 . At each time step, the agent observes state s ∈ S, selects action a ∈ A
+according to a policy π, and receives reward rt = R(s, a) while transitioning to the next state s′
+according to the environment dynamics P (s′ |s, a). The transition tuples (s, a, r, s′ ) are saved in
+replay buffer B with exploration noise added to actions, and mini-batches are sampled from it for
+future learning. With discount factor γ ∈ [0, 1), the agent aims to maximise the expected cumulative
+                                                             PT
+discounted return J = Eri ,si ∼E,ai ∼π [R0 ] where Rt = i=t γ i−t ri . The state-action value function
+is defined as qπ (s, a) = Eπ [Rt |s, a], with the estimate Qπ (s, a). Additionally, we assume access to
+a set of demonstrations D = {(sd , ad , rd , s′d )} collected from an unknown policy πD , which may be
+suboptimal. Our goal is to effectively leverage these demonstrations to accelerate learning.
+
+TD3 and HER Our method is compatible with any off-policy actor-critic RL algorithm. For our
+experiments, we implement SPReD with the state-of-the-art TD3 [38] algorithm, which provides an
+ideal foundation due to its model-free nature and suitability for continuous state and action spaces.
+Critics are updated by minimising the mean squared error:
+                       L(θi ) = E(s,a)∼B (r + γ min Qθi′ (s′ , ã) − Qθi (s, a))2 ,
+                                                  i=1,2
+
+where dual critic networks with target networks are employed in the target to address the overesti-
+mation bias [39, 38], and ã is the action selected by the target actor with Gaussian noise. The actor
+parameters ϕ are updated using deterministic policy gradient [40] to maximise:
+                                    J(ϕ) = E(s,a)∼B Qθ1 (s, πϕ (s)).
+For environments with sparse rewards, we employ Hindsight Experience Replay (HER) [41] to
+address exploration challenges in goal-conditioned tasks. HER stores transitions twice with desired
+goals or actually achieved goals, enabling learning from unsuccessful episodes. The goals are
+appended to states as inputs for actor and critic networks.
+
+Q-filter To leverage demonstrations for accelerating learning, the Q-filter [6] stores demonstration
+data in a separate buffer BD . During each training step, a mini-batch of size ND is sampled from the
+demonstration buffer in addition to transitions from the standard replay buffer. Both are used for critic
+
+
+                                                    3
+updates. The Q-filter technique incorporates a selective BC loss that only imitates demonstration
+actions when they are estimated to be superior to the current policy’s actions:
+                 LBC (ϕ) = E(sd ,ad )∼BD [∥πϕ (sd ) − ad ∥2 1Q(sd ,ad )>Q(sd ,πϕ (sd )) ],
+
+where 1 is the indicator function that equals 1 when the single Q estimate of the demonstration action
+is higher and 0 otherwise. The actor network is then updated by optimising the combined objective,
+−λ1 J + λ2 LBC , where λ1 and λ2 are hyperparameters that balance policy improvement against
+demonstration imitation.
+
+4   Methodology
+The Q-filter mechanism [6] represents a state-of-the-art approach for demonstration utilisation in
+reinforcement learning, particularly for continuous control tasks with sparse rewards. While effective,
+this approach makes binary decisions to accept or reject demonstrations based on point estimates
+of Q-values. We hypothesised that such binary filtering mechanisms fundamentally limit learning
+efficiency in two ways: they fail to account for estimation uncertainty inherent in temporal difference
+learning, and they introduce gradient discontinuities during policy updates. These limitations would
+theoretically cause increasingly unstable learning as policies approach optimality, precisely when
+nuanced guidance from demonstrations becomes most valuable.
+To address these limitations, we reformulate demonstration-based regularisation by directly comparing
+the quality of demonstration actions versus current policy actions while accounting for uncertainty.
+For each state-action pair in the demonstration buffer, we compare two distributions: the distribution
+of Q-values for the demonstration action {Qi (sd , ad )}m   i=1 and the distribution of Q-values for the
+current policy action {Qi (sd , πϕ (sd ))}m
+                                          i=1 , where i ∈ [1, m] indexes our ensemble of m independent
+critic networks. The variability across these ensemble estimates captures the epistemic uncertainty in
+our value approximation. The selection of uncertainty measure is discussed in Appendix F.
+
+Smooth policy regularisation from demonstrations Rather than using point estimates as in Q-
+filter, we leverage the full distributions of Q-values from our ensemble to determine how strongly each
+demonstration should influence policy learning. The key insight of our approach is that demonstration
+influence should vary continuously with our confidence in its superiority. Rather than making binary
+decisions, we introduce a state-adaptive weight p ∈ [0, 1] that quantifies our statistical confidence
+that a demonstration action outperforms the current policy action. This weight modulates a behaviour
+cloning loss:
+                            LWBC = E(sd ,ad )∼BD [p(sd , ad )∥πϕ (sd ) − ad ∥2 ],
+where higher p values (the dependency on (sd , ad ) is dropped in notation for simplicity) apply
+stronger regularisation toward demonstration actions when we are more confident in their superiority,
+and lower values reduce imitation pressure when demonstrations appear less valuable.
+Following the TD3 framework [38], we then update the actor network by combining standard
+deterministic policy gradient with this weighted behaviour cloning term:
+                          L(ϕ) = −λ1 E(s,a)∼B Q̄θ (s, πϕ (s)) + λ2 LWBC .                           (1)
+This continuous weighting mechanism creates a smooth regularisation effect that adapts to the
+varying quality of demonstrations while accounting for uncertainty in value estimates. Despite its
+computational simplicity, this approach offers theoretical benefits (see Section 5) and remarkable
+empirical performance (see Section 6).
+The central challenge now becomes: how should we compute this weight p by comparing two value
+distributions? We present two complementary approaches for this distributional comparison: a
+probabilistic method that estimates the likelihood of demonstration superiority, and an exponential
+method that scales imitation strength based on the statistical significance of advantages. Despite
+their different formulations, these methods are theoretically connected, with similar behaviour in
+high-uncertainty regimes as we demonstrate in Property 5.3.
+
+SPReD-P: Probabilistic advantage weighting Our first method, SPReD-P, frames the above com-
+parison as a probabilistic inference problem. Following common practice in uncertainty quantification,
+
+
+                                                    4
+we model the Q-value estimates from our ensemble as Gaussian distributions [27, 42, 43]:
+
+                                    Q(sd , ad ) ∼ N (Q̂(sd , ad ), σ̂d2 )
+                               Q(sd , πϕ (sd )) ∼ N (Q̂(sd , πϕ (sd )), σ̂ 2 )
+
+where Q̂(sd , ad ), Q̂(sd , πϕ (sd )) and σ̂d2 , σ̂ 2 represent the empirical mean and variance of Q-value
+estimates across the ensemble. With these distributions established, we compute the probability that
+the demonstration action outperforms the current policy action:
+                                                                                                    !
+                                                                   Q̂(sd , ad ) − Q̂(sd , πϕ (sd ))
+            pP = P(Q(sd , ad ) > Q(sd , πϕ (sd ))) = Φ                       p
+                                                                                σ̂d2 + σ̂ 2
+
+where Φ represents the cumulative distribution function of the standard normal distribution.
+This formulation creates a continuous spectrum of imitation strengths that naturally adapts to un-
+certainty levels throughout training. Early in training when Q-value estimates have high variance,
+probabilities tend toward intermediate values (≈ 0.5), allowing partial learning even from uncertain
+examples. As uncertainty decreases with more training, the probabilities become more decisive, ap-
+proaching the binary case only when uncertainty becomes negligible; see Property 5.1 and empirical
+evidence in Appendix F. The Gaussian assumption provides a computationally efficient approxi-
+mation while remaining analytically tractable; empirical comparisons in Appendix F confirm this
+assumption is plausible in practice.
+
+SPReD-E: Exponential advantage weighting While SPReD-P provides a principled probabilistic
+approach, we now introduce SPReD-E, which focuses on the magnitude of improvement rather than
+its likelihood. This complementary method scales imitation strength based on how significantly a
+demonstration outperforms the current policy relative to estimation uncertainty. The core insight is
+that imitation should be proportional to the size of the advantage, accounting for Q-value variability.
+As before, using our ensemble of critics, we generate two distributions of Q-values for each state in
+the demonstration buffer: the distribution of demonstration Q-values and the distribution of current
+policy Q-values. To quantify how much better the demonstration is compared to the current policy,
+we need to derive an advantage measure A that respects the distributional nature of our estimates.
+To simplify notation, let µ and ν represent the Q-value distributions under the current policy and
+demonstration, respectively. Heuristically, we aim to define a weight pE that follows the current
+policy when its Q-values exceed those of demonstrations, and increasingly imitates demonstrations
+as their relative advantage grows. If the Q-value was a single value (that is, a Dirac distribution),
+then we could define pE as a function of the difference, say A, between the values, for example
+pE = eA/β − 1. To treat measures we look at comparing x in the support of µ to y in the support of
+ν. Formally, this is done through a transport
+                                           R map T that rearanges µ to form ν (which can be written
+ν = T# µ := µ(T −1 (·))). We define A = (T (x) − x) dµ(x) to be the average difference between
+Q-values given the map T . Since (by a change of variables) we can write A = Eµ [Q] − Eν [Q], there
+is no dependence on T and A is simply the difference between means. This short argument justifies
+computing the advantage directly as the difference of mean Q-values:
+                         A = Ei∈[m] [Qi (sd , ad )] − Ei∈[m] [Qi (sd , π(sd ))] .
+
+Having derived this advantage measure, we transform it into a weight using an exponential function
+inspired by advantage-weighted behavioural cloning [44] and policy improvement techniques:
+
+                                             pE = eA/β − 1
+where β controls sensitivity to advantage magnitude. We use a proportion of the interquartile
+range (IQR) of Q-value distributions as β to capture uncertainty in advantage estimates, providing
+robustness against outliers while achieving state-adaptive normalisation. This formulation is clipped
+to the range [0, 1] to ensures zero weight for inferior demonstrations (A < 0), proportional weighting
+for uncertain cases (small |A|), and strong imitation for clearly superior demonstrations (large A).
+The subtraction of 1 creates a natural zero-threshold exactly when demonstration and policy actions
+are equally valuable.
+
+
+                                                     5
+5    Theoretical properties
+We now establish the theoretical foundations of SPReD, examining how both weighting mechanisms
+adapt to varying uncertainty conditions and demonstrating their advantages over binary filtering; full
+proofs are provided in Appendix B and empirical evidence are provided in Appendix F. Our analysis
+focuses on key properties that characterise the behaviour and benefits of continuous weighting.
+First, we formalise the fundamental advantage of continuous weights over binary decisions:
+Lemma 5.1 (Gradient-variance gap). Assuming (A1) gradient norms are bounded and (A2) demon-
+strations are independently sampled, let Xk = 1k gk , Yk = pk gk , gk = ∇ϕ ∥πϕ (sk ) − ak ∥2 .
+Then                            h 1 X i                h 1 X i
+                             Var          Yk ≤ Var             Xk ,
+                                 ND                     ND
+                                            k                         k
+where 1k represents binary filtering decisions, pk ∈ [0, 1] represents our continuous weights, and
+ND is the batch size. Strict inequality holds if P(0 < pk < 1) > 0.
+This result establishes that SPReD’s smooth weighting produces BC gradient estimates with lower
+variance than binary Q-filter approaches. This variance reduction directly improves training stability
+and sample efficiency [45, 46, 47, 48], particularly in the early stages of learning when policy updates
+are most sensitive to demonstration influence.
+Next, we characterise how our weights respond to different uncertainty conditions:
+Property 5.1 (Adaptive behaviour). Assume β = αβ̂ where β̂ is the IQR of the mixture model with
+components Q(sd , ad ) and Q(sd , πϕ (sd )). Let σ̂d2 and σ̂ 2 be the variances and A be the difference of
+means under assumptions given in Appendix B. As this variance varies, our weights satisfy:
+      (i) High-certainty: If σ̂ 2 + σ̂d2 → 0 then pP → 1A>0 (with pP = 0.5 if A = 0) and pE →
+                 1
+          clip(e α − 1, 0, 1) if A > 0 (with pE = 0 if A ≤ 0).
+     (ii) High-uncertainty: If σ̂ 2 + σ̂d2 → ∞ then pP → 0.5 and pE → 0.
+This property demonstrates how both methods adapt to uncertainty: approaching binary filtering
+when confident (accepting only positive advantages, with pE = 0 for negative advantages), while
+becoming conservative under high uncertainty. This adaptive behaviour is crucial for robust learning
+throughout training.
+The following property addresses how SPReD handles potentially suboptimal demonstrations as
+learning progresses:
+Property 5.2 (Diminishing weight on suboptimal demonstrations). Let Qt be the Q-value distribution
+corresponding to the policy πt . Assume π ∗ is the optimal policy with Q-value function Q∗ . We assume
+that there is no uncertainty in Q∗ so that Q∗ is a single value function (not a distribution). Let
+(sd , ad ) satisfy Q∗ (sd , ad ) < Q∗ (sd , π ∗ (sd )). Assume (A3) the mean Q̂t (s, a) of the random variable
+Qt (s, a) converges to Q∗ (s, a) and the variance [σ̂d ]2t → 0 uniformly over actions (so that the policy
+πt is in a sense converging to the optimal policy π ∗ ). Then
+                              lim pP (sd , ad ) = 0,       lim pE (sd , ad ) = 0.
+                              t→∞                          t→∞
+
+Crucially, this property enables SPReD to autonomously down-weight inferior demonstration actions
+as the policy improves and uncertainty decreases, allowing the agent to filter out misleading informa-
+tion and potentially surpass the performance of provided demonstrations without requiring explicit
+scheduling or quality estimation.
+Finally, we establish a fundamental connection between our two weighting schemes:
+Property 5.3 (Parameter scaling relationship). p When advantage magnitudes are small compared to
+estimation uncertainty (|A|/σ ≪ 1 where σ = σ̂d2 + σ̂ 2 ), Taylor expansion yields:
+                           1    A                             A
+                    pP = + √ + O (A/σ)3 , pE = + O (A/β)2 .
+                                                                              
+                           2 σ 2π                             β
+                               √
+This reveals that setting β = σ 2π ≈ 2.5σ causes both methods to exhibit similar rates of change
+with A in high-uncertainty scenarios, precisely when smooth regularisation is most beneficial. Under
+
+
+                                                       6
+this parameterisation, both approaches implement proportional forms of uncertainty-aware caution
+up to a constant, differing only in higher-order terms.
+This relationship reveals that our exponential weighting provides a non-parametric alternative that
+achieves similar uncertainty-aware adaptation without requiring Gaussian assumptions, while natu-
+rally placing greater emphasis on demonstrations with larger advantages. The theoretical connection
+also provides principled guidance for parameter selection (see Appendix B for more details).
+
+6   Experimental results
+Environments and tasks We evaluate SPReD on eight challenging robotics tasks from OpenAI
+Gym’s Fetch and Shadow Dexterous Hand environments [49], simulated in MuJoCo [50]. These
+environments feature sparse binary rewards (feedback only upon goal completion) and complex
+multi-goal structures, creating significant exploration challenges that make them particularly suitable
+for demonstration-based learning. The Fetch tasks utilise a 7-DoF robotic arm with parallel gripper
+for pushing, sliding, pick-and-place, and block stacking operations of increasing difficulty. For the
+stacking tasks, we use implementations and expert policies from Lanier [51]. The Shadow Hand
+tasks represent substantially higher complexity, requiring a 24-DoF anthropomorphic hand to achieve
+precise rotational control of objects (block, egg, pen) despite high-dimensional action spaces and
+control noise sensitivity. We exclude the trivial FetchReach task and use 1000 demonstration episodes
+for the challenging 3-block stacking task, with 100 demonstrations for all other tasks. See Appendix D
+and Appendix E for additional details about environments and demonstrations. We also experiment
+on locomotion tasks [52] with dense rewards for more evaluation domains in Appendix F.
+
+Baselines We evaluate SPReD against several state-of-the-art baselines, all implemented with HER
+for fair comparisons. Our primary RL baseline is TD3 [38], which operates without demonstration
+utilisation. We include EnsTD3, an ensemble version using 10 critics where random pairs compute
+minimum target values and the ensemble mean guides actor updates (similar to REDQ [53]), isolating
+ensemble effects without demonstrations. We compare against Q-filter, the approach from Section
+3 using binary-filtered BC with point Q-value estimates [6], and its ensemble variant EnsQ-filter
+that uses critic means for BC decisions, helping isolate benefits beyond simple ensembling. We
+evaluate against RLPD [16], a recent method leveraging ensemble critics with layer normalisation,
+implemented with author-recommended hyperparameters and input normalisation for optimal per-
+formance. We also include three variants of AWAC, a state-of-the-art offline-to-online RL method
+based on advantage weights: AWAC with no pretraining on prior data, AWAC-p with pretraining, and
+AWAC-r without pretraining but keeping resampling demonstrations. Our proposed SPReD approach
+is implemented in the two variants: SPReD-P and SPReD-E. Both methods leverage ensemble critics
+to quantify uncertainty but differ in how they transform uncertainty estimates into imitation weights.
+The pseudocode of our method and training details with computational cost analysis can be found in
+Appendix C. The ablation tests on ensemble size, isolated contribution of different components, and
+normalisation constant of SPReD-E are presented in Appendix G.
+
+Main results Table 1 presents success rates after 1 million interactions (10 million for challenging
+stacking tasks), quantifying sample efficiency across methods. Our uncertainty-aware methods
+(SPReD-P and SPReD-E) consistently outperform standard Q-filter, its ensemble variant, RLPD and
+all variants of AWAC across all tasks, with SPReD-E achieving significantly higher success rates in
+seven of eight environments than baselines, and both methods are stable exhibiting relatively lower
+variance. AWAC struggles significantly in our setting with few demonstrations and environments
+with sparse rewards as SPReD explicitly reasons about when demonstrations remain useful rather
+than relying on advantage estimates from limited data.
+The sample efficiency advantage of our approach increases with task complexity and is most pro-
+nounced in intricate manipulation tasks. In FetchStack2, our methods achieve 14× the success rate of
+RLPD (0.920 vs. 0.064), despite using only 100 demonstrations. Even in the challenging sliding task,
+where demonstrations provide limited benefit due to sensitivity to precise force application, SPReD-E
+achieves a 50% higher success rate (0.240) than the next best method (0.160).
+The entire learning curves in Figure 1 provide more comprehensive performance comparisons extend-
+ing beyond the 1-10 million interactions reported in Table 1, showing longer-term behavior. Apart
+from the substantial improvement of sample efficiency, our methods match or exceed all baselines
+
+
+                                                  7
+Table 1: Average success rate (with standard deviation) over 5 seeds after 1M environment interactions
+(10M for stacking tasks). The highlighted results lie between the mean of the best performer and one
+standard deviation below it (i.e., if the best result is µ ± σ, all values ≥ µ − σ are bold). The success
+rates of demonstrations range from 0.2-0.86 for standard tasks and 1.0 for stacking tasks.
+                                                                                              Methods
+Environment
+                        TD3           EnsTD3           Q-filter      EnsQ-filter       RLPD             AWAC          AWAC-p          AWAC-r          SPReD-P       SPReD-E
+FetchPush           0.304 ± 0.272   0.272 ± 0.227   0.792 ± 0.016   0.880 ± 0.044   0.968 ± 0.016   0.112 ± 0.078   0.064 ± 0.032   0.280 ± 0.076   0.976 ± 0.020 0.984 ± 0.032
+FetchSlide          0.040 ± 0.062   0.064 ± 0.109   0.072 ± 0.039   0.104 ± 0.032   0.160 ± 0.057   0.112 ± 0.117   0.032 ± 0.047   0.072 ± 0.073   0.112 ± 0.096 0.240 ± 0.044
+FetchPickAndPlace   0.080 ± 0.036   0.192 ± 0.209   0.608 ± 0.047   0.688 ± 0.069   0.640 ± 0.044   0.048 ± 0.030   0.256 ± 0.090   0.488 ± 0.089   0.832 ± 0.111 0.888 ± 0.064
+FetchStack2         0.008 ± 0.016   0.000 ± 0.000   0.048 ± 0.039   0.144 ± 0.103   0.064 ± 0.048   0.008 ± 0.016   0.008 ± 0.016   0.008 ± 0.016   0.840 ± 0.110 0.920 ± 0.057
+FetchStack3         0.000 ± 0.000   0.000 ± 0.000   0.048 ± 0.059   0.040 ± 0.025   0.080 ± 0.062   0.000 ± 0.000   0.000 ± 0.000   0.000 ± 0.000   0.248 ± 0.120 0.384 ± 0.125
+ManipulateBlock     0.072 ± 0.053   0.136 ± 0.048   0.760 ± 0.025   0.856 ± 0.103   0.016 ± 0.020   0.008 ± 0.016   0.008 ± 0.016   0.144 ± 0.041   0.864 ± 0.065 0.832 ± 0.089
+ManipulateEgg       0.000 ± 0.000   0.000 ± 0.000   0.056 ± 0.054   0.096 ± 0.041   0.000 ± 0.000   0.000 ± 0.000   0.000 ± 0.000   0.000 ± 0.000   0.208 ± 0.082 0.16 ± 0.076
+ManipulatePen       0.000 ± 0.000   0.080 ± 0.025   0.208 ± 0.111   0.264 ± 0.093   0.000 ± 0.000   0.000 ± 0.000   0.008 ± 0.016   0.000 ± 0.000   0.216 ± 0.065 0.288 ± 0.053
+
+
+
+
+Figure 1: Performance comparison across eight robotics tasks. Solid lines represent mean success
+rates across 5 seeds, with shaded areas showing standard deviation. The learning curves are smoothed
+using a 5-point moving average. Horizontal dashed lines indicate the success rates of the demon-
+strations used for training. Our SPReD methods (red and brown) consistently outperform baselines
+across environments of varying complexity.
+
+asymptotically. SPReD excels particularly in complex tasks like stacking, where demonstrations
+are most needed. In some extremely sensitive tasks where considerably suboptimal demonstrations
+provide limited guidance, EnsQ-filter and RLPD show competitive performance asymptotically but
+fail to adapt to different tasks.
+From a computational perspective, instead of processing 10 critics sequentially, we stack their
+computations into batched tensor operations that execute in parallel with the vectorised critic. SPReD
+maintains efficiency and achieves nearly the same throughput as TD3 despite using 5× more critics,
+while RLPD demands approximately twice the computation time (shown in Appendix C).
+
+Impact of demonstration
+quality To systematically
+assess robustness to demon-
+stration quality, we conduct
+experiments at three dis-
+tinct quality levels in Fetch-
+PickAndPlace and Fetch-
+Push as illustrated in Fig-
+ure 2 and Appendix G.          Figure 2: Effect of demonstration quality in FetchPickAndPlace. The
+With expert demonstrations, demonstrations are expert, suboptimal and severely suboptimal from
+standard Q-filter performs left to right with success rates shown as dashed lines.
+adequately since most demonstration actions merit imitation. However, its performance drops sharply
+as demonstration quality decreases, showing the weaknesses of binary filtering when dealing with
+uncertain Q-value comparisons. In the most extreme case—the PickAndPlace environment with only
+one expert trajectory among 99 random trajectories (the right plot in Figure 2)—standard Q-filter
+
+
+                                                                                      8
+actually performs worse than TD3 without demonstrations, effectively amplifying misleading exam-
+ples rather than filtering them. RLPD neither fully leverage the advantage of expert demonstrations
+nor discard the sub-optimality. In contrast, both SPReD variants maintain consistent performance
+across all quality levels. The automatic, continuous adaptation mechanism shown in Property 5.1 and
+Appendix F enables SPReD methods to extract maximum value from demonstrations of any quality
+level, maintaining superior sample efficiency across all test conditions without requiring explicit
+scheduling or quality estimation procedures.
+
+Impact of demonstration sample size We systematically evaluate how varying the sample size of
+available demonstrations (episodes) affects learning performance across methods in Figure 3.
+
+
+
+
+Figure 3: Effect of demonstration size in FetchPickAndPlace. The demonstrations collected from the
+same policy contain 5, 10, 20, or 50 episodes with success rates shown as the dashed lines.
+Our SPReD methods demonstrate superior performance even with extremely limited data (10 demon-
+strations), while maintaining improvement as sample size increased. With only 5 demonstrations,
+the ensemble Q-filter approach shows reasonable performance but exhibited substantially higher
+variance across random seeds, indicating less reliable learning. In general, SPReD-P demonstrates
+greater robustness to limited sample sizes, while SPReD-E yields better asymptotic performance
+when provided with either larger sample sizes or higher-quality demonstrations, suggesting a potential
+trade-off between the two approaches depending on available demonstration characteristics.
+Robustness To show the robustness of our SPReD methods in comparison to the baseline, we evaluate
+our methods with noisy rewards, with results shown in Appendix F. SPReD remains the best method
+against the baselines, solving the task with noisy rewards where other methods fail to learn.
+
+7   Conclusion
+We have introduced SPReD, a framework for smooth policy regularisation from demonstrations
+that enhances RL in sparse-reward environments. Our key contribution is a principled approach
+to uncertainty-aware demonstration utilisation through ensemble-based Q-value modelling. We
+developed two complementary weighting methods: SPReD-P, which leverages probabilistic estimates
+of demonstration superiority, and SPReD-E, which scales imitation strength based on the statistical
+significance of advantages. Both methods significantly reduce policy gradient variance compared
+to binary filtering approaches. Our extensive evaluation across eight robotics tasks demonstrates
+substantial performance improvements, with up to 14× success rates in challenging manipulation
+tasks while maintaining robustness to varying demonstration quality and quantity. Based on our
+results, we recommend SPReD-E as the default choice for most applications, particularly for complex
+tasks, while noting that both methods achieve significant gains with minimal computational overhead.
+Despite these advances, important limitations remain. While SPReD significantly accelerates learning
+in complex manipulation tasks, we observed that demonstration influence can sometimes slow
+later-stage learning in highly dexterous tasks, suggesting the need for automatic balancing between
+demonstration guidance and exploration. As with many deep RL approaches, practical considerations
+like hyperparameter sensitivity and sample complexity in extremely high-dimensional tasks remain
+areas for continued refinement. Future work should address the automatic adaptation of demonstration
+influence throughout training, potentially through meta-learning approaches. Theoretical analysis of
+convergence properties would also strengthen the foundation of demonstration-based RL methods.
+Sim-to-real gap is another research direction as our evaluation based on the simulation. Finally, the
+simplicity of our approach makes it readily applicable to other off-policy RL algorithms beyond TD3,
+offering potential improvements across a broader range of tasks and domains.
+
+
+                                                  9
+8   Acknowledgments
+YZ acknowledges funding from the Department of Statistics, University of Warwick. CH acknowl-
+edges support from Innovate UK under the project “Fundamental Science and Outreach for Connected
+and Automated ATM: HyperSolver” (grant no. 101114820). MT would like to acknowledge the
+support of the Leverhulme Trust through the Research Project Award “Robust Learning: Uncertainty
+Quantification, Sensitivity and Stability” (RPG-2024-051) and the EPSRC Mathematical and Founda-
+tions of Artificial Intelligence Probabilistic AIHub (EP/Y007174/1). GM acknowledges support from
+a UKRI AI Turing Acceleration Fellowship (EP/V024868/1).
+
+
+
+
+                                               10
+References
+ [1] Jan Peters, Katharina Mulling, and Yasemin Altun. Relative entropy policy search. In Pro-
+     ceedings of the AAAI Conference on Artificial Intelligence, volume 24, pages 1607–1612,
+     2010.
+ [2] OpenAI: Marcin Andrychowicz, Bowen Baker, Maciek Chociej, Rafal Jozefowicz, Bob Mc-
+     Grew, Jakub Pachocki, Arthur Petron, Matthias Plappert, Glenn Powell, Alex Ray, et al. Learning
+     dexterous in-hand manipulation. The International Journal of Robotics Research, 39(1):3–20,
+     2020.
+ [3] Volodymyr Mnih, Koray Kavukcuoglu, David Silver, Andrei A Rusu, Joel Veness, Marc G
+     Bellemare, Alex Graves, Martin Riedmiller, Andreas K Fidjeland, Georg Ostrovski, et al.
+     Human-level control through deep reinforcement learning. nature, 518(7540):529–533, 2015.
+ [4] David Silver, Aja Huang, Chris J Maddison, Arthur Guez, Laurent Sifre, George Van Den Driess-
+     che, Julian Schrittwieser, Ioannis Antonoglou, Veda Panneershelvam, Marc Lanctot, et al. Mas-
+     tering the game of go with deep neural networks and tree search. nature, 529(7587):484–489,
+     2016.
+ [5] Mel Vecerik, Todd Hester, Jonathan Scholz, Fumin Wang, Olivier Pietquin, Bilal Piot, Nicolas
+     Heess, Thomas Rothörl, Thomas Lampe, and Martin Riedmiller. Leveraging demonstrations
+     for deep reinforcement learning on robotics problems with sparse rewards. arXiv preprint
+     arXiv:1707.08817, 2017.
+ [6] Ashvin Nair, Bob McGrew, Marcin Andrychowicz, Wojciech Zaremba, and Pieter Abbeel. Over-
+     coming exploration in reinforcement learning with demonstrations. In 2018 IEEE international
+     conference on robotics and automation (ICRA), pages 6292–6299. IEEE, 2018.
+ [7] Aravind Rajeswaran, Vikash Kumar, Abhishek Gupta, Giulia Vezzani, John Schulman, Emanuel
+     Todorov, and Sergey Levine. Learning complex dexterous manipulation with deep reinforcement
+     learning and demonstrations. arXiv preprint arXiv:1709.10087, 2017.
+ [8] Todd Hester, Matej Vecerik, Olivier Pietquin, Marc Lanctot, Tom Schaul, Bilal Piot, Dan Horgan,
+     John Quan, Andrew Sendonaris, Ian Osband, et al. Deep q-learning from demonstrations. In
+     Proceedings of the AAAI conference on artificial intelligence, volume 32, 2018.
+ [9] Yang Gao, Huazhe Xu, Ji Lin, Fisher Yu, Sergey Levine, and Trevor Darrell. Reinforcement
+     learning from imperfect demonstrations. arXiv preprint arXiv:1802.05313, 2018.
+[10] Fengdi Che. Bayesian Q-learning from Imperfect Expert Demonstrations. McGill University
+     (Canada), 2021.
+[11] Mingxuan Jing, Xiaojian Ma, Wenbing Huang, Fuchun Sun, Chao Yang, Bin Fang, and Huaping
+     Liu. Reinforcement learning from imperfect demonstrations under soft expert guidance. In
+     Proceedings of the AAAI conference on artificial intelligence, volume 34, pages 5109–5116,
+     2020.
+[12] Jorge Ramírez, Wen Yu, and Adolfo Perrusquía. Model-free reinforcement learning from expert
+     demonstrations: a survey. Artificial Intelligence Review, 55(4):3213–3241, 2022.
+[13] Christopher G Atkeson and Stefan Schaal. Robot learning from demonstration. In ICML,
+     volume 97, pages 12–20, 1997.
+[14] Linhai Xie, Sen Wang, Stefano Rosa, Andrew Markham, and Niki Trigoni. Learning with
+     training wheels: speeding up training with a simple controller for deep reinforcement learning.
+     In 2018 IEEE international conference on robotics and automation (ICRA), pages 6276–6283.
+     IEEE, 2018.
+[15] Xiaoqin Zhang, Huimin Ma, Xiong Luo, and Jian Yuan. Lidar: learning from imperfect
+     demonstrations with advantage rectification. Frontiers of Computer Science, 16:1–10, 2022.
+[16] Philip J Ball, Laura Smith, Ilya Kostrikov, and Sergey Levine. Efficient online reinforcement
+     learning with offline data. In International Conference on Machine Learning, pages 1577–1594.
+     PMLR, 2023.
+
+
+                                                11
+[17] Sergey Levine, Aviral Kumar, George Tucker, and Justin Fu. Offline reinforcement learning:
+     Tutorial, review, and perspectives on open problems. arXiv preprint arXiv:2005.01643, 2020.
+[18] Aviral Kumar, Justin Fu, Matthew Soh, George Tucker, and Sergey Levine. Stabilizing off-
+     policy q-learning via bootstrapping error reduction. Advances in neural information processing
+     systems, 32, 2019.
+[19] Justin Fu, Aviral Kumar, Ofir Nachum, George Tucker, and Sergey Levine. D4rl: Datasets for
+     deep data-driven reinforcement learning. arXiv preprint arXiv:2004.07219, 2020.
+[20] Seunghyun Lee, Younggyo Seo, Kimin Lee, Pieter Abbeel, and Jinwoo Shin. Offline-to-online
+     reinforcement learning via balanced replay and pessimistic q-ensemble. In Conference on Robot
+     Learning, pages 1702–1712. PMLR, 2022.
+[21] Ilya Kostrikov, Ashvin Nair, and Sergey Levine. Offline reinforcement learning with implicit
+     q-learning. arXiv preprint arXiv:2110.06169, 2021.
+[22] Ashvin Nair, Abhishek Gupta, Murtaza Dalal, and Sergey Levine. Awac: Accelerating online
+     reinforcement learning with offline datasets. arXiv preprint arXiv:2006.09359, 2020.
+[23] Alex Beeson and Giovanni Montana. Improving td3-bc: Relaxed policy constraint for offline
+     learning and stable online fine-tuning. arXiv preprint arXiv:2211.11802, 2022.
+[24] Haichao Zhang, We Xu, and Haonan Yu. Policy expansion for bridging offline-to-online
+     reinforcement learning. arXiv preprint arXiv:2302.00935, 2023.
+[25] Owen Lockwood and Mei Si. A review of uncertainty for deep reinforcement learning. In Pro-
+     ceedings of the AAAI Conference on Artificial Intelligence and Interactive Digital Entertainment,
+     volume 18, pages 155–162, 2022.
+[26] William R Thompson. On the likelihood that one unknown probability exceeds another in view
+     of the evidence of two samples. Biometrika, 25(3/4):285–294, 1933.
+[27] Richard Dearden, Nir Friedman, Stuart Russell, et al. Bayesian q-learning. Aaai/iaai, 1998:
+     761–768, 1998.
+[28] Lukas Brunke, Melissa Greeff, Adam W Hall, Zhaocong Yuan, Siqi Zhou, Jacopo Panerati, and
+     Angela P Schoellig. Safe learning in robotics: From learning-based control to safe reinforcement
+     learning. Annual Review of Control, Robotics, and Autonomous Systems, 5(1):411–444, 2022.
+[29] Gaon An, Seungyong Moon, Jang-Hyun Kim, and Hyun Oh Song. Uncertainty-based offline
+     reinforcement learning with diversified q-ensemble. Advances in neural information processing
+     systems, 34:7436–7447, 2021.
+[30] Ian Osband, Charles Blundell, Alexander Pritzel, and Benjamin Van Roy. Deep exploration via
+     bootstrapped dqn. Advances in neural information processing systems, 29, 2016.
+[31] Richard Y Chen, Szymon Sidor, Pieter Abbeel, and John Schulman. Ucb exploration via
+     q-ensembles. arXiv preprint arXiv:1706.01502, 2017.
+[32] Yarin Gal and Zoubin Ghahramani. Dropout as a bayesian approximation: Representing model
+     uncertainty in deep learning. In international conference on machine learning, pages 1050–1059.
+     PMLR, 2016.
+[33] William R Clements, Bastien Van Delft, Benoît-Marie Robaglia, Reda Bahi Slaoui, and
+     Sébastien Toth. Estimating risk and uncertainty in deep reinforcement learning. arXiv preprint
+     arXiv:1905.09638, 2019.
+[34] Yue Wu, Shuangfei Zhai, Nitish Srivastava, Joshua Susskind, Jian Zhang, Ruslan Salakhutdinov,
+     and Hanlin Goh. Uncertainty weighted actor-critic for offline reinforcement learning. arXiv
+     preprint arXiv:2105.08140, 2021.
+[35] Si-An Chen, Voot Tangkaratt, Hsuan-Tien Lin, and Masashi Sugiyama. Active deep q-learning
+     with demonstration. Machine Learning, 109(9):1699–1725, 2020.
+
+
+                                                 12
+[36] Felipe Leno Da Silva, Pablo Hernandez-Leal, Bilal Kartal, and Matthew E Taylor. Uncertainty-
+     aware action advising for deep reinforcement learning agents. In Proceedings of the AAAI
+     conference on artificial intelligence, volume 34, pages 5792–5799, 2020.
+[37] Zhaodong Wang and Matthew E Taylor. Improving reinforcement learning with confidence-
+     based demonstrations. In IJCAI, pages 3027–3033, 2017.
+[38] Scott Fujimoto, Herke Hoof, and David Meger. Addressing function approximation error
+     in actor-critic methods. In International conference on machine learning, pages 1587–1596.
+     PMLR, 2018.
+[39] Sebastian Thrun and Anton Schwartz. Issues in using function approximation for reinforcement
+     learning. In Proceedings of the 1993 connectionist models summer school, pages 255–263.
+     Psychology Press, 2014.
+[40] David Silver, Guy Lever, Nicolas Heess, Thomas Degris, Daan Wierstra, and Martin Riedmiller.
+     Deterministic policy gradient algorithms. In International conference on machine learning,
+     pages 387–395. Pmlr, 2014.
+[41] Marcin Andrychowicz, Filip Wolski, Alex Ray, Jonas Schneider, Rachel Fong, Peter Welinder,
+     Bob McGrew, Josh Tobin, OpenAI Pieter Abbeel, and Wojciech Zaremba. Hindsight experience
+     replay. Advances in neural information processing systems, 30, 2017.
+[42] Kamil Ciosek, Quan Vuong, Robert Loftin, and Katja Hofmann. Better exploration with
+     optimistic actor critic. Advances in Neural Information Processing Systems, 32, 2019.
+[43] Brendan O’Donoghue, Ian Osband, Remi Munos, and Volodymyr Mnih. The uncertainty
+     bellman equation and exploration. In International conference on machine learning, pages
+     3836–3845, 2018.
+[44] Xue Bin Peng, Aviral Kumar, Grace Zhang, and Sergey Levine. Advantage-weighted regression:
+     Simple and scalable off-policy reinforcement learning. arXiv preprint arXiv:1910.00177, 2019.
+[45] Evan Greensmith, Peter L Bartlett, and Jonathan Baxter. Variance reduction techniques for
+     gradient estimates in reinforcement learning. Journal of Machine Learning Research, 5(Nov):
+     1471–1530, 2004.
+[46] John Schulman, Philipp Moritz, Sergey Levine, Michael Jordan, and Pieter Abbeel. High-
+     dimensional continuous control using generalized advantage estimation. arXiv preprint
+     arXiv:1506.02438, 2015.
+[47] Shixiang Gu, Timothy Lillicrap, Zoubin Ghahramani, Richard E Turner, and Sergey
+     Levine. Q-prop: Sample-efficient policy gradient with an off-policy critic. arXiv preprint
+     arXiv:1611.02247, 2016.
+[48] Yanli Liu, Kaiqing Zhang, Tamer Basar, and Wotao Yin. An improved analysis of (variance-
+     reduced) policy gradient and natural policy gradient methods. Advances in Neural Information
+     Processing Systems, 33:7624–7636, 2020.
+[49] Matthias Plappert, Marcin Andrychowicz, Alex Ray, Bob McGrew, Bowen Baker, Glenn
+     Powell, Jonas Schneider, Josh Tobin, Maciek Chociej, Peter Welinder, et al. Multi-goal
+     reinforcement learning: Challenging robotics environments and request for research. arXiv
+     preprint arXiv:1802.09464, 2018.
+[50] Emanuel Todorov, Tom Erez, and Yuval Tassa. Mujoco: A physics engine for model-based
+     control. In 2012 IEEE/RSJ international conference on intelligent robots and systems, pages
+     5026–5033. IEEE, 2012.
+[51] John Banister Lanier. Curiosity-driven multi-criteria hindsight experience replay. University of
+     California, Irvine, 2019.
+[52] Mark Towers, Ariel Kwiatkowski, Jordan Terry, John U Balis, Gianluca De Cola, Tristan Deleu,
+     Manuel Goulão, Andreas Kallinteris, Markus Krimmel, Arjun KG, et al. Gymnasium: A
+     standard interface for reinforcement learning environments. arXiv preprint arXiv:2407.17032,
+     2024.
+
+
+                                                 13
+[53] Xinyue Chen, Che Wang, Zijian Zhou, and Keith Ross. Randomized ensembled double q-
+     learning: Learning fast without a model. arXiv preprint arXiv:2101.05982, 2021.
+[54] Ahmed Hussein, Mohamed Medhat Gaber, Eyad Elyan, and Chrisina Jayne. Imitation learning:
+     A survey of learning methods. ACM Computing Surveys (CSUR), 50(2):1–35, 2017.
+[55] Chrystopher L Nehaniv and Kerstin Dautenhahn. The correspondence problem. 2002.
+[56] Stéphane Ross, Geoffrey Gordon, and Drew Bagnell. A reduction of imitation learning and
+     structured prediction to no-regret online learning. In Proceedings of the fourteenth interna-
+     tional conference on artificial intelligence and statistics, pages 627–635. JMLR Workshop and
+     Conference Proceedings, 2011.
+[57] Wen Sun, Arun Venkatraman, Geoffrey J Gordon, Byron Boots, and J Andrew Bagnell. Deeply
+     aggrevated: Differentiable imitation learning for sequential prediction. In International confer-
+     ence on machine learning, pages 3309–3318. PMLR, 2017.
+[58] Samyeul Noh, Seonghyun Kim, and Ingook Jang. Efficient fine-tuning of behavior cloned
+     policies with reinforcement learning from limited demonstrations. In NeurIPS 2024 Workshop
+     on Fine-Tuning in Modern Machine Learning: Principles and Scalability.
+[59] Lars Ankile, Anthony Simeonov, Idan Shenfeld, Marcel Torne, and Pulkit Agrawal. From
+     imitation to refinement–residual rl for precise assembly. arXiv preprint arXiv:2407.16677,
+     2024.
+[60] Diederik P Kingma and Jimmy Ba. Adam: A method for stochastic optimization. arXiv preprint
+     arXiv:1412.6980, 2014.
+[61] Barry Payne Welford. Note on a method for calculating corrected sums of squares and products.
+     Technometrics, 4(3):419–420, 1962.
+[62] Balaji Lakshminarayanan, Alexander Pritzel, and Charles Blundell. Simple and scalable
+     predictive uncertainty estimation using deep ensembles. Advances in neural information
+     processing systems, 30, 2017.
+
+
+
+
+                                                 14
+A    Additional related work: imitation learning
+Imitation learning (IL) aims to mimic expert behaviours by learning observation-to-action mappings
+[54]. behaviour cloning (BC), a prevalent IL method, uses supervised learning but cannot selectively
+incorporate demonstrations based on estimated performance like our approach. IL’s primary challenge
+is generalising to unseen scenarios with limited demonstrations, stemming from state distribution
+shifts, demonstrator-learner correspondence problems [55], and i.i.d. assumption violations. Methods
+like DAgger [56] and Deeply AggreVaTeD [57] address accumulated errors through continuous
+expert interaction during training—an assumption our method avoids. While effective across domains,
+IL cannot surpass demonstrator performance and depends heavily on demonstration quality and
+quantity, unlike our approach which leverages even suboptimal demonstrations while exceeding their
+performance. Some approaches use RL for post-learning refinement [58, 59], whereas we seamlessly
+integrate demonstration guidance throughout learning. Crucially, traditional IL methods assume
+extensive expert demonstrations, while our work targets scenarios with limited, potentially suboptimal
+demonstration availability.
+
+B    Missing proofs and further theoretical results
+Proof of Lemma 5.1 By Assumption (A2), the demonstration samples are i.i.d., so it suffices to
+show Var[Y ] ≤ Var[X] for a single sample, where X = 1g and Y = pg with g = ∇ϕ ∥πϕ (s) − a∥2 .
+Let E denote the ensemble statistics for a given state-action pair (s, a), which determine both 1 and
+p. Applying the law of total variance:
+                           Var(X) = E[Var(X | E)] + Var(E[X | E])
+
+Since g is fixed given (s, a) and ϕ, we have:
+                                E[X | E] = E[1 g | E] = g E[1 | E]
+
+For SPReD-P, p represents P(Q(s, a) > Q(s, πϕ (s)) | E), which is precisely E[1 | E] under our
+modeling assumptions. Thus, E[X | E] = gp = Y . For the conditional variance term:
+                 Var(X | E) = Var(1g | E) = g 2 Var(1 | E) = g 2 p(1 − p) ≥ 0
+since 1 follows a Bernoulli distribution with parameter p conditional on E. Substituting back:
+                          Var(X) = E[g 2 p(1 − p)] + Var(Y ) ≥ Var(Y )
+
+The inequality is strict when E[g 2 p(1 − p)] > 0, which occurs if and only if there exists a non-
+zero measure set where g ̸= 0 and 0 < p < 1 simultaneously. Since g is typically non-zero (by
+Assumption A1), this simplifies to requiring P(0 < p < 1) > 0.
+                                                                                         
+Remarkon SPReD-E. Note that the key step in Lemma 5.1 is the identity pP = E 1{Qd >
+Qπ } | E which lets us write E[X | E] = g pP . In the exponential variant pE is not by construction
+this exact conditional expectation. Nevertheless, pE ∈ [0, 1] and it tracks the true probability pP
+closely shown in Property 5.3 (pP − 21 ≈ pE σ√β2π ). Empirically (Figure 7), SPReD-E therefore
+exhibits nearly the same reduction in gradient variance as SPReD-P. Extending Lemma 5.1 to cover
+any smooth, bounded weight p remains an interesting direction for future theoretical work.
+
+Extension of Property 5.1 We restate Property 5.1 by separating into the two models: the first for
+probabilistic advantage weighting and the second for exponential advantage weighting. Property 5.1
+is a summary of Property B.1 and Property B.2
+Property B.1 (An exhaustive version of adaptive behaviour for pP ). Assume Q(sd , ad ) and
+Q(sd , πϕ (sd )) are Gaussian’s with variances σ̂d2 and σ̂ 2 respectively. Let A be the difference
+of their means. We define pP = 0 when A = 0 and σ̂ 2 + σ̂d2 = 0. As the variance varies, our
+probabilistic advantage weights satisfy:
+
+     (i) High-certainty: If σ̂ 2 + σ̂d2 → 0 then pP → 1A>0 (with pP = 0.5 if A = 0).
+
+
+                                                 15
+     (ii) High-uncertainty: If σ̂ 2 + σ̂d2 → ∞ then pP → 0.5.
+                                       
+Proof. Since pP = Φ        √ A
+                             2
+                                            :
+                            σ̂d +σ̂ 2
+
+
+       • If A > 0 and σ̂d2 + σ̂ 2 → 0: pP → Φ(+∞) = 1.
+       • If A < 0 and σ̂d2 + σ̂ 2 → 0: pP → Φ(−∞) = 0.
+       • If A = 0 and σ̂d2 + σ̂ 2 > 0: pP = Φ(0) = 21 .
+
+       • If σ̂d2 + σ̂ 2 → ∞: pP → Φ(0) = 12 .
+
+Property B.2 (An exhaustive version of adaptive behaviour for pE ). Assume β = αβ̂ where β̂
+is the IQR of the mixture model with components Q(sd , ad ) and Q(sd , πϕ (sd )). Let σ̂d2 and σ̂ 2
+be the variances and A be the difference of means of Q(sd , ad ) and Q(sd , πϕ (sd )). Assume (for
+convenience) that both distributions are continuous and symmetric. We define pE = 0 when A = 0
+and σ̂ 2 + σ̂d2 = 0. As the variance varies, our exponential advantage weights satisfy:
+                                                                 1
+     (i) High-certainty: If σ̂ 2 + σ̂d2 → 0 then pE → clip(e α − 1, 0, 1) when A > 0 and pE = 0
+         when A ≤ 0.
+     (ii) High-uncertainty: If the 4th moments of Q(sd , ad ) and Q(sd , πϕ (sd )) scale like σ̂d4 and σ̂ 4
+          respectively then as σ̂ 2 + σ̂d2 → ∞, pE → 0.
+
+Proof. For notational convenience, let Q1 = Q(sd , ad ) and Q2 = Q(sd , πϕ (sd )), and for consistency
+we redefine the variances σ1 = σ̂d and σ2 = σ̂. We let mi be the means of Qi and Q be the mixture
+model Q = Qi with probability 0.5 for i = 1, 2. We choose β̂ to be the IQR of Q and β = αβ̂ for
+some α > 0 which we fix. In this notation A = m1 − m2 .
+(i) High-certainty limit: As σ1 + σ2 → 0 we claim that β̂ → A. By definition, assuming a continuous
+and symmetric distribution for Q, the IQR, β̂, satisfies P(|Q − m̂| ≤ β̂2 ) = 0.5 (the value of 0.5 does
+not matter, a larger or smaller quantile bound could be equivalently considered) where m̂ = m1 +m   2
+                                                                                                       2
+
+is the mean of Q. Now for any δ > 0 we can apply Chebyshev’s inequality to infer
+                                                                                    σ2      σ2
+                          
+                     A           1                        1
+    P |Q − m̂| ≤ − δ ≤ P (|Q1 − m1 | ≥ δ) + P (|Q2 − m2 | ≥ δ) ≤ 12 + 22 → 0
+                     2           2                        2                         2δ     2δ
+as σ1 + σ2 → 0. Hence, limσi →0 β̂ > A − 2δ for all δ > 0. In particular, limσi →0 β̂ ≥ A. On the
+other hand, applying Chebyshev’s inequality again implies
+                               
+                         A           1                       1
+           P |Q − m̂| < + δ ≥ P (|Q1 − m1 | < δ) + P (|Q2 − m2 | < δ)
+                          2          2                       2
+                                          1                      1
+                                   = 1 − P (|Q1 − m1 | ≥ δ) − P (|Q2 − m2 | ≥ δ)
+                                          2                      2
+                                          σ12     σ22
+                                   ≥1− 2 − 2
+                                          2δ     2δ
+                                   →1
+as σ1 + σ2 → 0 for any δ > 0. This implies limσi →0 β̂ < A + 2δ for all δ > 0. In particular,
+limσi →0 β̂ ≤ A.
+Now for A > 0 we have
+                              A                      A                       1
+                pE = clip(e β − 1, 0, 1) = clip(e αβ̂ − 1, 0, 1) → clip(e α − 1, 0, 1).
+                                                                                 A
+For A ≤ 0 and σ1 + σ2 > 0, we have A
+                                   β ≤ 0 since β̂ > 0, so pE = clip(e − 1, 0, 1) = 0.
+                                                                     β
+
+
+
+(ii) High-uncertainty limit: As either σ1 → +∞ or σ2 → ∞ we claim β̂ → ∞. Let Z = (Q − m̂)2 .
+Then EZ is the variance of the mixture model Q which is straightforward to compute as σ 2 =
+
+
+                                                    16
+σ12 +σ22     2
+
+    2    + A4 . If M is an upper bound on the 4th moment of Q1 and Q2 then a direct computation
+with Jensen’s inequality gives the bound
+                                                 3            1
+                     EZ 2 ≤ M + 4m̂M 4 + 6m̂2 M 2 + 3m̂4 ≤ CM ≤ C̃σ 4
+for some C, C̃ > 0. By the Paley–Zygmund inequality,
+                                                       2                   2
+                                                    R2    (EZ)2          R2
+                                                                    
+                                       2
+                                                                 1
+          P (|Q − m̂| ≥ R) = P Z ≥ R ≥ 1 −                      ≥      1− 2
+                                                   EZ      EZ 2   C̃     σ
+                                         q 
+for any R > 0. If we choose R2 = σ 2 1 + 34C̃ then we have
+
+                                        P (|Q − m̂| ≥ R) ≥ 0.75.
+It follows that β̂ ≥ R. As R → ∞ then β̂ → ∞.
+It is straightforward to now conclude that
+                                             A
+                             pE = clip(e β − 1, 0, 1) → clip(0, 0, 1) = 0.
+Remark. For A < 0 and σ1 + σ2 = 0, β̂ = m2 − m1 , so
+                  A                   A                   1            
+        pE = clip e β − 1, 0, 1 = clip e αβ̂ − 1, 0, 1 = clip e− α − 1, 0, 1 = 0.
+For A = 0 and σ1 + σ2 = 0, we define pE = 0 for consistency.
+Remark. When A = 0 and σ̂d2 + σ̂ 2 = 0, Q(sd , ad ) = Q(sd , πϕ (sd )) almost surely, which leads to
+pP = 0 if using a strict inequality and pP = 1 if using a non-strict inequality in the definition of pP ,
+neither desirable. Hence, we define pP = 12 .
+
+Proof of Property 5.2      Fix (sd , ad ) with
+                             ∆Q∗ := Q∗ (sd , π ∗ (sd )) − Q∗ (sd , ad ) > 0.
+Let                                                                 
+                               At = Q̂(sd , ad ) − Q̂ sd , πϕt (sd ) .
+By (A3), there exists a sequence εt → 0 as t → ∞ such that
+                                   sup |Q̂t (sd , a) − Q∗ (sd , a)| ≤ εt .
+                                    a
+In particular,
+      |Q̂t (sd , ad ) − Q∗ (sd , ad )| ≤ εt     and      |Q̂t (sd , πϕt (sd )) − Q∗ (sd , πϕt (sd ))| ≤ εt .
+Since the policy improves, for any δ > 0 there is T with
+                            Q∗ (sd , πϕt (sd )) ≥ Q∗ (sd , π ∗ (sd )) − δ ∀ t ≥ T.
+Hence, for t ≥ T ,
+             At ≤ Q∗ (sd , ad ) + εt − Q∗ (sd , π ∗ (sd )) − δ − εt = −∆Q∗ + 2εt + δ.
+                                                                          
+
+Choosing T large enough that 2εt + δ < ∆Q∗ for all t ≥ T implies At < 0. By the high-certainty
+limit of Property 5.1, as the ensemble variance vanishes we get
+                                pP (sd , ad ) → 1At >0 = 0, pE (sd , ad ) = 0.
+Proof of Property 5.3
+
+Proof. For the standard normal CDF,
+                                             1    x   x3
+                                 Φ(x) =        + √ − √ + O(x5 )
+                                             2    2π 6 2π
+Setting x = A/σ yields the expansion of pP = Φ(A/σ). For pE = exp(A/β) − 1 (where clipping
+is inactive when |A|/β ≪ 1), we use the power series of the exponential at 0:
+                                                y2     y3
+                             exp(y) = 1 + y +       +      + O(y 4 )
+                                                 2      6
+                                         2           3
+Thus pE = exp(A/β) − 1 = A        A      A             4
+                              β + 2β 2 + 6β 3 + O((A/β) ). Comparing the linear terms of both
+                             1     A             A
+                                                                                  √
+expansions, we see that pP − 2 ≈ σ√2π and pE ≈ β . These terms match when β = σ 2π.
+
+
+                                                         17
+Remark. Empirically, our ensemble Q-values are near-Gaussian, and also the difference between   √
+two independent distributions, where IQR ≈ 1.35 σ. Given the theoretical relationship β = σ 2π,
+and substituting this into β = α · IQR, we can determine a principled starting point for β and
+α. While α requires tuning for specific task characteristics, the theoretical relationship provides a
+meaningful baseline that ensures proper uncertainty scaling across environments.
+
+C      Algorithms and implementation details
+Algorithm overview SPReD incorporates uncertainty quantification to enable adaptive demonstra-
+tion utilisation through a principled ensemble-based approach. We maintain an ensemble of m critic
+networks (θi ), each with a corresponding target network, alongside a standard actor network (ϕ) with
+its target network. The algorithm maintains two separate buffers: a standard experience replay buffer
+B and a demonstration buffer BD containing pre-collected demonstration transitions.
+
+Algorithm 1 Reinforcement Learning with Smooth Policy regularisation from Demonstrations
+ 1: Initialise critic networks θi , actor network ϕ and their target networks θi′ ← θi , ϕ′ ← ϕ, where
+      i = 1, 2, ..., m and m is the ensemble size
+ 2: Initialise replay buffer B = ∅ and demonstration buffer BD with transitions in demonstrations
+      (sd , ad , rd , s′d , gd )
+ 3: for episode e = 1 to M do
+ 4:     for t = 1 to T do
+ 5:         Execute action a ∼ πϕ (s) + ϵ with exploration noise ϵ ∼ clip(N (0, σ), −c, c) where c is
+      the maximum action. Observe reward r and new state s′
+ 6:           Store the transition (s, a, r, s′ , g) in B
+ 7:           Update state s ← s′
+ 8:       end for
+ 9:       for t = 1 to T do
+10:           Store the transition (s, a, r, s′ , ga ) in B where ga is the actual achieved goal in this episode
+11:       end for
+12:       for iteration l = 1 to k do
+13:           Sample mini-batch of size NR from B and mini-batch of size ND from BD .
+14:           Sample two critics uniformly from the ensembles
+15:           Update all critic networks by minimizing
+                                   L(θi ) = E(s,a)∼B,BD (r + γ min Qθi′ (s′ , ã) − Qθi (s, a))2
+                                                                   i=1,2
+
+16:        where ã = πϕ′ (s ) + ϵ, ϵ ∼ clip(N (0, σ ′ ), −c′ , c′ )
+                                         ′
+
+17:        if l mod d = 0 then
+18:             Update the actor network by minimizing Equation 1
+19:             Update target networks:
+20:             θi′ ← τ θi + (1 − τ )θi′
+21:             ϕ′ ← τ ϕ + (1 − τ )ϕ′
+22:        end if
+23:    end for
+24: end for
+
+Our Algorithm 1 operates in two main phases. During environment interaction (lines 4-8), the
+agent follows its current policy with added exploration noise bounded to the action space to collect
+experiences. Following the HER approach [41], we augment collected transitions by storing them
+again with actually achieved goals (lines 9-11), enabling learning from unsuccessful episodes in
+sparse-reward environments. The learning process (lines 12-21) integrates several key components:
+          • Coordinated sampling: Each update draws transitions from both experience and demonstra-
+            tion buffers with fixed proportions, ensuring consistent demonstration influence throughout
+            training.
+          • Ensemble-based target computation: We randomly select two critics from the ensemble
+            to compute target values, following the REDQ approach [53] to mitigate overestimation bias
+            while maintaining computational efficiency.
+
+
+                                                              18
+       • Uncertainty-aware policy updates: The actor loss combines standard deterministic policy
+         gradient with our uncertainty-weighted behaviour cloning loss that smoothly regularises the
+         policy.
+
+Weighting mechanisms During the actor update, we compute the weight p for each demonstration
+using either SPReD-P or SPReD-E. For SPReD-P, we compute the probability as described in
+Section 4, which naturally produces values in the [0, 1] range through the CDF. For SPReD-E, we
+practically take
+                            1
+                              IQR{Qi (sd , ad )}m                          m
+                                                                               
+                    β =α·                       i=1 + IQR{Qi (sd , π(sd ))}i=1
+                            2
+and apply the truncation to the basic exponential form:
+
+                                     pE = clip(eA/β − 1, 0, 1)
+This truncation: (1) ensures pE = 0 for negative advantages, preventing imitation of demonstrably
+inferior actions; (2) creates a smooth exponential ramp for modest positive advantages; and (3)
+caps the weight at pE = 1 when A/β ≥ ln 2, providing full imitation only for clearly superior
+demonstrations.
+                                              √
+Remark. Both our choice of β and β ∗ = σ 2π, which connects two variants of our method, measure
+the uncertainty of the advantage. The choice of β is not sensitive, and β provides proportional bounds
+for β ∗ . With near-Gaussian Q-value distributions, our β ≈ 1.35(σ̂+σ̂   2
+                                                                            d)
+                                                                               . By the Cauchy-Schwarz
+inequality,
+                        π(σ̂ + σ̂d )2 ≤ (β ∗ )2 = 2π(σ̂ 2 + σ̂d2 ) ≤ 2π(σ̂ + σ̂d )2 .
+               √               √
+Then we have 21.35π β ≤ β ∗ ≤ 21.35
+                                 2π
+                                    β since β and β ∗ are non-negative.
+
+Computational considerations Despite its theoretical sophistication, SPReD introduces minimal
+computational overhead. The entire probability or advantage calculation and weighting process
+requires only a few simple operations beyond standard TD3, with the ensemble critics serving
+dual purposes of target value computation and uncertainty estimation. The actor update occurs
+less frequently (every d steps) to allow critic networks to stabilise between policy updates. Our
+implementation maintains the same overall complexity as standard RL algorithms while gaining
+the benefits of uncertainty-aware demonstration utilisation. The practical computational cost of our
+method and all baselines we compare are presented in Figure 4. SPReD requires ≈ 2.6 hours per
+4M environment steps, nearly identical to TD3 (2 critics), while RLPD (also 10 critics) requires
+≈ 4.8 hours. SPReD processes ≈ 427 environment steps/second, compared to TD3’s ≈ 444
+steps/second—only a 3.8% decrease despite using 5× more critics. Given that SPReD achieves up to
+14× better success rates than baselines on complex tasks, this < 4% throughput cost is well justified.
+Our SPReD method requires almost the same computational resources as the standard RL algorithm,
+while a single running of RLPD takes nearly double time.
+
+
+
+
+Figure 4: Computational cost for the individual experimental runs for FetchPickAndPlace with 4e6
+steps.
+
+
+
+                                                 19
+Network architecture and hyperparameters We implement our approach using hyperparameters
+consistent with prior work [6]: mini-batch sizes NR = 1024 and ND = 128 for experience and
+demonstration buffers respectively, discount factor γ = 0.98, and loss weights λ1 = 10−3 and
+       1
+λ2 = 128  . Both actor and critic networks employ identical architectures consisting of two hidden
+layers with 256 neurons each and ReLU activations. The actor’s output layer uses a tanh activation to
+bound actions within the environment’s range. We use the Adam optimizer [60] with learning rate
+10−3 for all networks.
+For SPReD-E, the scaling constant α was set to 10 based on preliminary experiments. This value
+provides sufficient caution with uncertain estimates while still allowing clear advantages to receive
+significant imitation weights. The ablation test is presented in Appendix G.
+State and goal observations are normalised before being processed by the networks:
+                                                                                    
+                                         clip(original value, −200, 200) − µ
+             Normalised value = clip                                         , −5, 5                 (2)
+                                                       σ + 10−6
+where µ and σ represent the running mean and standard deviation, updated at each step using
+Welford’s online algorithm [61]. For methods using demonstrations, these statistics are initialised
+using the demonstration data. The small constant (10−6 ) prevents division by zero.
+For exploration, we employ clipped Gaussian noise with σ = 0.1. Following standard TD3 imple-
+mentation [38], we add smoothing noise clip(N (0, 0.2), −0.5, 0.5) to actions during critic updates
+to enhance Q-function smoothness across similar actions.
+We maintain a replay buffer capacity of 106 transitions and begin training after collecting 10NR
+initial transitions. Critic networks are updated twice per iteration while the actor network is updated
+once, with target networks updated via Polyak averaging using τ = 10−3 . Our ensemble consists
+of 10 independent critic networks with ablation test presented in Appendix G. Policy performance
+is evaluated regularly over 25 test episodes without exploration noise. All the experiments were
+performed with a single GeForce GTX 3090 GPU and an Intel Core i9-11900K CPU at 3.50GHz.
+
+D    Further environment details
+We evaluate our approach on eight robotics tasks implemented in the OpenAI Gym framework [49],
+simulated using the MuJoCo physics engine [50]. These environments feature sparse rewards and
+multi-goal structures, providing an ideal testbed for demonstration-based learning approaches.
+
+Fetch robotic arm tasks The Fetch environment employs a 7-DoF robotic arm with a parallel
+gripper for manipulation tasks of increasing complexity:
+
+       • FetchPush: Moving objects to target positions on a tabletop
+       • FetchSlide: Striking objects toward targets beyond the arm’s reach
+       • FetchPickAndPlace: Lifting and positioning objects in 3D space
+       • FetchStack2 and FetchStack3: Precisely arranging multiple blocks in specified configura-
+         tions
+
+In these environments, the action space is 4-dimensional, with the first three dimensions controlling
+the gripper’s movement and the fourth dimension controlling gripper opening/closing. Observations
+are 25-dimensional, containing position and velocity information for both the gripper and manipulated
+objects, and goals are specified as 3-dimensional target positions in Cartesian coordinates for standard
+tasks. Additional dimensions are included for stacking tasks to accommodate multiple objects.
+
+Shadow dexterous hand tasks The Shadow Hand environment presents significantly more complex
+control challenges:
+
+       • ManipulateBlock: Manipulating a cube to a target orientation
+       • ManipulateEgg: Orienting an egg-shaped object
+       • ManipulatePen: Precisely controlling a pen-shaped object
+
+
+                                                  20
+Goals in these environments are specified as 7-dimensional vectors representing target positions
+(3D Cartesian coordinates) and orientations (quaternions). The action space is 20-dimensional,
+corresponding to the absolute angular positions of the hand’s actuated joints. Observations are
+61-dimensional, containing comprehensive kinematic information about both the hand and the
+manipulated object.
+All environments employ sparse binary rewards, with agents receiving 0 when successfully achieving
+goals (within a specified tolerance) and -1 otherwise. For the stacking tasks, an additional reward of
++1 is provided when the gripper moves away from the blocks after successful completion, encouraging
+proper task termination.
+
+E    Demonstration data quality
+We collect demonstrations with varying levels of quality to evaluate the robustness of our approach
+across different conditions. For each environment, we use 100 demonstration episodes, with the
+exception of FetchStack3 where we use 1000 episodes due to its greater complexity.
+
+Table 2: Categorisation of environments by demonstration quality used in main results reported by
+Table 1 and Figure 1.
+ Quality Level Success Rate Environments
+ Expert           0.86-1.00        FetchStack2 (1.00), FetchStack3 (1.00), ManipulateBlock (0.86)
+ Moderate         0.49-0.53        FetchSlide (0.53), FetchPickAndPlace (0.49)
+ Low              0.20-0.39        ManipulateEgg (0.39), ManipulatePen (0.37), FetchPush (0.20)
+
+For the challenging stacking tasks (FetchStack2 and FetchStack3), we utilise expert demonstra-
+tions from policies developed by Lanier et al. [51], achieving perfect success rates (1.0). The
+ManipulateBlock environment also features high-quality demonstrations with a success rate of 0.86.
+For the remaining environments, we generate demonstrations of varying quality using policies trained
+with EnsTD3+HER and introducing controlled levels of noise. FetchSlide (0.53) and FetchPickAnd-
+Place (0.49) use moderate-quality demonstrations, while ManipulateEgg (0.39), ManipulatePen (0.37),
+and FetchPush (0.20) employ lower-quality demonstrations. Table 2 categorises these environments
+by demonstration quality level.
+For experiments explicitly analyzing sensitivity to demonstration quality (Figure 2 and Figure 10),
+we generate three distinct quality levels for each environment:
+
+      1. Expert: Demonstrations collected from well-trained policies with minimal added noise.
+      2. Suboptimal: Generated by adding moderate Gaussian noise to expert actions.
+      3. Severely suboptimal: Created with substantial noise that significantly degrades demonstra-
+         tion quality.
+
+This systematic variation enables us to precisely characterise how each algorithm’s performance
+scales with demonstration quality, isolating this factor from other variables. For the extreme test
+case, we also evaluate performance when provided with 99% random trajectories mixed with just 1%
+expert demonstrations.
+The deliberate inclusion of diverse demonstration qualities reflects real-world scenarios where perfect
+demonstrations may be unavailable or prohibitively expensive to collect. An algorithm’s ability to
+extract useful information even from imperfect demonstrations is particularly important for practical
+applications.
+
+F    Empirical evidence to support methods
+Uncertainty measures As we mention in Section 2, there are different methods of the uncertainty
+measure. We investigate dropout-based uncertainty as an alternative to our ensemble approach.
+Contrary to the intuition that dropout might reduce overhead, our experiments show it actually
+increases computational cost while degrading performance:
+
+
+                                                  21
+Table 3: Running time and success rate for SPReD-P with different uncertainty measures in Fetch-
+PickAndPlace. The ensemble size for ensemble method is 10. For dropout method, the dropout rate
+is 0.1, and there are 500 forward passes per critic (2 critics in TD3).
+                       Method      Time (4M steps) Success rate (1M steps)
+                               Ensemble                2.6h                          0.832 ± 0.111
+                               Dropout                 20.3h                         0.600 ± 0.057
+
+
+The dropout approach is 8× slower due to requiring 1000 stochastic forward passes (500 × 2) to
+estimate uncertainty, while our ensemble uses a single vectorised pass through 10 critics in parallel
+on GPU. Although both methods eventually learn an expert policy within 4M steps, dropout shows
+worse sample efficiency (28% drop), likely due to: (1) noisier uncertainty estimates, (2) overconfident
+predictions on unseen data [62], and (3) computational bottlenecks from repeated passes that hinder
+efficient batch processing.
+These results are consistent with prior findings [62] that ensembles yield better uncertainty estimates
+than dropout, and modern GPUs enable highly efficient ensemble parallelisation.
+Bootstrapping presents other computational challenges: (1) separate data samples per model prevent
+batch-sharing, (2) models process different minibatches, blocking parallelisation, and (3) storing
+multiple bootstrap samples increases memory demands. In contrast, our ensemble processes the same
+batch across all critics via a single vectorised operation, achieving near-linear speedup. Moreover,
+Bootstrapped DQN [30] supports this strategy, suggesting that diversity from random initialisations
+of deep NN eliminates the need of explicit data bootstrapping.
+These results confirm that vectorised ensembles offer the best balance between uncertainty estimation
+quality and computational efficiency.
+
+Locomotion tasks We also evaluate our methods for relatively easy OpenAI Gym locomotion tasks
+[52] with dense rewards, where goals and HER are excluded from the algorithm. The tasks are to
+move the following robots in the forward direction:
+         • Hopper: a two-dimensional one-legged figure
+         • HalfCheetah: a two-dimensional robot with 9 body parts and 8 joints
+         • Walker2d: a two-dimensional bipedal robot
+         • Ant: a three-dimensional quadruped robot
+         • Humanoid: a three-dimensional bipedal robot which simulates a human
+According to the initial sample efficiency at 200K steps shown in Table 4, SPReD method surpasses
+all variants of AWAC for HalfCheetah and Ant, and is particularly outstanding on HalfCheetah
+(SPReD-P gains 12% improvement from EnsQ-filter and 72% improvement from Q-filter). AWAC
+is competitive for other tasks with near-expert demonstrations, and RLPD has remarkable sample
+efficiency initially. However, the learning scores of AWAC and RLPD are asymptotically lower than
+SPReD for all locomotion tasks we tested, which is visualised by learning curves in Figure 5. Even in
+setting with dense rewards, our SPReD method is the robustest with relatively high sample efficiency,
+consistent improvement and the best converging performance, confirming that our uncertainty-aware
+approach effectively transfers across different continuous control domains.
+
+
+Table 4: Average score (with standard deviation) over 5 seeds after 200K interactions for locomotion
+tasks. The highlighted results lie between the mean of the best performer and one standard deviation
+below it (i.e., if the best result is µ ± σ, all values ≥ µ − σ are bold). The scores of demonstrations
+range from 2500-7000.
+                                                                                Methods
+ Environment
+                  TD3         EnsTD3        Q-filter     EnsQ-filter     RLPD             AWAC       AWAC-p        AWAC-r       SPReD-P     SPReD-E
+ Hopper         1468 ± 849    2144 ± 966   2818 ± 438    2930 ± 546     2744 ± 580     2855 ± 707    3228 ± 50    2461 ± 1042   3246 ± 18 2740 ± 344
+ HalfCheetah    3728 ± 419   3775 ± 1756   4671 ± 760    7188 ± 934    6721 ± 3542     4835 ± 854    5150 ± 801   4209 ± 1069   8060 ± 171 7336 ± 601
+ Walker2d      1861 ± 1159    2334 ± 772   1485 ± 589    3576 ± 528    4519 ± 154      3987 ± 108   3343 ± 1696    4005 ± 433   3351 ± 842 2403 ± 1154
+ Ant            2028 ± 643    3496 ± 669   2478 ± 960    5862 ± 292     6068 ± 42     3470 ± 1325     -4 ± 1776   3465 ± 987    5636 ± 496 5779 ± 318
+ Humanoid        853 ± 242   3588 ± 2039   4489 ± 469    5066 ± 143     4701 ± 432     5261 ± 32     4592 ± 545    5293 ± 52    4920 ± 542 4806 ± 557
+
+
+
+
+                                                                          22
+Figure 5: Performance comparison across five locomotion tasks. Horizontal dashed lines indicate the
+scores of the demonstrations used for training. Our SPReD methods (red and brown) consistently
+outperform baselines across different tasks.
+
+
+AWAC’s poor performance on both locomotion and manipulation domains stems from a fundamental
+mismatch with our problem setting: AWAC assumes large offline datasets ( 1M transitions) for
+effective pretraining, but we have only 5K demonstration transitions. Without sufficient pretraining
+data, and since demonstrations are quickly diluted in the replay buffer, their impact fades early,
+effectively reducing AWAC to standard RL. Moreover, AWAC’s advantage weighting assumes
+the offline data covers a substantial portion of the state space, which doesn’t hold with sparse
+demonstrations.
+
+Gaussian assumption Our SPReD-P method relies on the assumption that Q-value estimates
+across the ensemble follow a Gaussian distribution. To validate this assumption, we compare the
+performance of our Gaussian approach against two nonparametric alternatives that make no distribu-
+tional assumptions: (1) Nonpara_pairwise, which randomly pairs critic networks and makes pairwise
+comparisons, and (2) Nonpara_cross, which performs all possible cross-comparisons between critics
+(10 × 10 pairs).
+As demonstrated in Figure 6, the Gaussian approximation consistently outperforms both nonpara-
+metric methods in the FetchPickAndPlace environment. These results validate our modeling choice,
+suggesting that the Gaussian approximation effectively captures the underlying uncertainty while
+
+
+
+
+Figure 6: Comparison between Gaussian and nonparametric methods in FetchPickAndPlace. Gaus-
+sian approximates two distributions of Q-values as Gaussian distributions using the sample mean and
+variance. Nonpara_pairwise pairwise compares 10 pairs of Q-values, while Nonpara_cross crosswise
+compares 10 × 10 pairs of Q-values. The dashed line shows the success rate of demonstrations.
+
+
+                                                23
+providing computational advantages over nonparametric approaches. The superior performance likely
+stems from the Gaussian model’s ability to leverage the entire ensemble’s information in a statistically
+efficient manner, whereas the nonparametric approaches may suffer from higher variance in their
+comparisons.
+
+Variance reduction Through weighted BC, the gradient variance of policy updates is significantly
+reduced in our SPReD method as proved by Lemma 5.1. Figure 7 confirms our theoretical prediction
+and establishes the benefit of smooth policy regularisation from demonstrations.
+
+
+
+
+Figure 7: Empirical gradient variance of actor updates in the FetchPush environment, demonstrating
+that two variants of our SPReD method significantly reduce policy update variance compared to
+binary imitation decisions.
+
+
+Adaptive mechanisms Figure 8 provides insight into the adaptive mechanism behind the robustness
+of our SPReD method with various demonstration qualities. Both probabilistic and exponential
+variants progressively reduce the influence of these extremely suboptimal demonstrations (with only
+a 0.06 success rate), effectively eliminating their impact on policy updates. Examining SPReD-P’s
+weighting mechanism in detail (Figure 8a), we observe three distinct phases which coincide with our
+theoretical expectation in Property B.1: (1) an initial uncertainty phase where most weights cluster
+around 0.5, reflecting limited confidence in Q-value comparisons; (2) a transition phase around
+one million interactions where the policy improves and weights begin polarizing; and (3) a final
+
+
+
+
+                    (a) SPReD-P                                        (b) SPReD-E
+Figure 8: Evolution of behaviour cloning weights in the FetchPickAndPlace environment with
+severely suboptimal demonstrations (99% random trajectories). SPReD-P (left) shows three distinct
+phases: initial uncertainty (weights ≈ 0.5), transition (polarizing weights), and final expert policy
+(most weights → 0). SPReD-E (right) displays a similar trend with generally lower weight magnitudes
+for generally inferior demonstrations. Both methods automatically reduce the influence of poor
+demonstrations as learning progresses, demonstrating the adaptive nature of the uncertainty-aware
+weighting mechanisms.
+
+
+                                                  24
+phase where the vast majority of demonstration weights approach zero, with only genuinely superior
+demonstration actions retaining influence. SPReD-E (Figure 8b) shows similar qualitative behaviour,
+though with generally lower weight magnitudes due to its exponential scaling and conforms the
+theoretical results in Property B.2 with a pessimistic normalisation α.
+
+Noisy rewards We also evaluate the robustness of our methods to noisy rewards. We consider two
+types of noisy rewards: with probability of 0.1, flipping rewards of -1 (failure) to be 0 (success) or
+adding Gaussian noise to the rewards of -1. Note that reward computation function in HER is still
+accurate and not affected.
+
+
+
+
+Figure 9: The robustness to noisy rewards in FetchPush. The success rate of demonstrations is shown
+as dashed lines.
+
+With noisy rewards, the efficient utilisation of demonstrations becomes more crucial. With either
+kind of noisy rewards, the standard Q-filter fails to learn the policy due to the disturbed Q-values.
+However, our SPReD methods remain the best among all baselines, benefiting from smooth and
+uncertainty-aware regularisations.
+
+G    Ablation study: impact of ensemble size and normalisation constant of
+     SPReD-E on performance
+
+Additional experiments of demonstration quality The experiments in FetchPush exhibit similar
+trends as in FetchPickAndPlace, confirming the robustness of our methods to demonstration quality.
+
+
+
+
+Figure 10: Effect of demonstration quality in FetchPush. The demonstrations are expert, suboptimal
+and severely suboptimal from left to right with success rates shown as dashed lines.
+
+
+Ensemble size We systematically evaluate the effect of ensemble size on learning performance by
+varying it from 2 to 30 critics across multiple environments. Our analysis reveals task-dependent
+sensitivity to ensemble size. As shown in Figure 11, performance in the FetchPickAndPlace envi-
+
+
+                                                 25
+                                  (a) SPReD-P (Probabilistic method)
+
+
+
+
+                                  (b) SPReD-E (Exponential method)
+Figure 11: Effect of ensemble size on learning performance. Left: FetchPickAndPlace environment
+shows minimal sensitivity to ensemble size for both methods. Right: ManipulateEgg environment
+demonstrates improved performance with larger ensembles, with diminishing returns beyond size 10.
+Ensemble sizes tested: 2, 3, 5, 10, 20, and 30.
+
+
+ronment (left) remains relatively consistent across different ensemble sizes for both SPReD variants,
+suggesting that even small ensembles (> 2) capture sufficient uncertainty information for this task.
+In contrast, the more complex ManipulateEgg manipulation task (right) shows a clearer performance
+improvement with increasing ensemble size. This suggests that more challenging control tasks with
+higher-dimensional action spaces benefit from the improved uncertainty estimates provided by larger
+ensembles. However, the performance gains diminish noticeably beyond an ensemble size of 10, with
+minimal additional improvement at sizes 20 and 30 despite the substantial increase in computational
+cost.
+Based on this analysis and computational efficiency considerations, we select an ensemble size of
+10 for our main experiments. This choice provides a favorable trade-off between performance and
+computational requirements, and maintains consistency with the RLPD baseline which also uses 10
+critics. Further scaling the ensemble provides diminishing returns that do not justify the additional
+computational overhead for most practical applications.
+
+Isolated contribution Since SPReD introduces both continuous weights and ensemble-based
+uncertainty estimation, it is important to understand their individual and combined effects. We
+conduct a systematic ablation study to isolate these contributions. By varying ensemble size (2 vs.
+10) and regularisation type (binary vs. continuous), we can assess each component’s impact (with
+success rates at 1M steps).
+From results in Table 5, we have the following key findings. First, continuous regularisation is the
+primary driver. Even with a minimal ensemble (size 2), SPReD-P improves over Q-filter by 28%
+
+
+                                                 26
+Table 5: The success rates of different methods in FetchPickAndPlace at 1M steps to assess isolated
+contributions of ensemble and continuous weights.
+ Q-filter        EnsQ-filter     SPReD-P (size 2)   SPReD-E (size 2)   SPReD-P (size 10)   SPReD-E (size 10)
+ 0.608 ± 0.047   0.688 ± 0.069   0.776 ± 0.070      0.152 ± 0.304      0.832 ± 0.111       0.888 ± 0.064
+
+
+
+
+(0.776 vs 0.608). This demonstrates that smooth, uncertainty-proportional weights are fundamentally
+better than binary decisions, regardless of ensemble size. Then ensembles add complementary value.
+Expanding from 2 to 10 critics further boosts performance for both SPReD variants. However, the
+gains are method-specific—SPReD-P shows modest improvement (+7%, 0.776 vs 0.832) while
+SPReD-E shows dramatic improvement (+484%, 0.152 vs 0.888 ). This differential benefit reveals an
+important insight that the methods have different uncertainty requirements. SPReD-E’s exponential
+weighting critically depends on accurate uncertainty estimates through β. With only 2 critics,
+the IQR calculation is noisy, leading to suboptimal scaling. In contrast, SPReD-P’s probabilistic
+approach is inherently more robust to limited ensemble sizes. The ablation confirms that while
+both components contribute independently, they work synergistically. Continuous regularisation
+provides the foundation for better learning, while larger ensembles enable more precise uncertainty
+quantification—particularly crucial for SPReD-E’s exponential scaling mechanism. This validates
+our design decision to combine both innovations rather than pursuing either in isolation.
+
+
+                                                           √
+Normalisation constant The theoretical scaling β = σ 2π in Property 5.3 builds a connection
+with our probabilistic advantage weighting method SPReD-P, but there is no guarantee that it
+works best. While both σ and IQR measure Q-value distribution spread, the IQR-based approach
+provides better empirical performance, particularly in more challenging tasks (17% improvement
+in FetchPickAndPlace with α = 10 after 1M steps) as shown in Figure 12. The advantage is even
+more pronounced with lower-quality demonstrations (44% higher success rate after 4M steps). This
+advantage likely stems from IQR’s robustness to outliers in Q-value estimates during early training
+when ensemble variance is high. According to our experimental results, the effect of α depends on
+task and demonstration quality, but the performance of our SPReD-E is not very sensitive to the
+choice of α. There is no general trend indicating that a smaller or larger value of α would be better.
+This is a task-specific hyperparameter which can be tuned to achieve better performance for a specific
+task. In our work, we take α = 10 for the consistent comparisons, which performs well overall.
+
+
+
+
+Figure 12: Effect of normalisation constant α of SPReD-E in the FetchPickAndPlace environment
+with suboptimal and severely suboptimal demonstrations (success √ rates shown as dashed lines).
+The performances of SPReD-P SPReD-E with theoretical β = σ 2π are given as the baseline of
+comparison.
+
+
+                                                     27
+H    Broader impacts
+Our research on uncertainty-aware reinforcement learning from demonstrations offers several societal
+benefits: accelerating robotic automation across industries, enabling safer operation in hazardous
+environments, and democratizing access to robotic solutions through reduced demonstration require-
+ments. However, these advances may also contribute to workforce displacement in sectors reliant on
+manual labor, potentially devalue certain specialised demonstration skills, and introduce challenges
+for accountability in systems that require minimal human supervision. We acknowledge that com-
+plementary workforce development programs and economic policies will be important alongside
+technological advances in automation to address potential negative impacts on employment.
+
+
+
+
+                                                28
+

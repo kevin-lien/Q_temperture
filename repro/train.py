@@ -49,6 +49,8 @@ def run(config, config_path, method, stage, seed, directory, resume=None, stop_a
     hardware = gpu_manifest(BACKENDS[method])
     budget = config['stages'][stage]['max_env_steps']
     horizon = config['environment']['horizon']
+    # W&B / metrics.jsonl row interval; default (key absent) = every episode, as before.
+    log_every = config['recording'].get('log_every_env_steps', horizon)
     stop = stop_after or budget
     if not 0 < stop <= budget or stop % horizon:
         raise ValueError('Stop boundary must be a positive whole episode within the YAML budget')
@@ -185,6 +187,17 @@ def run(config, config_path, method, stage, seed, directory, resume=None, stop_a
             if len(episode) != horizon:
                 raise ValueError('Unexpected early termination: fixed FetchPush horizon protocol changed')
             episode_id += 1
+            evaluate_now = step % config['evaluation']['every_env_steps'] == 0 or (
+                step == budget and config['evaluation']['force_at_final_step'])
+            checkpoint_now = (step == budget or step == stop or requested_signal
+                              or step % config['recording']['checkpoint']['every_env_steps'] == 0)
+            if not (evaluate_now or checkpoint_now or step % log_every == 0):
+                # Thinned W&B/journal rows (recording.log_every_env_steps); progress stays per episode.
+                tick = time.monotonic()
+                write_json(directory/'progress.json', {'train_env_steps': step, 'event': logger.event,
+                           'episode': episode_id, 'eval_env_steps': eval_steps, 'status': 'running'})
+                timings['logging'] += time.monotonic()-tick
+                continue
             actions = np.asarray([transition[1] for transition in episode])
             values = {'train_env_steps': step, 'train/episodes': episode_id,
                       'train/replay_rows': len(replay), 'train/replay_rows_inserted': replay.next_id,

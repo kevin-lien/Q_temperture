@@ -127,7 +127,7 @@ class AWACJaxAgent(JaxAgent):
         metrics['nonfinite'] = infos['nonfinite'].any()
         return state, metrics
 
-    def update(self, replay, demos, normalizer):
+    def update(self, replay, demos, normalizer, train_env_steps=0):
         packed = self.draw(replay, demos, normalizer, self.rounds)
         self.key, key = jax.random.split(self.key)
         self.state, metrics = self._update(self.state, packed, key)

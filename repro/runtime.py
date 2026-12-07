@@ -121,6 +121,10 @@ def validate_runtime(config):
             require(p['loss']['beta'] > 0, 'AWAC beta must be positive')
         if name == 'sprede':
             require(p['loss']['alpha'] >= 0, 'SPReD uncertainty scale must be nonnegative')
+        if name == 'qfilter' and 'filter_start_env_steps' in p['loss']:
+            start = p['loss']['filter_start_env_steps']
+            require(type(start) is int and start >= 0,
+                    'methods.qfilter.loss.filter_start_env_steps must be a nonnegative integer')
         if name == 'rlpd':
             require(p['network']['layer_norm_epsilon'] > 0, 'Invalid LayerNorm epsilon')
             require(p['loss']['initial_entropy_temperature'] > 0, 'Invalid entropy temperature')
@@ -146,7 +150,9 @@ def implementation_manifest(root):
 # EGL enumerates physical GPUs independently of CUDA_VISIBLE_DEVICES. Each pair was
 # verified with repro.checks.egl_identity (EGL persistent UUID == physical GPU UUID).
 VERIFIED_EGL_DEVICE = {'GPU-c8a07b96-f3f6-7cf0-a329-3ec69caa4a7e': '1',   # physical GPU 1 (S0 default)
-                       'GPU-e210c744-ce0f-b76f-fb00-ef838c014d81': '0'}   # physical GPU 0 (concurrent runs)
+                       'GPU-e210c744-ce0f-b76f-fb00-ef838c014d81': '0',   # physical GPU 0 (concurrent runs)
+                       'GPU-0fee4c4c-dea8-25a9-a32b-6399cc695bc9': '0',   # RLLab 1007 physical GPU 0 (verified via egl_identity)
+                       'GPU-47502714-7697-fd8b-5049-e1d212ef36a7': '1'}   # RLLab 1007 physical GPU 1 (verified via egl_identity)
 
 JAX_ENVIRONMENT = {'XLA_PYTHON_CLIENT_PREALLOCATE': 'false', 'XLA_FLAGS': '--xla_gpu_deterministic_ops=true'}
 

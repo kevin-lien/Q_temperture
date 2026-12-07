@@ -37,6 +37,18 @@ class DeterministicAgent(Agent):
                      if method=='sprede' else TwinCritic(self.input_dim,self.action_dim,n['critic_hidden_dims'])).to(self.device)
         self.critic_target=copy.deepcopy(self.critic)
         self.optimizers['critic']=self.optimizer(self.critic.parameters(),'critic',o['critic_weight_decay'])
+        self.filter_activated_env_step=None
+
+    def checkpoint_state(self):
+        state=super().checkpoint_state()
+        if self.method=='qfilter':
+            state['filter_activated_env_step']=self.filter_activated_env_step
+        return state
+
+    def restore(self,state):
+        super().restore(state)
+        if self.method=='qfilter':
+            self.filter_activated_env_step=state.get('filter_activated_env_step')
 
     def policy_action(self,x,stochastic=False):return self.actor(x)
 
@@ -50,7 +62,7 @@ class DeterministicAgent(Agent):
             target=batch['reward']+batch['mask']*c['gamma']*q.min(0).values
         return target
 
-    def update(self,replay,demos,normalizer):
+    def update(self,replay,demos,normalizer,train_env_steps=0):
         for _ in range(self.p['schedule']['critic_rounds_per_trigger']):
             online,demo=self.draw(replay,demos,normalizer)
             target=self.target_values(online)
@@ -74,10 +86,29 @@ class DeterministicAgent(Agent):
                 else:
                     predicted=self.actor(demo['state'])
                     if self.method=='qfilter':
+                        filter_start=self.p['loss'].get('filter_start_env_steps',0)
+                        filter_active=train_env_steps>=filter_start
+                        if filter_active and self.filter_activated_env_step is None:
+                            self.filter_activated_env_step=int(train_env_steps)
                         with torch.no_grad():
-                            mask=self.critic(demo['state'],demo['action'])[0]>self.critic(demo['state'],predicted)[0]
+                            q_demo=self.critic(demo['state'],demo['action'])[0]
+                            q_policy=self.critic(demo['state'],predicted)[0]
+                            raw_mask=q_demo>q_policy
+                            mask=raw_mask if filter_active else torch.ones_like(raw_mask)
+                            q_gap=q_demo-q_policy
                         bc=hard_bc(predicted,demo['action'],mask)
-                        metrics['accepted_demo_fraction']=mask.float().mean().item()
+                        accepted=mask.float().mean().item()
+                        metrics.update(
+                            qfilter_active=float(filter_active),
+                            qfilter_start_env_steps=float(filter_start),
+                            accepted_demo_fraction=accepted,
+                            q_gap_positive_fraction=raw_mask.float().mean().item(),
+                            q_gap_mean=q_gap.mean().item(),
+                            q_gap_std=q_gap.std(unbiased=False).item(),
+                            q_gap_min=q_gap.min().item(),
+                            q_gap_max=q_gap.max().item(),
+                            effective_bc_lambda=self.p['loss']['lambda2']*accepted,
+                        )
                     else:
                         policy_q=self.critic(demo['state'],predicted)
                         label_q=self.critic(demo['state'],demo['action'])
@@ -89,7 +120,19 @@ class DeterministicAgent(Agent):
                                        weight_one_fraction=(weights==1).float().mean().item(),beta_min=beta.detach().min().item(),
                                        beta_max=beta.detach().max().item(),
                                        beta_zero_count=(beta==0).sum().item())
-                    actor_loss=-self.p['loss']['lambda1']*value.mean()+self.p['loss']['lambda2']*bc
+                    rl_term=-self.p['loss']['lambda1']*value.mean()
+                    bc_term=self.p['loss']['lambda2']*bc
+                    actor_loss=rl_term+bc_term
+                    if self.method=='qfilter':
+                        actor_params=list(self.actor.parameters())
+                        rl_grads=torch.autograd.grad(rl_term,actor_params,retain_graph=True)
+                        bc_grads=torch.autograd.grad(bc_term,actor_params,retain_graph=True)
+                        metrics.update(
+                            actor_rl_loss=rl_term.detach().item(),
+                            actor_bc_term=bc_term.detach().item(),
+                            actor_rl_grad_norm=torch.stack([g.detach().norm() for g in rl_grads]).norm().item(),
+                            actor_bc_grad_norm=torch.stack([g.detach().norm() for g in bc_grads]).norm().item(),
+                        )
                     metrics['bc_loss']=bc.detach().item()
                 metrics['actor_grad_norm']=gradient_step(actor_loss,[self.optimizers['actor']],self.actor.parameters())
                 metrics['actor_loss']=actor_loss.detach().item()

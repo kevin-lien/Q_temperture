@@ -735,7 +735,8 @@
   "execution.parallel_update_schedule": "serial_equivalent_global_train_steps",
   "__optional_leaf_paths__": [
     "recording.log_every_env_steps",
-    "execution.jax_matmul_precision"
+    "execution.jax_matmul_precision",
+    "methods.qfilter.loss.filter_start_env_steps"
   ],
   "execution.jax_matmul_precision": {
     "one_of": [

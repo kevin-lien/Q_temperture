@@ -14,13 +14,21 @@ class RunLogger:
         self.event = event
         self.c = config['recording']
         self.wandb = wandb
+        filter_start = config['methods'][method]['loss'].get('filter_start_env_steps', 0) if method == 'qfilter' else 0
+        if filter_start > 0:
+            open_tag = 'open{}k'.format(filter_start // 1000) if filter_start % 1000 == 0 else 'open{}'.format(filter_start)
+            run_name = '{}-{}-{}-seed{}'.format(stage, method, open_tag, seed)
+            tags = [stage, method, 'exp1-delayed-qfilter', open_tag]
+        else:
+            run_name = '{}-{}-seed{}'.format(stage, method, seed)
+            tags = [stage, method, 'candidate-protocol']
         with isolated_rng():
             self.run = wandb.init(project=os.environ['WANDB_PROJECT'], entity=os.environ.get('WANDB_ENTITY') or None,
                                   mode='online', id=resume_id, resume='must' if resume_id else 'never',
-                                  name='{}-{}-seed{}'.format(stage, method, seed),
+                                  name=run_name,
                                   group=config['experiment']['version']+'/'+stage,
                                   job_type='training-interface' if stage == 'interface' else 'training',
-                                  tags=[stage, method, 'candidate-protocol'],
+                                  tags=tags,
                                   config={'protocol': config, 'method': method, 'training_seed': seed,
                                           'stage': stage, **metadata},
                                   dir=os.environ['WANDB_DIR'], settings=wandb.Settings(init_timeout=90))

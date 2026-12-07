@@ -179,7 +179,15 @@ def run(config, config_path, method, stage, seed, directory, resume=None, stop_a
                 if ready_for_update(config, method, step, replay, done):
                     reporter.update(phase='update')
                     tick = time.monotonic()
-                    agent.update(replay, demos, normalizer)
+                    was_activated = getattr(agent, 'filter_activated_env_step', None)
+                    agent.update(replay, demos, normalizer, step)
+                    if was_activated is None and getattr(agent, 'filter_activated_env_step', None) is not None:
+                        append_json(directory/'events.jsonl', {
+                            'kind': 'qfilter_activated',
+                            'train_env_steps': agent.filter_activated_env_step,
+                            'configured_start_env_steps': config['methods'][method]['loss'].get('filter_start_env_steps', 0),
+                            'actor_updates': agent.counters['actor_updates'],
+                        })
                     timings['updates'] += time.monotonic()-tick
                     # Counters only: reading losses here would force a device sync every update.
                     reporter.update(**agent.counters)
@@ -274,6 +282,9 @@ def run(config, config_path, method, stage, seed, directory, resume=None, stop_a
                         timings=timings, cpu_peak_rss_bytes=resource.getrusage(resource.RUSAGE_SELF).ru_maxrss*1024,
                         cuda_peak_allocated_bytes=agent.peak_device_memory(),
                         engineering_result='execution_only_not_performance_acceptance', **last_eval)
+        if method == 'qfilter':
+            manifest['filter_start_env_steps'] = config['methods'][method]['loss'].get('filter_start_env_steps', 0)
+            manifest['filter_activated_env_step'] = getattr(agent, 'filter_activated_env_step', None)
         write_json(directory/'run.json', manifest)
         progress['status'] = manifest['status']
         write_json(directory/'progress.json', progress)

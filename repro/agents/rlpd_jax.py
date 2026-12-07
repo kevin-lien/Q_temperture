@@ -139,7 +139,7 @@ class RLPDJaxAgent(JaxAgent):
         actor_noise = jax.random.normal(k_actor, (batch, self.action_dim))
         return self.update_with_noise(state, packed, next_noise, subsets, actor_noise)
 
-    def update(self, replay, demos, normalizer):
+    def update(self, replay, demos, normalizer, train_env_steps=0):
         packed = self.draw(replay, demos, normalizer, self.rounds)
         self.key, key = jax.random.split(self.key)
         self.state, metrics = self._update(self.state, packed, key)

@@ -33,7 +33,7 @@ def catch_up_updates(config,method,step,agent,replay,demos,normalizer):
     """Preserve the serial optimizer budget per real interaction, not per VecEnv tick."""
     desired=expected_counters(config,method,step)['critic_update_rounds']
     while agent.counters['critic_updates']<desired:
-        agent.update(replay,demos,normalizer)
+        agent.update(replay,demos,normalizer,step)
     if agent.counters['critic_updates']!=desired:
         raise ValueError('Parallel update trigger overshot the serial-equivalent budget')
 
@@ -49,6 +49,8 @@ def next_batch_size(step,stop,n,cursor,config,method):
     exploration=config['methods'][method]['exploration']
     warmup=exploration.get('random_warmup_env_steps',0)
     if step<warmup:boundaries.append(warmup)
+    filter_start=config['methods'][method]['loss'].get('filter_start_env_steps',0)
+    if step<filter_start:boundaries.append(filter_start)
     return min(n,min(boundaries)-step)
 
 
@@ -165,7 +167,15 @@ def run(config,config_path,method,stage,seed,directory,resume=None,stop_after=No
                 tick=time.monotonic();desired=expected_counters(config,method,step)['critic_update_rounds']
                 if desired>agent.counters['critic_updates']:
                     reporter.update(phase='update')
+                    was_activated=getattr(agent,'filter_activated_env_step',None)
                     catch_up_updates(config,method,step,agent,replay,demos,normalizer)
+                    if was_activated is None and getattr(agent,'filter_activated_env_step',None) is not None:
+                        append_json(directory/'events.jsonl',{
+                            'kind':'qfilter_activated',
+                            'train_env_steps':agent.filter_activated_env_step,
+                            'configured_start_env_steps':config['methods'][method]['loss'].get('filter_start_env_steps',0),
+                            'actor_updates':agent.counters['actor_updates'],
+                        })
                 timings['updates']+=time.monotonic()-tick
                 if step%horizon:continue
                 evaluate_now=step%config['evaluation']['every_env_steps']==0 or (step==budget and config['evaluation']['force_at_final_step'])
@@ -241,6 +251,9 @@ def run(config,config_path,method,stage,seed,directory,resume=None,stop_after=No
             cpu_peak_rss_bytes=resource.getrusage(resource.RUSAGE_SELF).ru_maxrss*1024,
             cuda_peak_allocated_bytes=agent.peak_device_memory(),
             engineering_result='parallel_execution_only_not_serial_s3_or_paper_acceptance',**last_eval)
+        if method=='qfilter':
+            manifest['filter_start_env_steps']=config['methods'][method]['loss'].get('filter_start_env_steps',0)
+            manifest['filter_activated_env_step']=getattr(agent,'filter_activated_env_step',None)
         write_json(directory/'run.json',manifest)
         write_json(directory/'progress.json',{'train_env_steps':step,'event':logger.event,'episode':episodes,
                    'eval_env_steps':eval_steps,'status':manifest['status'],'collected_env_steps':pool.completed_step_calls})

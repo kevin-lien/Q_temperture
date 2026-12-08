@@ -41,6 +41,105 @@
 
 實驗 3b 的主要方法（用距離調整溫度）還沒做。
 
+## 方法（公式）
+
+九組用同一個框架，只差兩個地方：**誰執行（$`z_t`$）**，以及**要不要模仿（$`\lambda_2`$）**。
+
+### 1. 候選動作和 Q 差
+
+輸入 $`x_t=(s_t,g)`$ 是狀態加目標。每一步有兩個候選動作：
+
+```math
+a_t^L=\mathrm{clip}\big(\pi_\phi(x_t)+\epsilon_t,\,-1,\,1\big),\quad \epsilon_t\sim\mathcal N(0,\,0.1^2 I)
+\qquad\qquad
+a_t^T=\pi_T(x_t)
+```
+
+$`a_t^L`$ 是學生的動作（含探索雜訊），$`a_t^T`$ 是老師的動作（老師固定不變）。Q 取兩個 critic 中較低的，Q 差是老師減學生：
+
+```math
+\hat Q(x,a)=\min\big(Q_1(x,a),\,Q_2(x,a)\big),
+\qquad
+\Delta_t=\hat Q(x_t,a_t^T)-\hat Q(x_t,a_t^L)
+```
+
+### 2. 誰執行
+
+```math
+a_t=z_t\,a_t^T+(1-z_t)\,a_t^L
+```
+
+$`z_t`$ 只會是 0 或 1：1 由老師執行，0 由學生執行。$`\mathrm{Bernoulli}(p)`$ 是用機率 $`p`$ 抽到 1。
+
+| 組別 | $`z_t`$ | $`\lambda_2`$ | 實際老師比例（前 10 萬步／全部） |
+| --- | --- | --- | --- |
+| Learner only | $`0`$ | 0 | 0% / 0% |
+| Random 30% | $`\mathrm{Bernoulli}(0.3)`$ | 0 | 30% / 30% |
+| Random 40% | $`\mathrm{Bernoulli}(0.4)`$ | 0 | 40% / 40% |
+| Random 50% | $`\mathrm{Bernoulli}(0.5)`$ | 0 | 50% / 50% |
+| Q-filter (hard) | $`\mathbf 1[\Delta_t>0]`$ | 0 | 16% / 31% |
+| Q-filter (soft, T=0.2) | $`\mathrm{Bernoulli}(\sigma(\Delta_t/0.2))`$ | 0 | 39% / 37% |
+| Random, hard's schedule | $`\mathrm{Bernoulli}(p_k)`$ | 0 | 16% / 31% |
+| Live Q-filter BC | $`0`$ | 1/128 | 0% / 0% |
+| Q-filter (hard) + live BC | $`\mathbf 1[\Delta_t>0]`$ | 1/128 | 23% / 34% |
+
+$`\sigma`$ 是 sigmoid。$`p_k`$ 是同一個 seed 的 hard 組在第 $`k`$ 個 1 萬步裡的老師比例，所以比例和 hard 一樣，但哪幾步由老師執行與 Q 無關：
+
+```math
+\sigma(u)=\frac{1}{1+e^{-u}},
+\qquad
+p_k=\frac{1}{10^4}\sum_{t\in B_k} z_t^{\mathrm{hard}}
+```
+
+（$`B_k`$ 是第 $`k`$ 個 1 萬步。）
+
+### 3. Actor 和模仿 loss
+
+```math
+L_{\mathrm{actor}}=-\lambda_1\,\mathbb E_{x\sim\mathrm{replay}}\big[Q_1(x,\pi_\phi(x))\big]+\lambda_2\,L_{\mathrm{BC}},
+\qquad \lambda_1=10^{-3}
+```
+
+模仿組每一步都問老師，並存下 $`(x_i,a_i^T)`$。每次更新 actor 時抽 $`N=128`$ 筆：
+
+```math
+L_{\mathrm{BC}}=\frac1N\sum_{i=1}^{N}\mathbf 1\big[\hat Q(x_i,a_i^T)>\hat Q(x_i,\pi_\phi(x_i))\big]\;\big\lVert \pi_\phi(x_i)-a_i^T\big\rVert^2
+```
+
+- 前面的指示函數就是 Q-filter：critic 認為老師較好才學。它不傳梯度。
+- 平方誤差對 4 個動作維度**加總**，再除以全部 128 筆（不是只除以通過 filter 的）。
+- 這裡的學生動作沒有加雜訊，和執行時的 $`a_t^L`$ 不同。
+- 和 Exp 1 的差別：Exp 1 模仿固定 demo，filter 只比 $`Q_1`$。
+
+### 4. Critic（九組都一樣）
+
+```math
+y=r+\gamma(1-d)\min_{j=1,2}Q_j'(x',\tilde a'),
+\qquad
+\tilde a'=\mathrm{clip}\big(\pi_\phi'(x')+\epsilon',\,-1,\,1\big),
+\qquad \gamma=0.98
+```
+
+```math
+L_Q=\sum_{j=1}^{2}\Big(\mathbb E_{\mathrm{replay}}\big[(Q_j(x,a)-y)^2\big]+\mathbb E_{\mathrm{demo}}\big[(Q_j(x,a)-y)^2\big]\Big)
+```
+
+- $`\epsilon'`$ 是 TD3 的目標雜訊：標準差 0.2，截在 ±0.5。$`Q'`$ 和 $`\pi'`$ 是 target network，Polyak 係數 0.005。$`d`$ 只看 terminated，時間到不算結束。
+- 每次抽 replay 1024 筆、固定 demo 128 筆。
+- Replay 存實際執行的 $`a_t`$ 和它的 HER 版本（final，每筆 1 個）。沒執行的動作沒有 reward，不會進 critic。
+- Replay 超過 10,240 筆（含 HER，約 5 千步）後開始更新；每個 episode（50 步）結束時 critic 更新 2 次、actor 1 次。
+- $`y`$ 用學生的 target policy，所以 $`\hat Q`$ 評的是「這一步做 $`a`$，之後都由學生接手」。
+
+### 5. 公式對應的程式
+
+| 內容 | 程式 |
+| --- | --- |
+| $`z_t`$、$`\Delta_t`$、$`p_k`$、老師答案的 buffer | `repro/execution.py` |
+| $`L_{\mathrm{actor}}`$、$`L_{\mathrm{BC}}`$、$`L_Q`$ | `repro/agents/deterministic.py` |
+| 老師 $`\pi_T`$ | `repro/teacher.py` |
+| 學生動作、replay、HER、更新時機 | `repro/train.py` |
+| 所有數值 | `configs/exp2/serial.yaml`（不模仿）、`configs/exp2/serial-imitate.yaml`（模仿） |
+
 ## 設定
 
 - FetchPush-v2、1 個環境、100 萬步、seeds 0–4，評估題目和 Exp 1、fix300 相同（`configs/exp2/`）。Plan 原本寫 PickAndPlace、400 萬步。

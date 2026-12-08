@@ -54,14 +54,15 @@ def next_batch_size(step,stop,n,cursor,config,method):
     return min(n,min(boundaries)-step)
 
 
-def run(config,config_path,method,stage,seed,directory,resume=None,stop_after=None,video=False):
+def run(config,config_path,method,stage,seed,directory,resume=None,stop_after=None,video=False,selector=None):
     directory=Path(directory).resolve();directory.mkdir(parents=True,exist_ok=True)
     config_sha=file_hash(config_path);implementation=implementation_manifest(os.environ['SPRED_REPO_ROOT'])
-    hardware=gpu_manifest(BACKENDS[method]);budget=config['stages'][stage]['max_env_steps'];stop=stop_after or budget
+    hardware=gpu_manifest(BACKENDS[method],rendering=video);budget=config['stages'][stage]['max_env_steps'];stop=stop_after or budget
     horizon=config['environment']['horizon'];n=config['environment']['num_envs']
     log_every=config['recording'].get('log_every_env_steps',horizon)  # absent = every episode, as before
     if stage=='formal':raise ValueError('Parallel collection is a non-formal candidate; serial S3 certification does not cover it')
     if not 0<stop<=budget or stop%horizon:raise ValueError('Stop must be a positive multiple of the horizon within budget')
+    if selector and resume:raise ValueError('Experiment 2 runs cannot be resumed; start a new run')
     saved=load_checkpoint(resume) if resume else None
     if saved:
         for key,value in [('config_sha256',config_sha),('implementation_sha256',implementation['sha256']),
@@ -90,6 +91,7 @@ def run(config,config_path,method,stage,seed,directory,resume=None,stop_after=No
         'source_status':config['methods'][method]['source_status'],'num_training_envs':n,
         'collector':'cpu_subprocess_batched_policy','parallel_update_schedule':config['execution']['parallel_update_schedule'],
         'paper_protocol_equivalence':'not_bitwise_serial; preserve_global_update_counts; lane_local_HER'}
+    if selector:metadata['execution_selection']=selector.describe()
     manifest={**metadata,'method':method,'stage':stage,'training_seed':seed,'budget':budget,'status':'initializing',
               'demo_initial_normalizer_count':demo_count,'demo_rows':0 if demos is None else len(demos),
               'resolved':resolve_method(config,method,stage),'implementation':implementation}
@@ -145,6 +147,9 @@ def run(config,config_path,method,stage,seed,directory,resume=None,stop_after=No
                 if p['exploration']['kind']=='actor_plus_gaussian_then_action_clip':
                     actions=actions+np.random.normal(0,p['exploration']['sigma'],actions.shape)
             actions=np.clip(actions,config['environment']['action_low'],config['environment']['action_high'])
+            if selector:
+                actions=selector.choose(agent,inputs,np.asarray([observations[i]['observation'] for i in indices]),
+                                        np.asarray([observations[i]['desired_goal'] for i in indices]),actions)
             timings['policy']+=time.monotonic()-tick
             tick=time.monotonic();results=pool.step(indices,actions);timings['environment']+=time.monotonic()-tick
             reporter.update(train_env_steps=pool.completed_step_calls)
@@ -194,6 +199,7 @@ def run(config,config_path,method,stage,seed,directory,resume=None,stop_after=No
                     'train/partial_episode_transitions':sum(len(b) for b in buffers),
                     'train/action_bound_fraction':float(np.mean((action_array<=-1)|(action_array>=1))),
                     **{'train/'+k:v for k,v in agent.counters.items()},**{'train/'+k:v for k,v in agent.last_metrics.items()}}
+                if selector:values.update(selector.metrics())
                 # Losses are read once per logging boundary (one device sync), not per update.
                 reporter.update(critic_loss=values.get('train/critic_loss'))
                 if evaluate_now:

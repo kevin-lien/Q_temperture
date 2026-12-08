@@ -4,6 +4,7 @@ import torch
 
 from repro.config import file_hash
 from repro.runtime import write_json
+from repro.teacher import maybe_save_snapshot
 
 
 def save_checkpoint(directory, state, final=False):
@@ -13,6 +14,7 @@ def save_checkpoint(directory, state, final=False):
     temporary = directory/(target.name+'.tmp')
     torch.save(state, temporary)
     temporary.replace(target)
+    maybe_save_snapshot(directory.parent, state)  # Small teacher files; never overwritten by later steps.
     index = {'path': str(target.resolve()), 'sha256': file_hash(target),
              'train_env_steps': state['train_env_steps'], 'final': final,
              'config_sha256': state['config_sha256'], 'implementation_sha256': state['implementation_sha256']}

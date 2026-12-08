@@ -37,16 +37,16 @@ def ready_for_update(config, method, step, replay, episode_end):
     return ready
 
 
-def run(config, config_path, method, stage, seed, directory, resume=None, stop_after=None, video=False):
+def run(config, config_path, method, stage, seed, directory, resume=None, stop_after=None, video=False, selector=None):
     if config['environment'].get('num_envs',1)>1:
         from repro.parallel_train import run as parallel_run
-        return parallel_run(config,config_path,method,stage,seed,directory,resume,stop_after,video)
+        return parallel_run(config,config_path,method,stage,seed,directory,resume,stop_after,video,selector)
     directory = Path(directory).resolve()
     directory.mkdir(parents=True, exist_ok=True)
     config_sha = file_hash(config_path)
     root = Path(os.environ['SPRED_REPO_ROOT'])
     implementation = implementation_manifest(root)
-    hardware = gpu_manifest(BACKENDS[method])
+    hardware = gpu_manifest(BACKENDS[method], rendering=video)
     budget = config['stages'][stage]['max_env_steps']
     horizon = config['environment']['horizon']
     # W&B / metrics.jsonl row interval; default (key absent) = every episode, as before.
@@ -56,6 +56,8 @@ def run(config, config_path, method, stage, seed, directory, resume=None, stop_a
         raise ValueError('Stop boundary must be a positive whole episode within the YAML budget')
     if stop_after and stage == 'formal':
         raise ValueError('Controlled test stops are not allowed in formal runs')
+    if selector and resume:
+        raise ValueError('Experiment 2 runs cannot be resumed; start a new run')
     resume_state = load_checkpoint(resume) if resume else None
     if resume_state:
         for name, expected in [('config_sha256', config_sha), ('implementation_sha256', implementation['sha256']),
@@ -101,6 +103,9 @@ def run(config, config_path, method, stage, seed, directory, resume=None, stop_a
     metadata = {'config_sha256': config_sha, 'implementation_sha256': implementation['sha256'],
                 'gpu': hardware, 'local_run_directory': str(directory), 'attempt': 1,
                 'source_status': config['methods'][method]['source_status']}
+    if selector:
+        metadata['execution_selection'] = selector.describe()
+        agent.live_labels = selector.labels
     manifest = {**metadata, 'method': method, 'stage': stage, 'training_seed': seed,
                 'budget': budget, 'status': 'running', 'demo_initial_normalizer_count': demo_initial_count,
                 'demo_rows': len(demos) if demos is not None else 0,
@@ -159,6 +164,9 @@ def run(config, config_path, method, stage, seed, directory, resume=None, stop_a
                     if p['exploration']['kind'] == 'actor_plus_gaussian_then_action_clip':
                         action = action + np.random.normal(0, p['exploration']['sigma'], config['environment']['action_dim'])
                 action = np.clip(action, config['environment']['action_low'], config['environment']['action_high'])
+                if selector:
+                    action = selector.choose(agent, np.asarray(inputs).reshape(1, -1), obs['observation'][None],
+                                             obs['desired_goal'][None], action[None])[0]
                 timings['policy'] += time.monotonic()-tick
                 tick = time.monotonic()
                 next_obs, reward, terminated, truncated, info = env.step(action)
@@ -215,6 +223,8 @@ def run(config, config_path, method, stage, seed, directory, resume=None, stop_a
                                                                   (actions >= config['environment']['action_high']))),
                       **{'train/'+k: v for k, v in agent.counters.items()},
                       **{'train/'+k: v for k, v in agent.last_metrics.items()}}
+            if selector:
+                values.update(selector.metrics())
             reporter.update(critic_loss=values.get('train/critic_loss'))
             if step % config['evaluation']['every_env_steps'] == 0 or (step == budget and config['evaluation']['force_at_final_step']):
                 reporter.update(phase='evaluation')

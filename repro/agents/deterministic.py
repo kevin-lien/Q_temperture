@@ -38,6 +38,7 @@ class DeterministicAgent(Agent):
         self.critic_target=copy.deepcopy(self.critic)
         self.optimizers['critic']=self.optimizer(self.critic.parameters(),'critic',o['critic_weight_decay'])
         self.filter_activated_env_step=None
+        self.live_labels=None  # Experiment 2 imitation arms: repro.execution.LabelBuffer
 
     def checkpoint_state(self):
         state=super().checkpoint_state()
@@ -51,6 +52,19 @@ class DeterministicAgent(Agent):
             self.filter_activated_env_step=state.get('filter_activated_env_step')
 
     def policy_action(self,x,stochastic=False):return self.actor(x)
+
+    @torch.no_grad()
+    def min_q(self,inputs,actions):
+        """Pessimistic value min(Q_i) used by repro.execution; inputs are already normalised."""
+        tensor=lambda v:torch.as_tensor(v,dtype=torch.float32,device=self.device)
+        return self.critic(tensor(inputs),tensor(actions)).min(0).values.cpu().numpy().astype('float64')
+
+    def imitation_batch(self,demo,normalizer):
+        """BC states/targets: the fixed demos, or live-teacher answers when a LabelBuffer is attached."""
+        if self.live_labels is None:return demo['state'],demo['action']
+        states,goals,actions=self.live_labels.sample(self.p['sampling']['demo'])
+        tensor=lambda v:torch.as_tensor(v,dtype=torch.float32,device=self.device)
+        return tensor(normalizer.transform(states,goals)),tensor(actions)
 
     def target_values(self,batch):
         c=self.p['target']
@@ -84,19 +98,23 @@ class DeterministicAgent(Agent):
                 value=q.mean(0) if self.method=='sprede' else q[0]
                 if self.method=='td3':actor_loss=-self.p['loss']['actor_scale']*value.mean()
                 else:
-                    predicted=self.actor(demo['state'])
+                    bc_state,bc_action=self.imitation_batch(demo,normalizer)
+                    predicted=self.actor(bc_state)
                     if self.method=='qfilter':
                         filter_start=self.p['loss'].get('filter_start_env_steps',0)
                         filter_active=train_env_steps>=filter_start
                         if filter_active and self.filter_activated_env_step is None:
                             self.filter_activated_env_step=int(train_env_steps)
                         with torch.no_grad():
-                            q_demo=self.critic(demo['state'],demo['action'])[0]
-                            q_policy=self.critic(demo['state'],predicted)[0]
+                            q_demo=self.critic(bc_state,bc_action)
+                            q_policy=self.critic(bc_state,predicted)
+                            # Fixed demos: Q1 (Experiment 1). Live labels: min(Q1,Q2), as in execution selection.
+                            q_demo,q_policy=((q_demo[0],q_policy[0]) if self.live_labels is None
+                                             else (q_demo.min(0).values,q_policy.min(0).values))
                             raw_mask=q_demo>q_policy
                             mask=raw_mask if filter_active else torch.ones_like(raw_mask)
                             q_gap=q_demo-q_policy
-                        bc=hard_bc(predicted,demo['action'],mask)
+                        bc=hard_bc(predicted,bc_action,mask)
                         accepted=mask.float().mean().item()
                         metrics.update(
                             qfilter_active=float(filter_active),

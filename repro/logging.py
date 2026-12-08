@@ -22,6 +22,10 @@ class RunLogger:
         else:
             run_name = '{}-{}-seed{}'.format(stage, method, seed)
             tags = [stage, method, 'candidate-protocol']
+        selection = metadata.get('execution_selection')
+        if selection:
+            run_name = '{} s{}{}'.format(selection['label'], seed, '' if stage == 'pilot' else ' ('+stage+')')
+            tags = [stage, method, 'exp2-execution', selection['mode']]
         with isolated_rng():
             self.run = wandb.init(project=os.environ['WANDB_PROJECT'], entity=os.environ.get('WANDB_ENTITY') or None,
                                   mode='online', id=resume_id, resume='must' if resume_id else 'never',
@@ -30,13 +34,15 @@ class RunLogger:
                                   job_type='training-interface' if stage == 'interface' else 'training',
                                   tags=tags,
                                   config={'protocol': config, 'method': method, 'training_seed': seed,
-                                          'stage': stage, **metadata},
+                                          'stage': stage, **metadata,
+                                          **({'arm': selection['label']} if selection else {})},
                                   dir=os.environ['WANDB_DIR'], settings=wandb.Settings(init_timeout=90))
             if self.run is None or self.run.offline:
                 raise RuntimeError('W&B online initialization failed; training aborted')
             self.run.define_metric('train_env_steps')
             self.run.define_metric('train/*', step_metric='train_env_steps')
             self.run.define_metric('eval/*', step_metric='train_env_steps')
+            self.run.define_metric('exec/*', step_metric='train_env_steps')
             self.run.define_metric('system/*', step_metric='train_env_steps')
             self.run.define_metric('timing/*', step_metric='train_env_steps')
         print('W&B online: '+self.run.url, flush=True)

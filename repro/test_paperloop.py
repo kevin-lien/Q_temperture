@@ -20,8 +20,8 @@ from repro.runtime import validate_runtime
 from repro.train import ready_for_update
 
 BASE = load_config('configs/fetchpush.yaml')
-PAPER = load_config('configs/fetchpush-paperloop.yaml')
-SERIAL = load_config('configs/fetchpush-paperloop-serial.yaml')
+PAPER = load_config('configs/fetchpush-fair.yaml')           # the fix200 paper loop, renamed fix300
+SERIAL = load_config('configs/fetchpush-fair-serial.yaml')
 
 
 def fixture(config, online_rows=4096, demo_rows=512, seed=71):

@@ -1,53 +1,64 @@
-# Uncertainty-Based Smooth Policy Regularisation for Reinforcement Learning with Few Demonstrations
+# Reproducing SPReD on FetchPush
 
-This repository is the official implementation of Smooth Policy Regularisation from Demonstrations (SPReD) based on TD3 algorithm.
+This repository reproduces the FetchPush results (Figure 1 and Table 1) of
+*Uncertainty-Based Smooth Policy Regularisation for Reinforcement Learning with Few Demonstrations*
+(SPReD, NeurIPS 2025; [arXiv 2509.15981](https://arxiv.org/abs/2509.15981), local copy in `docs/`).
+It compares five methods under one pre-registered, fair protocol: SPReD-E, RLPD, Q-filter, TD3 and AWAC-r.
 
-## Environment
-Our method and baselines are evaluated on eight robotics tasks with sparse rewards simulated by the [MuJoCo](https://mujoco.org) physics engine.
-- FetchPush: Moving objects to target positions on a tabletop.
-- FetchSlide: Striking objects toward targets beyond the arm’s reach.
-- FetchPickAndPlace: Lifting and positioning objects in 3D space.
-- FetchStack2 and FetchStack3: Precisely arranging multiple blocks in specified configurations.
-- ManipulateBlock, ManipulateEgg and ManipulatePen: Orienting a block, egg-shaped or pen-shaped object.
+The authors' original code is in [`third_party/spred_author/`](third_party/spred_author/NOTE.md).
+`SPReD.py` stays at the root because training imports it.
 
-The Fetch environment employs a 7-DoF robotic arm with a parallel gripper and the Shadow Dexterous Hand environment is based on a 24-DoF anthropomorphic robotic hand.
+## Result (5 seeds × 1M environment steps)
 
-The [block stacking tasks](https://github.com/CDMCH/gym-fetch-stack) are built for [this paper](https://github.com/CDMCH/ddpg-curiosity-and-multi-criteria-her?tab=readme-ov-file) 
-using the old [Gym](https://www.gymlibrary.dev/index.html) interface, while the other tasks are interfaces through [Gymnasium](https://robotics.farama.org).
+![FetchPush, 5 methods, 5 seeds](assets/fix300/fig_fetchpush_styled.png)
 
-## Installation
+| Method | Ours at 1M (mean ± SD, 5 seeds) | Paper Table 1 |
+| --- | --- | --- |
+| SPReD-E | **1.000 ± 0.000** | 0.984 ± 0.032 |
+| RLPD | 0.952 ± 0.052 | 0.968 ± 0.016 |
+| Q-filter | 0.824 ± 0.122 | 0.792 ± 0.016 |
+| TD3 | 0.240 ± 0.293 | 0.304 ± 0.272 |
+| AWAC-r | 0.224 ± 0.036 | 0.280 ± 0.076 |
+
+- All five 1M values are within max(2 × paper SD, 0.10) of the paper, and the ranking matches.
+- One known difference: RLPD rises earlier than in the paper (success 0.5 at 0.30M vs about 0.65M).
+  The most likely cause is that we give every method the same hindsight relabelling (HER); the paper
+  does not say whether its RLPD used HER. Details: [`repro/fidelity-gaps.md`](repro/fidelity-gaps.md) (G04, G09).
+
+Short summary: [`roadmap/roadmap_fix300_human.md`](roadmap/roadmap_fix300_human.md).
+The full protocol, with the source of every setting, is in [`roadmap/roadmap_fix300.md`](roadmap/roadmap_fix300.md).
+
+## Layout
+
+| Path | Contents |
+| --- | --- |
+| `configs/` | `fetchpush.yaml` (single source), `fetchpush-fair-serial.yaml` (formal, frozen), `fetchpush-fair.yaml` (32 parallel envs, quick checks) |
+| `repro/` | Training runtime, agents (PyTorch and JAX), tests, fairness audit (`audit_fairness.py`), report and figures (`report_fix300.py`) |
+| `scripts/` | `train_concurrent.sh` (many runs on one GPU), `train.sh`, environment setup and checks |
+| `SPReD.py` | Author agent code, imported by training (unchanged) |
+| `third_party/spred_author/` | Other author files, unchanged and not executed |
+| `Demonstrations/` | The authors' demonstration data |
+| `docs/` | Paper PDF and text, digitised Figure 1, Table 1 values |
+| `roadmap/` | Plans and work logs (fix200, fix300, earlier plans) |
+| `assets/fix300/` | Final figures, table and curves (copied from `artifacts/`, which git ignores) |
+
+## Running
+
+Environment setup (Python 3.8.20 with pinned packages, `.env` from `.env.example`): see [`repro/README.md`](repro/README.md).
 
 ```bash
-conda create --name robotics python=3.8
-conda activate robotics
-pip install -r requirements.txt
+# Formal runs: 5 methods × 5 seeds, serial collector, two GPUs (one tmux each)
+WANDB_PROJECT=spred-fetchpush-fix300 bash scripts/train_concurrent.sh --gpu 1 \
+  --config configs/fetchpush-fair-serial.yaml --stage formal --seed 0 --seed 1 --seed 2 --method all \
+  --run-root artifacts/fix300/formal-seeds012-gpu1
+WANDB_PROJECT=spred-fetchpush-fix300 bash scripts/train_concurrent.sh --gpu 0 \
+  --config configs/fetchpush-fair-serial.yaml --stage formal --seed 3 --seed 4 --method all \
+  --run-root artifacts/fix300/formal-seeds34-gpu0
+
+# Figures and Table-1 style report from the local metrics (add --wandb to upload them)
+.envs/spred-fetchpush/bin/python -m repro.report_fix300 \
+  --run-root artifacts/fix300/formal-seeds012-gpu1 --run-root artifacts/fix300/formal-seeds34-gpu0 --label final
 ```
-For stacking tasks, install [gym_fetch_stack](https://github.com/CDMCH/gym-fetch-stack).
 
-## Demonstration
-We aim to leverage demonstrations efficiently regardless of their quantity and quality. The demonstrations we used are 
-contained in the folder _Demonstrations_, and are named by the environment. The demonstrations used to produce our main results and test the effects of demonstration quantity and quality are also included in the subfolders for reproducibility.
-More details about our demonstration collection, demonstration quantity and quality can be found in our paper.
-
-## Usage
-Due to the different configurations in Gym and Gymnasium, we provide two test files. One for six standard tasks and one for two stacking tasks.
-
-**For the standard tasks:**
-```bash
-python Standard_test.py --env FetchPickAndPlace-v2
-```
-**For block stacking tasks:** 
-```bash
-python Stacking_test.py --env FetchStack2SparseStage3-v1
-```
-The training and evaluation are completed by the single file. The results will be saved to corresponding paths.
-You can use different environments, demonstrations and hyperparameters.
-
-The methods contained here all use TD3, HER and ensemble:
-- EnsQ-filter: The ensemble variant of Q-filter with binary imitation decisions.
-- SPReD-P: The probabilistic variant of our proposed SPReD, which estimates the likelihood of demonstration superiority as the weight of imitation.
-- SPReD-E: The exponential variant of our proposed SPReD, which calibrates imitation strength based on the statistical significance of advantages.
-- Nonpara_pairwise and Nonpara_cross: Nonparametric probabilistic methods for the validation of Gaussian assumption in SPReD-P.
-
-## Results
-![main results](image.png)
+On this machine (20 CPU cores, 2× RTX 4070 Ti) all 25 runs took 3 h 46 min. They are CPU-bound:
+MuJoCo simulation takes about half of each run's time and gradient updates 6–11%.

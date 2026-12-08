@@ -4,7 +4,7 @@ Predicts the learner time per 4M env steps for each candidate schedule from meas
 per-trigger costs and compares it with the paper's extra time over TD3 (Figure 4,
 FetchPickAndPlace, PyTorch author code, same environment loop for every method).
 
-    python -m repro.schedule_cost                       # recorded P1 costs (jax_migration_plan.md)
+    python -m repro.schedule_cost                       # recorded P1 costs (roadmap/jax_migration_plan.md)
     python -m repro.schedule_cost --bench artifacts/fix200/bench.json   # fresh bench_learners output
 
 A schedule "fits" when its predicted learner time is within a factor 2 of the paper's
@@ -16,7 +16,7 @@ from pathlib import Path
 
 STEPS = 4_000_000
 HORIZON = 50
-# PyTorch eager reference, measured on this machine 2026-12-07 (jax_migration_plan.md P1).
+# PyTorch eager reference, measured on this machine 2026-12-07 (roadmap/jax_migration_plan.md P1).
 # rlpd: one G=20 trigger (20 critic rounds + actor + temperature); awac_r: one update.
 RECORDED_TORCH_SECONDS = {'rlpd_g20_trigger': 0.134, 'awac_r_update': 0.0159}
 PAPER_HOURS = json.loads(Path('docs/paper_table1_fetchpush.json').read_text())[
@@ -44,7 +44,7 @@ def main():
     parser.add_argument('--bench', help='bench_learners --torch-reference JSON (overrides recorded costs)')
     parser.add_argument('--out', default='artifacts/fix200/schedule-cost.json')
     args = parser.parse_args()
-    cost, source = dict(RECORDED_TORCH_SECONDS), 'recorded jax_migration_plan.md P1 (PyTorch eager, this machine)'
+    cost, source = dict(RECORDED_TORCH_SECONDS), 'recorded roadmap/jax_migration_plan.md P1 (PyTorch eager, this machine)'
     if args.bench:
         results = json.loads(Path(args.bench).read_text())['results']
         cost = {'rlpd_g20_trigger': results['rlpd']['torch_seconds_per_trigger'],

@@ -23,7 +23,7 @@ sources:
   spred_main:
     commit: 4a94e99da64523da66c07fa73355ab2bfb31b301
     url: https://github.com/YujieZhu7/SPReD/tree/4a94e99da64523da66c07fa73355ab2bfb31b301
-    local_files: [SPReD.py, Standard_test.py, README.md, requirements.txt]
+    local_files: [SPReD.py, third_party/spred_author/Standard_test.py, third_party/spred_author/README.md, third_party/spred_author/requirements.txt]
   spred_paper:
     url: https://proceedings.nips.cc/paper_files/paper/2025/file/7554259f1a08e2c679398722669c63c7-Paper-Conference.pdf
     local_path: artifacts/s0/sources/spred-paper-2025.pdf

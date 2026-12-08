@@ -100,7 +100,7 @@ def audit(config, config_path, root):
 
 def main():
     parser = argparse.ArgumentParser(description=__doc__, formatter_class=argparse.RawDescriptionHelpFormatter)
-    parser.add_argument('--config', default='configs/fetchpush-paperloop-serial.yaml')
+    parser.add_argument('--config', default='configs/fetchpush-fair-serial.yaml')
     parser.add_argument('--gpu', type=int, default=1, help='physical GPU index for the short runs')
     parser.add_argument('--audit-only', action='store_true')
     args = parser.parse_args()

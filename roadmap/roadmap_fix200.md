@@ -1,5 +1,8 @@
 # Roadmap fix200: make the FetchPush curves match the SPReD paper
 
+> **2026-12-07: S5–S7 superseded by `roadmap_fix300.md`** (pre-registered fair-comparison rules; the S5 curve-matching variants are not used).
+> **2026-12-08:** the configs named below (`fetchpush-paperloop*.yaml`, `fix200-s5/`, `fetchpush-rlpd-utd20*.yaml`) were removed; the paper loop continues unchanged as `configs/fetchpush-fair*.yaml`. Old files: git history.
+
 Date: 2026-12-07. Target: Figure 1 (FetchPush panel) and Table 1 (FetchPush row) of
 `docs/spred2509.15981v2.pdf` (text copy: `docs/spred2509.15981v2.txt`).
 

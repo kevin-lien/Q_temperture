@@ -25,6 +25,16 @@ class DemonstrationUnpickler(pickle.Unpickler):
         raise pickle.UnpicklingError("Unsupported pickle global: {}.{}".format(module, name))
 
 
+AUTHOR_DIR = Path("third_party/spred_author")
+
+
+def author_path(relative):
+    """Author-repo files moved under third_party/spred_author/ on 2026-12-08 (SPReD.py stays at the root
+    because training imports it). Hashes are unchanged; only the location moved."""
+    path = Path(relative)
+    return path if path.exists() else AUTHOR_DIR/relative
+
+
 def make_env(name):
     import gymnasium as gym
     import gymnasium_robotics
@@ -76,7 +86,7 @@ def data_check(path, env_name, output):
     finally:
         env.close()
     # Extract only the two known pure author functions; never import the entry point.
-    tree = ast.parse(Path("Standard_test.py").read_text())
+    tree = ast.parse(author_path("Standard_test.py").read_text())
     functions = [node for node in tree.body if isinstance(node, ast.FunctionDef) and node.name in ("update", "finalize")]
     assert len(functions) == 2
     namespace = {"np": np}
@@ -187,7 +197,7 @@ def protocol_check(config_path, protocol_path, output):
         assert entry["evaluation_seed"]==entry["training_seed"]+config["evaluation"]["seed_offset"]
         assert len(entry["episodes"])==config["evaluation"]["episodes"]
     original=json.loads(Path("artifacts/s0/source-before.json").read_text())
-    assert all(file_hash(p)==h for p,h in original["tracked_sha256"].items())
+    assert all(file_hash(author_path(p))==h for p,h in original["tracked_sha256"].items())
     env_manifest=json.loads(Path("repro/env-manifest.json").read_text())
     sources=json.loads(Path("repro/source-manifest.json").read_text())
     for entry in sources["baseline_code"]:

@@ -1,6 +1,6 @@
 # 32環境採樣：使用方式與版本界線
 
-> 2026-12-07：RLPD／AWAC-r learner改為JAX，實驗版本改為`s3-parallel32-jax-v1`（見`../jax_migration_plan.md`）。下文採樣、HER、更新排程與checkpoint規則不變；JAX方法的暫停／續跑已在真實32-lane runner上驗證為bitwise相同（`repro/test_jax_learners.py`），本文末「GPU數值恢復留待使用者實測」對這兩個方法已不再成立。
+> 2026-12-07：RLPD／AWAC-r learner改為JAX，實驗版本改為`s3-parallel32-jax-v1`（見`../roadmap/jax_migration_plan.md`）。下文採樣、HER、更新排程與checkpoint規則不變；JAX方法的暫停／續跑已在真實32-lane runner上驗證為bitwise相同（`repro/test_jax_learners.py`），本文末「GPU數值恢復留待使用者實測」對這兩個方法已不再成立。
 
 使用者於2026-12-04要求加入32個training environments，自行在tmux測量速度；不執行GPU benchmark或完整訓練。實作只擴充原五方法，不新增PPO。
 

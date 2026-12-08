@@ -12,6 +12,6 @@ Paper values: `docs/paper_table1_fetchpush.json` and the digitised curves in
   SPReD-E in [0.30M, 0.55M]; RLPD in [0.45M, 0.85M] and later than SPReD-E.
   (Digitised paper values: SPReD-E ~0.50M, RLPD ~0.65M.)
 
-The pilot (S4, one seed) is judged only by the diagnostic rule in roadmap_fix200.md
+The pilot (S4, one seed) is judged only by the diagnostic rule in roadmap/roadmap_fix200.md
 (RLPD reaches 0.9 no earlier than 0.3M). If A3 fails for RLPD, go to S5. These
 criteria are not loosened after seeing results.

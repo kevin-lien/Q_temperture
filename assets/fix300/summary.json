@@ -1,0 +1,253 @@
+{
+  "label": "final",
+  "run_roots": [
+    "artifacts/fix300/formal-seeds012-gpu1",
+    "artifacts/fix300/formal-seeds34-gpu0"
+  ],
+  "config_sha256": [
+    "c4b39f597bc7e8e9f51401d6ba190a5622bbe73f2583f898d68f86d41a4bf94e"
+  ],
+  "complete": true,
+  "problems": [],
+  "methods": {
+    "sprede": {
+      "seeds": [
+        0,
+        1,
+        2,
+        3,
+        4
+      ],
+      "last_step": 1000000,
+      "endpoint_raw": {
+        "n": 5,
+        "mean": 1.0,
+        "sd_ddof1": 0.0,
+        "sd_ddof0": 0.0,
+        "ci95": [
+          1.0,
+          1.0
+        ],
+        "values": [
+          1.0,
+          1.0,
+          1.0,
+          1.0,
+          1.0
+        ]
+      },
+      "endpoint_smoothed_mean": 0.9968,
+      "first_reach_0.5": 465000,
+      "first_reach_0.9": 665000,
+      "paper_table1": {
+        "mean": 0.984,
+        "sd": 0.032
+      },
+      "paper_first_reach_0.5": 500000,
+      "wandb_urls": [
+        "https://wandb.ai/kevinboyulien-national-taiwan-university/spred-fetchpush-fix300/runs/8m7yxiwl",
+        "https://wandb.ai/kevinboyulien-national-taiwan-university/spred-fetchpush-fix300/runs/lw7mhbjt",
+        "https://wandb.ai/kevinboyulien-national-taiwan-university/spred-fetchpush-fix300/runs/qb2ujdcm",
+        "https://wandb.ai/kevinboyulien-national-taiwan-university/spred-fetchpush-fix300/runs/6d26podp",
+        "https://wandb.ai/kevinboyulien-national-taiwan-university/spred-fetchpush-fix300/runs/8tn2bbgj"
+      ]
+    },
+    "rlpd": {
+      "seeds": [
+        0,
+        1,
+        2,
+        3,
+        4
+      ],
+      "last_step": 1000000,
+      "endpoint_raw": {
+        "n": 5,
+        "mean": 0.952,
+        "sd_ddof1": 0.05215361924162118,
+        "sd_ddof0": 0.046647615158762396,
+        "ci95": [
+          0.8872531101596377,
+          1.0167468898403622
+        ],
+        "values": [
+          0.96,
+          0.88,
+          0.92,
+          1.0,
+          1.0
+        ]
+      },
+      "endpoint_smoothed_mean": 0.9712,
+      "first_reach_0.5": 305000,
+      "first_reach_0.9": 710000,
+      "paper_table1": {
+        "mean": 0.968,
+        "sd": 0.016
+      },
+      "paper_first_reach_0.5": 650000,
+      "wandb_urls": [
+        "https://wandb.ai/kevinboyulien-national-taiwan-university/spred-fetchpush-fix300/runs/0vg62svp",
+        "https://wandb.ai/kevinboyulien-national-taiwan-university/spred-fetchpush-fix300/runs/jywsceuo",
+        "https://wandb.ai/kevinboyulien-national-taiwan-university/spred-fetchpush-fix300/runs/yvawtg8w",
+        "https://wandb.ai/kevinboyulien-national-taiwan-university/spred-fetchpush-fix300/runs/xgkjnb27",
+        "https://wandb.ai/kevinboyulien-national-taiwan-university/spred-fetchpush-fix300/runs/17qtyctn"
+      ]
+    },
+    "qfilter": {
+      "seeds": [
+        0,
+        1,
+        2,
+        3,
+        4
+      ],
+      "last_step": 1000000,
+      "endpoint_raw": {
+        "n": 5,
+        "mean": 0.8240000000000001,
+        "sd_ddof1": 0.12198360545581526,
+        "sd_ddof0": 0.10910545357588686,
+        "ci95": [
+          0.6725616304366692,
+          0.975438369563331
+        ],
+        "values": [
+          0.88,
+          0.76,
+          0.92,
+          0.64,
+          0.92
+        ]
+      },
+      "endpoint_smoothed_mean": 0.8480000000000001,
+      "first_reach_0.5": 730000,
+      "first_reach_0.9": null,
+      "paper_table1": {
+        "mean": 0.792,
+        "sd": 0.016
+      },
+      "paper_first_reach_0.5": 725000,
+      "wandb_urls": [
+        "https://wandb.ai/kevinboyulien-national-taiwan-university/spred-fetchpush-fix300/runs/r8zyvpuk",
+        "https://wandb.ai/kevinboyulien-national-taiwan-university/spred-fetchpush-fix300/runs/nwp37kri",
+        "https://wandb.ai/kevinboyulien-national-taiwan-university/spred-fetchpush-fix300/runs/d49xombe",
+        "https://wandb.ai/kevinboyulien-national-taiwan-university/spred-fetchpush-fix300/runs/6l0o31eo",
+        "https://wandb.ai/kevinboyulien-national-taiwan-university/spred-fetchpush-fix300/runs/wv0tuobo"
+      ]
+    },
+    "td3": {
+      "seeds": [
+        0,
+        1,
+        2,
+        3,
+        4
+      ],
+      "last_step": 1000000,
+      "endpoint_raw": {
+        "n": 5,
+        "mean": 0.24000000000000005,
+        "sd_ddof1": 0.2925747767665559,
+        "sd_ddof0": 0.26168683574073803,
+        "ci95": [
+          -0.12322132800814428,
+          0.6032213280081444
+        ],
+        "values": [
+          0.16,
+          0.76,
+          0.08,
+          0.12,
+          0.08
+        ]
+      },
+      "endpoint_smoothed_mean": 0.22240000000000001,
+      "first_reach_0.5": null,
+      "first_reach_0.9": null,
+      "paper_table1": {
+        "mean": 0.304,
+        "sd": 0.272
+      },
+      "paper_first_reach_0.5": null,
+      "wandb_urls": [
+        "https://wandb.ai/kevinboyulien-national-taiwan-university/spred-fetchpush-fix300/runs/hzgn3ftk",
+        "https://wandb.ai/kevinboyulien-national-taiwan-university/spred-fetchpush-fix300/runs/nqjuyg26",
+        "https://wandb.ai/kevinboyulien-national-taiwan-university/spred-fetchpush-fix300/runs/qaox9yrd",
+        "https://wandb.ai/kevinboyulien-national-taiwan-university/spred-fetchpush-fix300/runs/57vzx0qu",
+        "https://wandb.ai/kevinboyulien-national-taiwan-university/spred-fetchpush-fix300/runs/yjjt9s3e"
+      ]
+    },
+    "awac_r": {
+      "seeds": [
+        0,
+        1,
+        2,
+        3,
+        4
+      ],
+      "last_step": 1000000,
+      "endpoint_raw": {
+        "n": 5,
+        "mean": 0.22399999999999998,
+        "sd_ddof1": 0.03577708763999664,
+        "sd_ddof0": 0.032,
+        "ci95": [
+          0.17958399999999997,
+          0.268416
+        ],
+        "values": [
+          0.24,
+          0.28,
+          0.2,
+          0.2,
+          0.2
+        ]
+      },
+      "endpoint_smoothed_mean": 0.272,
+      "first_reach_0.5": null,
+      "first_reach_0.9": null,
+      "paper_table1": {
+        "mean": 0.28,
+        "sd": 0.076
+      },
+      "paper_first_reach_0.5": null,
+      "wandb_urls": [
+        "https://wandb.ai/kevinboyulien-national-taiwan-university/spred-fetchpush-fix300/runs/thhcisa1",
+        "https://wandb.ai/kevinboyulien-national-taiwan-university/spred-fetchpush-fix300/runs/k19jhe00",
+        "https://wandb.ai/kevinboyulien-national-taiwan-university/spred-fetchpush-fix300/runs/1hrcyc6a",
+        "https://wandb.ai/kevinboyulien-national-taiwan-university/spred-fetchpush-fix300/runs/99v1uvbk",
+        "https://wandb.ai/kevinboyulien-national-taiwan-university/spred-fetchpush-fix300/runs/0hbbsdxo"
+      ]
+    }
+  },
+  "statistics": "per-seed trailing 5-point MA (min_periods 5) -> mean/SD across seeds (ddof 1); table endpoint unsmoothed with t 95% CI",
+  "paper_comparison": {
+    "note": "Reported only; not a gate and not used to tune (roadmap_fix300 rule F6). ",
+    "checks": {
+      "A1 SPReD-E within max(2\u00b7paper SD, 0.10) of paper": true,
+      "A1 RLPD within max(2\u00b7paper SD, 0.10) of paper": true,
+      "A1 Q-filter within max(2\u00b7paper SD, 0.10) of paper": true,
+      "A1 TD3 within max(2\u00b7paper SD, 0.10) of paper": true,
+      "A1 AWAC-r within max(2\u00b7paper SD, 0.10) of paper": true,
+      "A2 SPReD-E >= RLPD - 0.05": true,
+      "A2 RLPD > Q-filter": true,
+      "A2 Q-filter > TD3": true,
+      "A2 Q-filter > AWAC-r": true,
+      "A3 SPReD-E reaches 0.5 in 0.30-0.55M": true,
+      "A3 RLPD reaches 0.5 in 0.45-0.85M": false,
+      "A3 RLPD reaches 0.5 after SPReD-E": false
+    }
+  },
+  "figures": [
+    "artifacts/fix300/report-final/fig1_fetchpush.png",
+    "artifacts/fix300/report-final/fig1_fetchpush.pdf",
+    "artifacts/fix300/report-final/fig1_fetchpush.svg",
+    "artifacts/fix300/report-final/fig1_vs_paper.png",
+    "artifacts/fix300/report-final/fig1_vs_paper.pdf",
+    "artifacts/fix300/report-final/per_seed.png",
+    "artifacts/fix300/report-final/fig_fetchpush_styled.png",
+    "artifacts/fix300/report-final/fig_fetchpush_styled.pdf",
+    "artifacts/fix300/report-final/fig_fetchpush_styled.svg"
+  ]
+}

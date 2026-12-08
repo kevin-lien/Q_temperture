@@ -140,6 +140,28 @@ class DelayedQFilterTests(unittest.TestCase):
             with self.assertRaises(ConfigError):
                 validate_runtime(cfg)
 
+    def test_05_no_bc_and_always_bc_controls(self):
+        cfg_no_bc = validate_runtime(load_config('configs/exp1/qfilter-no-bc.yaml'))
+        self.assertEqual(cfg_no_bc['methods']['qfilter']['loss']['lambda2'], 0.0)
+        seed_all(31, cfg_no_bc)
+        a_no_bc = build_agent(cfg_no_bc, 'qfilter', 'cpu')
+        m0 = a_no_bc.update(self.replay, self.demos, self.norm, train_env_steps=50000)
+        self.assertEqual(m0['effective_bc_lambda'], 0.0)
+        self.assertEqual(m0['actor_bc_term'], 0.0)
+        self.assertEqual(m0['actor_bc_grad_norm'], 0.0)
+        self.assertGreater(m0['actor_rl_grad_norm'], 0.0)
+        self.assertAlmostEqual(m0['actor_loss'], m0['actor_rl_loss'], places=6)
+
+        cfg_always = validate_runtime(load_config('configs/exp1/qfilter-always-bc.yaml'))
+        self.assertGreater(cfg_always['methods']['qfilter']['loss']['filter_start_env_steps'], 1000000)
+        seed_all(31, cfg_always)
+        a_always = build_agent(cfg_always, 'qfilter', 'cpu')
+        m1 = a_always.update(self.replay, self.demos, self.norm, train_env_steps=1000000)
+        self.assertEqual(m1['qfilter_active'], 0.0)
+        self.assertEqual(m1['accepted_demo_fraction'], 1.0)
+        self.assertIsNone(a_always.filter_activated_env_step)
+        self.assertGreater(m1['actor_bc_grad_norm'], 0.0)
+
 
 if __name__ == '__main__':
     unittest.main(verbosity=2)

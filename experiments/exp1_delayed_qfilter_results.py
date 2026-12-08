@@ -16,10 +16,12 @@ ROOT = Path(os.environ['SPRED_REPO_ROOT'])
 sys.path.insert(0, str(ROOT))
 
 ARM_SPECS = (
-    ('100k', 'Q-filter open @ 100k', 100000, '#1f77b4'),
-    ('200k', 'Q-filter open @ 200k', 200000, '#ff7f0e'),
-    ('300k', 'Q-filter open @ 300k', 300000, '#2ca02c'),
-    ('500k', 'Q-filter open @ 500k', 500000, '#d62728'),
+    ('no_bc', 'No BC (λ_BC = 0, demo critic)', None, '#7f7f7f', 'qfilter-no_bc'),
+    ('100k', 'Q-filter open @ 100k', 100000, '#1f77b4', 'qfilter-open100k'),
+    ('200k', 'Q-filter open @ 200k', 200000, '#ff7f0e', 'qfilter-open200k'),
+    ('300k', 'Q-filter open @ 300k', 300000, '#2ca02c', 'qfilter-open300k'),
+    ('500k', 'Q-filter open @ 500k', 500000, '#d62728', 'qfilter-open500k'),
+    ('always_bc', 'Always BC (0–1M, no Q-filter)', None, '#9467bd', 'qfilter-always_bc'),
 )
 T_CRIT_95 = {2: 12.706205, 3: 4.302653, 4: 3.182446, 5: 2.776445}
 
@@ -53,13 +55,13 @@ def main():
     curves = {}
     diag_by_arm = {}
 
-    for arm, label, start_step, color in ARM_SPECS:
+    for arm, label, start_step, color, dir_prefix in ARM_SPECS:
         seed_curves = []
         completed_seeds = []
         activated_steps = []
         arm_diags = []
         for seed in range(5):
-            directory = out / ('qfilter-open{}-seed{}'.format(arm, seed))
+            directory = out / ('{}-seed{}'.format(dir_prefix, seed))
             run_json = directory / 'run.json'
             if not run_json.exists():
                 continue
@@ -149,7 +151,7 @@ def main():
             ax.plot(grid / 1e6, m, color='#444444', ls='--', lw=1.8,
                     label='Q-filter @ 0k ref (n={})'.format(len(baseline_curves)))
             ax.fill_between(grid / 1e6, m - s, m + s, color='#444444', alpha=0.10, linewidth=0)
-        for arm, label, start_step, color in ARM_SPECS:
+        for arm, label, start_step, color, _ in ARM_SPECS:
             if arm not in curves:
                 continue
             vals = curves[arm]
@@ -160,8 +162,9 @@ def main():
             m = vals.mean(0)
             s = vals.std(0, ddof=1) if len(vals) > 1 else np.zeros(len(grid))
             ax.plot(grid / 1e6, m, color=color, lw=2.0, label='{} (n={})'.format(label, len(vals)))
-            ax.fill_between(grid / 1e6, m - s, m + s, color=color, alpha=0.16, linewidth=0)
-            ax.axvline(start_step / 1e6, color=color, ls=':', alpha=0.45, lw=1.0)
+            ax.fill_between(grid / 1e6, m - s, m + s, color=color, alpha=0.14, linewidth=0)
+            if start_step is not None:
+                ax.axvline(start_step / 1e6, color=color, ls=':', alpha=0.45, lw=1.0)
         ax.set(xlabel='Environment training interactions (millions)', ylabel='Success rate',
                xlim=(0, 1), ylim=(-0.05, 1.05),
                title='Experiment 1: Delayed Q-filter on FetchPush-v2 | mean ± sample SD'
@@ -183,19 +186,18 @@ def main():
     )
     fig, axes = plt.subplots(2, 2, figsize=(11, 7.5), layout='constrained')
     for ax, (key, title) in zip(axes.ravel(), diag_keys):
-        for arm, label, start_step, color in ARM_SPECS:
+        for arm, label, start_step, color, _ in ARM_SPECS:
             if arm not in diag_by_arm:
                 continue
-            series_x, series_y = [], []
-            for rows in diag_by_arm[arm]:
-                pts = [(r['train_env_steps'], r[key]) for r in rows if key in r]
-                if pts:
-                    series_x = [p[0] for p in pts]
-                    series_y.append([p[1] for p in pts])
-            if series_y:
-                arr = np.asarray(series_y, dtype=np.float64)
-                ax.plot(np.asarray(series_x) / 1e6, arr.mean(0), color=color, lw=1.6, label=label)
-                ax.axvline(start_step / 1e6, color=color, ls=':', alpha=0.45, lw=1.0)
+            per_seed = [{r['train_env_steps']: r[key] for r in rows if key in r} for rows in diag_by_arm[arm]]
+            per_seed = [m for m in per_seed if m]
+            if per_seed:
+                common_steps = sorted(set.intersection(*(set(m) for m in per_seed)))
+                if common_steps:
+                    arr = np.asarray([[m[s] for s in common_steps] for m in per_seed], dtype=np.float64)
+                    ax.plot(np.asarray(common_steps) / 1e6, arr.mean(0), color=color, lw=1.6, label=label)
+                    if start_step is not None:
+                        ax.axvline(start_step / 1e6, color=color, ls=':', alpha=0.45, lw=1.0)
         ax.set(xlabel='Train env steps (M)', title=title)
         ax.grid(alpha=0.2)
     axes[0, 0].legend(frameon=False, fontsize=8)
@@ -220,7 +222,7 @@ def main():
         )
         run.log({p.stem: wandb.Image(str(p)) for p in plot_paths if p.suffix == '.png'})
         table = wandb.Table(columns=['arm', 'step', 'mean_success', 'sample_sd', 'n_seeds'])
-        for arm, _, _, _ in ARM_SPECS:
+        for arm, _, _, _, _ in ARM_SPECS:
             if arm not in curves:
                 continue
             n = len(curves[arm])

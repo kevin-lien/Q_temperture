@@ -20,12 +20,15 @@ ROOT = Path(os.environ['SPRED_REPO_ROOT'])
 sys.path.insert(0, str(ROOT))
 
 ARMS = (
-    ('100k', ROOT / 'configs/exp1/qfilter-open100k.yaml', 100000),
-    ('200k', ROOT / 'configs/exp1/qfilter-open200k.yaml', 200000),
-    ('300k', ROOT / 'configs/exp1/qfilter-open300k.yaml', 300000),
-    ('500k', ROOT / 'configs/exp1/qfilter-open500k.yaml', 500000),
+    ('100k', ROOT / 'configs/exp1/qfilter-open100k.yaml', 100000, 0.0078125, 'qfilter-open100k'),
+    ('200k', ROOT / 'configs/exp1/qfilter-open200k.yaml', 200000, 0.0078125, 'qfilter-open200k'),
+    ('300k', ROOT / 'configs/exp1/qfilter-open300k.yaml', 300000, 0.0078125, 'qfilter-open300k'),
+    ('500k', ROOT / 'configs/exp1/qfilter-open500k.yaml', 500000, 0.0078125, 'qfilter-open500k'),
+    ('no_bc', ROOT / 'configs/exp1/qfilter-no-bc.yaml', 0, 0.0, 'qfilter-no_bc'),
+    ('always_bc', ROOT / 'configs/exp1/qfilter-always-bc.yaml', 2000000, 0.0078125, 'qfilter-always_bc'),
 )
-ARM_MAP = {name: (path, step) for name, path, step in ARMS}
+ARM_MAP = {name: (path, step, lam2, prefix) for name, path, step, lam2, prefix in ARMS}
+DEFAULT_ARMS = ('100k', '200k', '300k', '500k')
 DEFAULT_SEEDS = (0, 1, 2, 3, 4)
 MAX_ALLOWED_CONCURRENT = 8  # Cap <= 8 serial workers so >=50% of 20-CPU server stays free.
 TAIPEI_TZ = timezone(timedelta(hours=8))
@@ -74,17 +77,17 @@ def status_block(schedule, children, done_status, uuid):
     for row in schedule:
         key = (row['arm'], row['training_seed'])
         if key in done_status:
-            lines.append('  open={:<4} seed={}  {}'.format(key[0], key[1], done_status[key]))
+            lines.append('  arm={:<9} seed={}  {}'.format(key[0], key[1], done_status[key]))
             continue
         if key not in children:
-            lines.append('  open={:<4} seed={}  queued'.format(*key))
+            lines.append('  arm={:<9} seed={}  queued'.format(*key))
             continue
         progress = last_json_line(Path(row['directory']) / 'terminal-progress.jsonl')
         if progress is None:
-            lines.append('  open={:<4} seed={}  starting'.format(*key))
+            lines.append('  arm={:<9} seed={}  starting'.format(*key))
             continue
         score = progress.get('eval_success_rate')
-        lines.append('  open={:<4} seed={}  step={:>9,}/{:<9,} SPS={:>6.1f} avg_SPS={:>6.1f} eval={} phase={}'.format(
+        lines.append('  arm={:<9} seed={}  step={:>9,}/{:<9,} SPS={:>6.1f} avg_SPS={:>6.1f} eval={} phase={}'.format(
             key[0], key[1], progress['train_env_steps'], row['max_env_steps'],
             progress.get('sps', 0.0), progress.get('average_sps', 0.0),
             'pending' if score is None else '{:.3f}'.format(score), progress.get('phase')))
@@ -93,7 +96,7 @@ def status_block(schedule, children, done_status, uuid):
 
 def main():
     parser = argparse.ArgumentParser(description=__doc__)
-    parser.add_argument('--arms', default=','.join(a[0] for a in ARMS),
+    parser.add_argument('--arms', default=','.join(DEFAULT_ARMS),
                         help='Comma-separated subset of: ' + ','.join(a[0] for a in ARMS))
     parser.add_argument('--seeds', default=','.join(str(s) for s in DEFAULT_SEEDS),
                         help='Comma-separated subset of stage seeds (default: 0,1,2,3,4)')
@@ -123,13 +126,14 @@ def main():
     out_root = Path(args.run_root).resolve()
 
     if args._worker:
-        config_path, expected_start = ARM_MAP[args._arm]
+        config_path, expected_start, expected_lam2, dir_prefix = ARM_MAP[args._arm]
         config = validate_runtime(load_config(config_path))
         assert config['environment']['num_envs'] == 1
         assert config['methods']['qfilter']['loss']['filter_start_env_steps'] == expected_start
+        assert config['methods']['qfilter']['loss']['lambda2'] == expected_lam2
         from repro.train import run
         run(config, config_path, 'qfilter', args.stage, args._seed,
-            out_root / ('qfilter-open{}-seed{}'.format(args._arm, args._seed)),
+            out_root / ('{}-seed{}'.format(dir_prefix, args._seed)),
             resume=args._resume_checkpoint)
         return
 
@@ -146,10 +150,11 @@ def main():
 
     validated = {}
     for arm in selected_arms:
-        config_path, expected_start = ARM_MAP[arm]
+        config_path, expected_start, expected_lam2, dir_prefix = ARM_MAP[arm]
         cfg = validate_runtime(load_config(config_path))
         assert cfg['environment']['num_envs'] == 1, 'Expected serial num_envs=1 for Experiment 1'
         assert cfg['methods']['qfilter']['loss']['filter_start_env_steps'] == expected_start
+        assert cfg['methods']['qfilter']['loss']['lambda2'] == expected_lam2
         stage_seeds = cfg['stages'][args.stage]['seeds']
         if not set(selected_seeds) <= set(stage_seeds):
             parser.error('Seeds {} must be a subset of stage {} seeds {}'.format(
@@ -158,6 +163,8 @@ def main():
             'config_path': str(config_path),
             'config_sha256': file_hash(config_path),
             'filter_start_env_steps': expected_start,
+            'lambda2': expected_lam2,
+            'dir_prefix': dir_prefix,
             'max_env_steps': cfg['stages'][args.stage]['max_env_steps'],
             'experiment_version': cfg['experiment']['version'],
         }
@@ -171,11 +178,12 @@ def main():
                 'arm': arm,
                 'method': 'qfilter',
                 'filter_start_env_steps': info['filter_start_env_steps'],
+                'lambda2': info['lambda2'],
                 'training_seed': seed,
                 'max_env_steps': info['max_env_steps'],
                 'config_path': info['config_path'],
                 'config_sha256': info['config_sha256'],
-                'directory': str(out_root / ('qfilter-open{}-seed{}'.format(arm, seed))),
+                'directory': str(out_root / ('{}-seed{}'.format(info['dir_prefix'], seed))),
             })
 
     if args.validate_only:
@@ -250,7 +258,12 @@ def main():
             'started_taipei': taipei_now(),
             'started_unix': time.time(),
         }
-        write_json(out_root / 'campaign.json', campaign)
+        campaign_file = (
+            out_root / 'campaign.json'
+            if tuple(selected_arms) == DEFAULT_ARMS
+            else out_root / ('campaign-' + '-'.join(selected_arms) + '.json')
+        )
+        write_json(campaign_file, campaign)
 
         children, logs, stop, failed = {}, {}, [], []
 
@@ -321,12 +334,12 @@ def main():
 
         if failed:
             campaign.update(status='failed', failed_taipei=taipei_now(), results=summary)
-            write_json(out_root / 'campaign.json', campaign)
+            write_json(campaign_file, campaign)
             raise SystemExit('At least one worker failed: ' + str(failed))
 
         if stop or any(item['status'] != 'completed' for item in summary):
             campaign.update(status='paused', paused_taipei=taipei_now(), results=summary)
-            write_json(out_root / 'campaign.json', campaign)
+            write_json(campaign_file, campaign)
             print('Campaign paused cleanly. Continue with the same command plus --resume.', flush=True)
             return
 
@@ -335,7 +348,7 @@ def main():
                             '--run-root', str(out_root)], check=True)
         campaign.update(status='completed', finished_taipei=taipei_now(),
                         finished_unix=time.time(), results=summary)
-        write_json(out_root / 'campaign.json', campaign)
+        write_json(campaign_file, campaign)
 
 
 if __name__ == '__main__':

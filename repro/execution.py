@@ -10,6 +10,18 @@ transition enters the replay buffer. Evaluation never uses the teacher.
   yoked    control for hard: random, but with the teacher fraction that the hard run
            of the same seed had at the same point of training
 
+Experiment 3 (roadmap/exp3_adaptive.md; serial collector only, one row per call). These
+modes ask the teacher only on steps it executes, so teacher queries = teacher steps N^T:
+  block_random  blocks of k steps, z ~ Bernoulli(probability) per block           (C1)
+  linear        p(n) = probability * max(0, 1 - n / decay_steps); per step, or per
+                block when block_size is set                                     (C2, C3)
+  aeg           blocks of k steps, z ~ Bernoulli(lambda); lambda follows the block
+                advantage gradient (adapted from arXiv 2610.06019)               (A1-A5)
+  ema           every probe_every-th episode the learner acts alone; the others use
+                p = p0 * f(EMA of the probe successes), per step                 (E1-E4)
+With lazy=True the random mode also asks the teacher only when it executes; its draws
+are unchanged, so it executes on exactly the same steps as the eager random mode.
+
 Optional imitation (labels=LabelBuffer): the teacher is asked at every visited state,
 also in learner mode, and the answers are the BC targets of the Q-filter loss. They
 keep their original state and desired goal (no HER) and never reach the critic.
@@ -22,7 +34,9 @@ import json
 
 import numpy as np
 
-MODES = ('learner', 'random', 'hard', 'soft', 'yoked')
+ADAPTIVE_MODES = ('block_random', 'linear', 'aeg', 'ema')
+MODES = ('learner', 'random', 'hard', 'soft', 'yoked') + ADAPTIVE_MODES
+EMA_FORMS = ('linear', 'square', 'teacher')
 
 
 class LabelBuffer:
@@ -45,6 +59,89 @@ class LabelBuffer:
         i = self.rng.choice(self.size, count, replace=False)
         return self.state[i], self.goal[i], self.action[i]
 
+    def __len__(self):
+        return self.size
+
+
+class RecentLabels:
+    """Teacher answers at the steps the teacher executed in the last `window` episodes (A5).
+
+    Old episodes fall out, so the imitation term fades once the teacher stops acting, as the
+    on-policy imitation term of the AEG paper does. No Q-filter (q_filter = False).
+    """
+    q_filter = False
+
+    def __init__(self, seed=0, window=50):
+        if window < 1:
+            raise ValueError('The imitation window needs at least one episode')
+        self.window = window
+        self.episodes = [[]]
+        self.rng = np.random.default_rng([20261210, seed])
+
+    def add(self, states, goals, actions):
+        for row in zip(states, goals, actions):
+            self.episodes[-1].append(tuple(np.array(v, dtype=np.float64) for v in row))
+
+    def end_episode(self):
+        self.episodes.append([])
+        self.episodes = self.episodes[-(self.window + 1):]  # window finished + the one being filled
+
+    def rows(self):
+        return [row for episode in self.episodes for row in episode]
+
+    def __len__(self):
+        return sum(len(e) for e in self.episodes)
+
+    def sample(self, count):
+        rows = self.rows()
+        if not rows:
+            raise ValueError('No recent teacher steps to imitate')
+        i = self.rng.choice(len(rows), count, replace=len(rows) < count)
+        return tuple(np.stack([rows[k][c] for k in i]) for c in range(3))
+
+
+def ema_factor(form, success, teacher_success=None):
+    """f(s) of the EMA modes: linear 1-s, square (1-s)^2, teacher clip((s_T-s)/s_T, 0, 1)."""
+    if form == 'linear':
+        return 1.0 - success
+    if form == 'square':
+        return (1.0 - success) ** 2
+    if form == 'teacher':
+        return float(np.clip((teacher_success - success) / teacher_success, 0.0, 1.0))
+    raise ValueError('Unknown EMA form: ' + str(form))
+
+
+def block_advantages(values, rewards, block_size, gamma):
+    """A_j = sum_i gamma^i r_{b_j+i} + gamma^k V(x_{b_j+k}) - V(x_{b_j}).
+
+    values: V at the block boundaries x_0, x_k, ..., x_H (length H/k + 1); the last one
+    bootstraps the time-limit cut at H, which is not a real termination.
+    """
+    rewards = np.asarray(rewards, dtype=np.float64)
+    values = np.asarray(values, dtype=np.float64)
+    blocks = len(rewards) // block_size
+    if blocks * block_size != len(rewards) or len(values) != blocks + 1:
+        raise ValueError('Episode length must be a multiple of the block size')
+    discounts = gamma ** np.arange(block_size)
+    returns = (rewards.reshape(blocks, block_size) * discounts).sum(axis=1)
+    return returns + gamma ** block_size * values[1:] - values[:-1]
+
+
+def aeg_gradient(z, advantages, lam, price):
+    """G = mean((z - lam) / (lam (1 - lam)) * A / sigma) - c_E, sigma = sample SD of A.
+
+    Its first term estimates (mean teacher-block A - mean learner-block A) / sigma.
+    Returns (G, sigma); G is None when sigma is zero or undefined.
+    """
+    z, advantages = np.asarray(z, dtype=np.float64), np.asarray(advantages, dtype=np.float64)
+    if len(advantages) < 2:
+        return None, float('nan')
+    sigma = float(advantages.std(ddof=1))
+    if not np.isfinite(sigma) or sigma <= 1e-8:
+        return None, sigma
+    score = (z - lam) / (lam * (1.0 - lam))
+    return float(np.mean(score * advantages / sigma) - price), sigma
+
 
 def load_schedule(path, bin_steps=10000, total_steps=1000000):
     """Teacher fraction per 10k-step bin of a finished run, from its metrics.jsonl."""
@@ -61,7 +158,9 @@ def load_schedule(path, bin_steps=10000, total_steps=1000000):
 
 class ActionSelector:
     def __init__(self, mode, teacher=None, seed=0, probability=0.5, temperature=0.2, label=None,
-                 labels=None, schedule=None):
+                 labels=None, schedule=None, *, lazy=False, block_size=None, decay_steps=None,
+                 lambda0=0.5, lambda_max=0.7, lambda_lr=0.03, price=0.3, update_episodes=50, gamma=0.98,
+                 probe_every=5, ema_alpha=0.02, p0=0.6, ema_form='linear', teacher_success=None):
         if mode not in MODES:
             raise ValueError('Unknown execution mode: ' + mode)
         if (mode != 'learner' or labels is not None) and teacher is None:
@@ -76,6 +175,41 @@ class ActionSelector:
         self.rng = np.random.default_rng([20261208, seed])
         self.total = self.teacher_total = 0
         self._window = []
+        self.lazy = bool(lazy) or mode in ADAPTIVE_MODES
+        if self.lazy and mode in ('hard', 'soft'):
+            raise ValueError('hard/soft need the teacher action at every step to compare Q')
+        if labels is not None and mode in ADAPTIVE_MODES and not isinstance(labels, RecentLabels):
+            raise ValueError('Adaptive modes imitate only the recent teacher steps (RecentLabels)')
+        self.block_size, self.decay_steps = block_size, decay_steps
+        if mode in ('block_random', 'aeg') and not block_size:
+            raise ValueError(mode + ' needs a block size')
+        if block_size is not None and block_size < 1:
+            raise ValueError('Block size must be positive')
+        if mode == 'linear' and not (decay_steps and decay_steps > 0):
+            raise ValueError('linear mode needs decay_steps > 0')
+        if mode == 'aeg' and not 0 < lambda0 <= lambda_max < 1:
+            raise ValueError('Need 0 < lambda0 <= lambda_max < 1')
+        if mode == 'aeg' and (lambda_lr <= 0 or price < 0 or update_episodes < 1 or not 0 < gamma <= 1):
+            raise ValueError('Invalid AEG settings')
+        if mode == 'ema':
+            if ema_form not in EMA_FORMS or probe_every < 2 or not 0 < ema_alpha <= 1 or not 0 <= p0 <= 1:
+                raise ValueError('Invalid EMA settings')
+            if ema_form == 'teacher' and not (teacher_success and 0 < teacher_success <= 1):
+                raise ValueError('The teacher EMA form needs the teacher success rate')
+        self.lam, self.lambda0, self.lambda_max, self.lambda_lr = lambda0, lambda0, lambda_max, lambda_lr
+        self.price, self.update_episodes, self.gamma = price, update_episodes, gamma
+        self.probe_every, self.ema_alpha, self.p0 = probe_every, ema_alpha, p0
+        self.ema_form, self.teacher_success = ema_form, teacher_success
+        # Episode state of the adaptive modes.
+        self.t = self.episode = 0
+        self.block_use = False
+        self.episode_blocks = []          # z of each block of the current episode
+        self.probe = False
+        self.episode_p = 0.0
+        self.success_ema, self.probes = 0.0, 0
+        self.aeg_z, self.aeg_adv, self.aeg_episodes = [], [], 0
+        self.lambda_updates, self.last_update = 0, {}
+        self._rates = []
 
     def describe(self):
         info = {'mode': self.mode, 'label': self.label}
@@ -85,7 +219,24 @@ class ActionSelector:
             info['temperature'] = self.temperature
         if self.schedule is not None:
             info['teacher_fraction_schedule'] = [round(float(p), 4) for p in self.schedule[0]]
-        if self.labels is not None:
+        if self.mode in ('block_random', 'linear'):
+            info['teacher_probability'] = self.probability
+        if self.block_size:
+            info['block_size'] = self.block_size
+        if self.mode == 'linear':
+            info['decay_steps'] = self.decay_steps
+        if self.mode == 'aeg':
+            info.update(lambda0=self.lambda0, lambda_max=self.lambda_max, lambda_lr=self.lambda_lr,
+                        price=self.price, update_episodes=self.update_episodes, gamma=self.gamma,
+                        value='min_twin_q_of_learner_action', gradient='advantage_over_sample_sd_minus_price')
+        if self.mode == 'ema':
+            info.update(probe_every=self.probe_every, ema_alpha=self.ema_alpha, p0=self.p0,
+                        ema_form=self.ema_form, teacher_success=self.teacher_success)
+        if self.lazy:
+            info['teacher_queried'] = 'only_when_executing'
+        if isinstance(self.labels, RecentLabels):
+            info['imitation'] = 'unfiltered_bc_on_teacher_executed_steps_last_{}_episodes'.format(self.labels.window)
+        elif self.labels is not None:
             info['imitation'] = 'q_filtered_bc_on_live_teacher_labels_min_twin_q'
         if self.teacher is not None and (self.mode != 'learner' or self.labels is not None):
             info['teacher'] = self.teacher.meta
@@ -94,9 +245,16 @@ class ActionSelector:
     def choose(self, agent, inputs, states, goals, learner_actions):
         """Batches of equal length; learner_actions are already noisy and clipped."""
         n = len(learner_actions)
+        if self.mode in ADAPTIVE_MODES:
+            return self._choose_adaptive(states, goals, learner_actions)
         if self.mode == 'learner' and self.labels is None:
             self.total += n
             return learner_actions
+        if self.mode == 'random' and self.lazy:
+            if self.labels is not None:
+                raise ValueError('Lazy random mode does not imitate')
+            use = self.rng.random(n) < self.probability  # Same draws as the eager random mode.
+            return self._execute(use, states, goals, learner_actions)
         teacher_actions = self.teacher.query(states, goals)
         if self.labels is not None:
             self.labels.add(states, goals, teacher_actions)
@@ -121,10 +279,122 @@ class ActionSelector:
         self._window.append(np.stack([use, gap, np.abs(gap), gap > 0]).astype(float))
         return np.where(use[:, None], teacher_actions, learner_actions)
 
+    # ----- Experiment 3 -----------------------------------------------------------------
+    def current_probability(self):
+        """Teacher probability used for the next draw (lambda for aeg)."""
+        if self.mode == 'aeg':
+            return self.lam
+        if self.mode == 'block_random':
+            return self.probability
+        if self.mode == 'linear':
+            return self.probability * max(0.0, 1.0 - self.total / self.decay_steps)
+        if self.mode == 'ema':
+            return self.episode_p
+        return self.probability
+
+    def _execute(self, use, states, goals, learner_actions):
+        """Ask the teacher only on rows it executes; count N^T; store A5 labels."""
+        use = np.asarray(use, dtype=bool)
+        actions = np.array(learner_actions, copy=True)
+        if use.any():
+            answers = self.teacher.query(states[use], goals[use])
+            actions[use] = answers
+            if self.labels is not None:
+                self.labels.add(states[use], goals[use], answers)
+        n = len(use)
+        self.total += n
+        self.teacher_total += int(use.sum())
+        self._window.append(use.astype(float)[None])
+        return actions
+
+    def _choose_adaptive(self, states, goals, learner_actions):
+        if len(learner_actions) != 1:
+            raise ValueError('Experiment 3 modes support the serial collector only')
+        k = self.block_size
+        if self.mode == 'ema' or (self.mode == 'linear' and not k):
+            if self.mode == 'ema' and self.t == 0:
+                self.probe = self.episode % self.probe_every == 0
+                self.episode_p = 0.0 if self.probe else self.p0 * ema_factor(
+                    self.ema_form, self.success_ema, self.teacher_success)
+            p = self.current_probability()
+            use = self.rng.random() < p
+            if self.mode == 'ema' and self.probe:
+                use = False
+        else:
+            if self.t % k == 0:
+                p = self.current_probability()
+                self.block_use = bool(self.rng.random() < p)
+                self.episode_blocks.append(self.block_use)
+            p, use = self.current_probability(), self.block_use
+        self._rates.append(p)
+        self.t += 1
+        return self._execute(np.array([use]), states, goals, learner_actions)
+
+    def end_episode(self, agent, normalizer, states, goal, rewards, success):
+        """Call once per episode, after its last step and BEFORE the episode-end update.
+
+        states: raw observations x_0..x_H (H+1 rows); goal: the desired goal; rewards: r_0..r_{H-1}.
+        """
+        if self.mode in ADAPTIVE_MODES:
+            if self.t != len(rewards) or len(states) != len(rewards) + 1:
+                raise ValueError('end_episode got an episode of the wrong length')
+            if self.mode == 'ema' and self.probe:
+                self.success_ema = (1 - self.ema_alpha) * self.success_ema + self.ema_alpha * float(success)
+                self.probes += 1
+            if self.mode == 'aeg':
+                self._aeg_episode(agent, normalizer, states, goal, rewards)
+            self.t, self.block_use, self.episode_blocks = 0, False, []
+            self.episode += 1
+        if isinstance(self.labels, RecentLabels):
+            self.labels.end_episode()
+
+    def _aeg_episode(self, agent, normalizer, states, goal, rewards):
+        k = self.block_size
+        if self.lam <= 0:
+            return  # Absorbed: the teacher has left for good.
+        if agent.counters.get('critic_updates', 0) == 0:
+            return  # Warm-up: V is still an untrained network; lambda stays at lambda0.
+        boundary = np.asarray(states)[::k]
+        goals = np.repeat(np.asarray(goal)[None], len(boundary), axis=0)
+        values = agent.value(normalizer.transform(boundary, goals))
+        self.aeg_adv.extend(block_advantages(values, rewards, k, self.gamma).tolist())
+        self.aeg_z.extend(float(z) for z in self.episode_blocks)
+        self.aeg_episodes += 1
+        if self.aeg_episodes < self.update_episodes:
+            return
+        z, adv = np.asarray(self.aeg_z), np.asarray(self.aeg_adv)
+        gradient, sigma = aeg_gradient(z, adv, self.lam, self.price)
+        self.last_update = {
+            'exec/adv_teacher_mean': float(adv[z == 1].mean()) if (z == 1).any() else float('nan'),
+            'exec/adv_learner_mean': float(adv[z == 0].mean()) if (z == 0).any() else float('nan'),
+            'exec/adv_std': sigma,
+            'exec/lambda_grad': float('nan') if gradient is None else gradient,
+        }
+        if gradient is not None:
+            self.lam = float(np.clip(self.lam + self.lambda_lr * gradient, 0.0, self.lambda_max))
+            self.lambda_updates += 1
+        self.aeg_z, self.aeg_adv, self.aeg_episodes = [], [], 0
+
     def metrics(self):
         """Averages since the previous call, plus running totals."""
         values = {'exec/teacher_fraction_total': self.teacher_total / max(self.total, 1),
+                  'exec/teacher_steps_total': self.teacher_total,
                   'exec/teacher_queries': self.teacher.queries if self.teacher else 0}
+        if self.mode in ADAPTIVE_MODES or (self.mode == 'random' and self.lazy):
+            if self._window:
+                values['exec/teacher_fraction'] = float(np.concatenate(self._window, axis=1).mean())
+                self._window = []
+            if self.mode == 'aeg':
+                values.update({'exec/lambda': self.lam, 'exec/lambda_updates': self.lambda_updates,
+                               **self.last_update})
+            if self.mode == 'linear' or self.mode == 'ema':
+                values['exec/p'] = float(np.mean(self._rates)) if self._rates else self.current_probability()
+            if self.mode == 'linear' and self.block_size:
+                values['exec/lambda'] = self.current_probability()
+            if self.mode == 'ema':
+                values.update({'exec/student_success_ema': self.success_ema, 'exec/probe_episodes': self.probes})
+            self._rates = []
+            return values
         if self._window:
             means = np.concatenate(self._window, axis=1).mean(axis=1)
             values.update(zip(('exec/teacher_fraction', 'exec/q_gap_mean', 'exec/q_gap_abs_mean',

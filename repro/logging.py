@@ -23,14 +23,18 @@ class RunLogger:
             run_name = '{}-{}-seed{}'.format(stage, method, seed)
             tags = [stage, method, 'candidate-protocol']
         selection = metadata.get('execution_selection')
+        group = config['experiment']['version']+'/'+stage
         if selection:
             run_name = '{} s{}{}'.format(selection['label'], seed, '' if stage == 'pilot' else ' ('+stage+')')
             tags = [stage, method, 'exp2-execution', selection['mode']]
+            if metadata.get('use_fixed_demos') is False:
+                tags.append('no-fixed-demos')
+                group = config['experiment']['version']+'-nodemo/'+stage
         with isolated_rng():
             self.run = wandb.init(project=os.environ['WANDB_PROJECT'], entity=os.environ.get('WANDB_ENTITY') or None,
                                   mode='online', id=resume_id, resume='must' if resume_id else 'never',
                                   name=run_name,
-                                  group=config['experiment']['version']+'/'+stage,
+                                  group=group,
                                   job_type='training-interface' if stage == 'interface' else 'training',
                                   tags=tags,
                                   config={'protocol': config, 'method': method, 'training_seed': seed,

@@ -66,12 +66,15 @@ class Agent(nn.Module):
         online=tensor_batch(raw,normalizer,self.device)
         trace={'online_count':len(raw['row_id']),
                'online_row_ids_sha256':hashlib.sha256(raw['row_id'].tobytes()).hexdigest()}
-        if c['demo']:
-            if demos is None:raise ValueError('Demo method requires the fixed buffer')
+        if c['demo'] and demos is not None:
             other=demos.sample(c['demo'],c['replacement'])
             demo=tensor_batch(other,normalizer,self.device)
             trace.update(demo_count=len(other['row_id']),
                          demo_row_ids_sha256=hashlib.sha256(other['row_id'].tobytes()).hexdigest())
+        elif c['demo']:
+            if self.method!='qfilter' or (self.p['loss']['lambda2']!=0 and getattr(self,'live_labels',None) is None):
+                raise ValueError('Demo method requires the fixed buffer')
+            demo=None;trace['demo_count']=0
         else:
             if demos is not None:raise ValueError('TD3 must never receive demonstrations')
             demo=None;trace['demo_count']=0

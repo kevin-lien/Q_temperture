@@ -37,7 +37,7 @@ def ready_for_update(config, method, step, replay, episode_end):
     return ready
 
 
-def run(config, config_path, method, stage, seed, directory, resume=None, stop_after=None, video=False, selector=None):
+def run(config, config_path, method, stage, seed, directory, resume=None, stop_after=None, video=False, selector=None, use_fixed_demos=True):
     if config['environment'].get('num_envs',1)>1:
         from repro.parallel_train import run as parallel_run
         return parallel_run(config,config_path,method,stage,seed,directory,resume,stop_after,video,selector)
@@ -89,7 +89,7 @@ def run(config, config_path, method, stage, seed, directory, resume=None, stop_a
     eval_env.reset(seed=seed+config['evaluation']['seed_offset'])
     eval_env.action_space.seed(seed+config['evaluation']['seed_offset'])
     normalizer = Normalizer(config)
-    demos = load_demos(config, method, os.environ['SPRED_DATA_ROOT'], normalizer)
+    demos = load_demos(config, method, os.environ['SPRED_DATA_ROOT'], normalizer) if use_fixed_demos else None
     demo_initial_count = normalizer.obs.count
     replay = Replay(config['shared']['replay']['capacity_rows'])
     agent = build_agent(config, method, os.environ['SPRED_DEVICE'])
@@ -102,7 +102,8 @@ def run(config, config_path, method, stage, seed, directory, resume=None, stop_a
     handlers = {}
     metadata = {'config_sha256': config_sha, 'implementation_sha256': implementation['sha256'],
                 'gpu': hardware, 'local_run_directory': str(directory), 'attempt': 1,
-                'source_status': config['methods'][method]['source_status']}
+                'source_status': config['methods'][method]['source_status'],
+                'use_fixed_demos': bool(use_fixed_demos)}
     if selector:
         metadata['execution_selection'] = selector.describe()
         agent.live_labels = selector.labels

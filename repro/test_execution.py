@@ -128,6 +128,46 @@ class SelectionTests(unittest.TestCase):
         self.assertEqual(q.shape, (2, 5))
         np.testing.assert_allclose(agent.min_q(x, a), q.min(0).values.numpy())
 
+    def test_no_fixed_demos_execution_and_live_bc(self):
+        try:
+            import torch
+        except ImportError:
+            self.skipTest('PyTorch not installed')
+        from repro.agents import build_agent
+        from repro.config import load_config
+        from repro.normalizer import Normalizer
+        from repro.replay import Replay
+        rng = np.random.default_rng(1)
+        replay = Replay(2000)
+        for _ in range(2000):
+            replay.add(rng.normal(size=25), rng.uniform(-1, 1, 4), -1., rng.normal(size=25), rng.normal(size=3), False)
+
+        # 1. Execution-only (lambda2=0) with demos=None: critic & actor train on online replay only.
+        cfg_exec = load_config('configs/exp2/serial.yaml')
+        norm_exec = Normalizer(cfg_exec)
+        agent_exec = build_agent(cfg_exec, 'qfilter', 'cpu')
+        m_exec = agent_exec.update(replay, None, norm_exec, 10000)
+        self.assertEqual(agent_exec.last_sampling['demo_count'], 0)
+        self.assertEqual(m_exec['bc_loss'], 0.0)
+        self.assertEqual(m_exec['actor_bc_grad_norm'], 0.0)
+        self.assertGreater(m_exec['actor_rl_grad_norm'], 0.0)
+        self.assertTrue(all(np.isfinite(v) for v in m_exec.values()))
+
+        # 2. Live Q-filter BC (lambda2>0, live_labels attached) with demos=None: online critic + live-label BC.
+        cfg_bc = load_config('configs/exp2/serial-imitate.yaml')
+        norm_bc = Normalizer(cfg_bc)
+        agent_bc = build_agent(cfg_bc, 'qfilter', 'cpu')
+        # Without live_labels and without demos, lambda2 > 0 must still fail loudly.
+        with self.assertRaises(ValueError):
+            agent_bc.update(replay, None, norm_bc, 10000)
+        labels = LabelBuffer(capacity=200)
+        labels.add(rng.normal(size=(200, 25)), rng.normal(size=(200, 3)), rng.uniform(-1, 1, (200, 4)))
+        agent_bc.live_labels = labels
+        m_bc = agent_bc.update(replay, None, norm_bc, 10000)
+        self.assertEqual(agent_bc.last_sampling['demo_count'], 0)
+        self.assertTrue(all(np.isfinite(v) for v in m_bc.values()))
+        self.assertGreater(m_bc['actor_rl_grad_norm'], 0.0)
+
 
 if __name__ == '__main__':
     unittest.main()

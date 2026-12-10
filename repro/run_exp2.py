@@ -28,6 +28,10 @@ def main():
     parser.add_argument('--schedule', help='metrics.jsonl of the finished hard run to copy (yoked mode)')
     parser.add_argument('--label', help='Arm name shown in W&B')
     parser.add_argument('--share-gpu', action='store_true', help='Allow other runs on this GPU (concurrent batch)')
+    parser.add_argument('--no-fixed-demos', action='store_true',
+                        help='Disable the 20%% fixed demo dataset (normalizer starts at 0; critic uses online replay only)')
+    parser.add_argument('--stop-after-env-steps', type=int,
+                        help='Optional episode-aligned early stop budget (e.g. 500000)')
     parser.add_argument('--directory', required=True)
     args = parser.parse_args()
     config = validate_runtime(load_config(args.config))
@@ -47,8 +51,12 @@ def main():
     selector = ActionSelector(args.mode, teacher, args.seed, args.probability, args.temperature, args.label,
                               LabelBuffer(args.seed) if args.imitate else None,
                               load_schedule(args.schedule) if args.schedule else None)
+    if args.no_fixed_demos and config['environment']['num_envs'] != 1:
+        parser.error('--no-fixed-demos supports the serial collector only')
     from repro.train import run
-    run(config, args.config, 'qfilter', args.stage, args.seed, args.directory, selector=selector)
+    run(config, args.config, 'qfilter', args.stage, args.seed, args.directory,
+        stop_after=args.stop_after_env_steps,
+        selector=selector, use_fixed_demos=not args.no_fixed_demos)
 
 
 if __name__ == '__main__':

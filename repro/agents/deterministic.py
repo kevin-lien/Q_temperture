@@ -97,6 +97,21 @@ class DeterministicAgent(Agent):
                 q=self.critic(online['state'],self.actor(online['state']))
                 value=q.mean(0) if self.method=='sprede' else q[0]
                 if self.method=='td3':actor_loss=-self.p['loss']['actor_scale']*value.mean()
+                elif self.method=='qfilter' and demo is None and self.live_labels is None:
+                    if self.p['loss']['lambda2']!=0:
+                        raise ValueError('Q-filter with lambda2 > 0 requires fixed demos or live_labels')
+                    rl_term=-self.p['loss']['lambda1']*value.mean()
+                    actor_loss=rl_term
+                    actor_params=list(self.actor.parameters())
+                    rl_grads=torch.autograd.grad(rl_term,actor_params,retain_graph=True)
+                    metrics.update(
+                        bc_loss=0.0,
+                        actor_rl_loss=rl_term.detach().item(),
+                        actor_bc_term=0.0,
+                        actor_rl_grad_norm=torch.stack([g.detach().norm() for g in rl_grads]).norm().item(),
+                        actor_bc_grad_norm=0.0,
+                        effective_bc_lambda=0.0,
+                    )
                 else:
                     bc_state,bc_action=self.imitation_batch(demo,normalizer)
                     predicted=self.actor(bc_state)

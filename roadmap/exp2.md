@@ -2,13 +2,15 @@
 
 **問題**：訓練時讓不完美的老師代替學生執行一些動作，學生會不會學得更快？由 critic（Q）決定何時讓老師做，有沒有比隨機好？
 
-## 結果（9 組 × 5 seeds × 1M 步）
+## 結果：medium 老師（54%），11 組 × 5 seeds × 1M 步
 
 ![Exp 2](../assets/exp2/fig_exp2.png)
 
 | 組別 | 整條曲線平均 | 到 50% | 到 90% | 1M 成功率 |
 | --- | --- | --- | --- | --- |
-| Random 50% | **0.832 ± 0.016** | 166k | **257k** | 0.992 ± 0.018 |
+| Random 70% | **0.845 ± 0.018** | 154k | **233k** | 1.000 ± 0.000 |
+| Random 60% | 0.842 ± 0.012 | 154k | 248k | 0.992 ± 0.018 |
+| Random 50% | 0.832 ± 0.016 | 166k | 257k | 0.992 ± 0.018 |
 | Q-filter (soft, T=0.2) | 0.788 ± 0.028 | 200k | 329k | 0.992 ± 0.018 |
 | Random 40% | 0.787 ± 0.027 | 207k | 339k | 0.984 ± 0.022 |
 | Q-filter (hard) + live BC | 0.733 ± 0.049 | **115k** | 692k（4/5 seeds） | 0.920 ± 0.063 |
@@ -18,13 +20,36 @@
 | Q-filter (hard) | 0.587 ± 0.062 | 415k | 626k | 0.984 ± 0.022 |
 | Learner only | 0.348 ± 0.058 | 691k | 910k（4/5 seeds） | 0.912 ± 0.087 |
 
-1. **老師幫忙執行，大幅加快學習。** Random 50% 到 50% 成功率比 Learner only 快約 4 倍，5 個 seeds 都是。測過的 30–50% 中，老師比例越高越快。
+1. **老師幫忙執行，大幅加快學習。** Random 50% 到 50% 成功率比 Learner only 快約 4 倍，5 個 seeds 都是。30% → 50% 明顯越來越快；**50% 之後幾乎不再進步**（60%、70% 都是 154k，整條曲線平均只比 50% 高約 0.01，最後成功率沒有差別）。
 2. **看不出用 Q 挑比隨機好。** 同 seed 的整條曲線平均差：soft − Random 40% = +0.001 ± 0.005；hard − 相同比例的隨機 = −0.019 ± 0.022。hard 較慢，主要是前 10 萬步老師只執行 16%。
 3. **Q 用在執行還是模仿（plan 第 2 題）：各有好處。** 模仿起步快得多（119k 對 415k），整條曲線平均也較高（5/5 seeds）；但最後 5 次評估是 hard 較高（+0.051 ± 0.026，5/5 seeds）。
 4. **模仿組後段進步慢。** 到 50% 最快，到 90% 卻比所有「老師執行、不模仿」的組慢。可能是持續模仿 54% 的老師拖住學生，這個原因還沒有直接驗證。
 5. **模仿之外再加 hard 執行，沒有額外幫助**（+0.001 ± 0.022）。
 
 完整數字、同 seed 比較和總覽圖：[assets/exp2/summary.md](../assets/exp2/summary.md)。「到 90%」標 4/5 的，平均只算有到的 seeds。
+
+## 結果：weak 老師（18%），8 組 × 5 seeds × 1M 步
+
+換成成功率只有 18% 的老師（`teachers/weak.npz`），其他設定都一樣。Learner only 不用老師，所以沿用上面的結果。
+
+![Exp 2 weak teacher](../assets/exp2_weak/fig_exp2.png)
+
+| 組別 | 整條曲線平均 | 到 50% | 到 90% | 1M 成功率 | 老師比例（前 10 萬步／全部） |
+| --- | --- | --- | --- | --- | --- |
+| Random 70% | **0.798 ± 0.018** | **188k** | **304k** | 0.984 ± 0.022 | 70% / 70% |
+| Random 60% | 0.791 ± 0.021 | 204k | 326k | 1.000 ± 0.000 | 60% / 60% |
+| Random 50% | 0.768 ± 0.021 | 223k | 357k | 1.000 ± 0.000 | 50% / 50% |
+| Random 40% | 0.716 ± 0.029 | 283k | 448k | 0.992 ± 0.018 | 40% / 40% |
+| Q-filter (soft, T=0.2) | 0.708 ± 0.033 | 288k | 435k | 1.000 ± 0.000 | 39% / 35% |
+| Random 30% | 0.638 ± 0.025 | 360k | 553k | 0.984 ± 0.022 | 30% / 30% |
+| Q-filter (hard) | 0.569 ± 0.048 | 434k | 674k | 0.984 ± 0.022 | 16% / 29% |
+| Learner only | 0.348 ± 0.058 | 691k | 910k（4/5 seeds） | 0.912 ± 0.087 | 0% / 0% |
+
+6. **只有 18% 的老師，幫忙執行也很有用。** Random 50% 到 50% 成功率比 Learner only 快約 3 倍（223k 對 691k），只比 medium 老師慢約 1/3（166k）。學生最後都超過 98%，遠高於老師本身。
+7. **弱老師時，比例越高越快，到 70% 都還在進步**（30% → 70%：360k → 188k）；medium 老師則在 50% 之後就飽和。
+8. **弱老師時，Q 一樣沒有比隨機會挑。** soft − Random 40% = −0.008 ± 0.014（2/5 seeds 較好）；hard 仍然最慢，前 10 萬步老師只執行 16%。原本預期老師越弱，Q 越能擋掉壞動作，結果不成立。weak 沒有跑「照抄 hard 比例的隨機」，所以 hard 和 Random 30% 的比較只能參考。
+
+完整數字：[assets/exp2_weak/summary.md](../assets/exp2_weak/summary.md)。
 
 ## 每一組對應到 research plan 的哪裡
 
@@ -36,7 +61,8 @@
 | Q-filter (hard) + live BC | Q 高的那個 | 是 | 實驗 2，執行加模仿 |
 | Random 30%／40% | 隨機 | 否 | 實驗 2，隨機對照（比例接近 hard／soft） |
 | Random, hard's schedule | 隨機，每 1 萬步的老師比例照抄同 seed 的 hard | 否 | 實驗 2，隨機對照（時間也對齊） |
-| Random 50% | 隨機 | 否 | Plan 沒有，試跑時最快所以保留 |
+| Random 50%／60%／70% | 隨機 | 否 | Plan 沒有：看老師比例再提高會不會更快 |
+| weak 老師的 8 組 | 同上 | 否 | Plan 沒有：換更弱的老師，結論會不會變 |
 | Q-filter (soft, T=0.2) | 機率 = sigmoid(Q 差 / 0.2) | 否 | 實驗 3b，固定溫度對照組 |
 
 實驗 3b 的主要方法（用距離調整溫度）還沒做。
@@ -138,6 +164,7 @@ L_Q=\sum_{j=1}^{2}\Big(\mathbb E_{\mathrm{replay}}\big[(Q_j(x,a)-y)^2\big]+\math
 | $`L_{\mathrm{actor}}`$、$`L_{\mathrm{BC}}`$、$`L_Q`$ | `repro/agents/deterministic.py` |
 | 老師 $`\pi_T`$ | `repro/teacher.py` |
 | 學生動作、replay、HER、更新時機 | `repro/train.py` |
+| weak 老師的組別、Random 60／70% | `scripts/exp2_more_batch.sh` |
 | 所有數值 | `configs/exp2/serial.yaml`（不模仿）、`configs/exp2/serial-imitate.yaml`（模仿） |
 
 ## 設定
@@ -151,11 +178,11 @@ L_Q=\sum_{j=1}^{2}\Big(\mathbb E_{\mathrm{replay}}\big[(Q_j(x,a)-y)^2\big]+\math
 
 ## 限制
 
-- 只有一個任務和一個老師。老師本身另外花了 40 萬步訓練，比較樣本效率時要算進去。
+- 只有一個任務；老師只測了 medium（54%）和 weak（18%）兩個，weak 只跑了部分組別。老師本身另外花了 40 萬步訓練，比較樣本效率時要算進去。
 - 線上老師（54%）比固定 demo（20%）強，不能直接和 Exp 1 比輸贏。
 - T 和 λ2 沒有調過，也沒有跑「線上老師、不加 filter 的模仿」，所以不知道 Q-filter 對模仿本身有沒有幫助。
 - 沒有直接量 critic 的排序準不準，第 2 點只代表對學習結果沒有幫助。
-- 沒有測 50% 以上的老師比例。
+- 老師比例只測到 70%。
 - Q 評的是「這一步之後由學生接手」，可能低估需要連續多步的老師。
 
 ## 重跑
@@ -163,5 +190,7 @@ L_Q=\sum_{j=1}^{2}\Big(\mathbb E_{\mathrm{replay}}\big[(Q_j(x,a)-y)^2\big]+\math
 ```bash
 bash scripts/exp2_serial_batch.sh      # 前 6 組，30 次
 bash scripts/exp2_followup_batch.sh    # 後 3 組，15 次，要等前一批跑完
-python experiments/exp2_results.py     # 表格和圖
+bash scripts/exp2_more_batch.sh        # Random 60/70% 和 weak 老師，45 次
+python experiments/exp2_results.py                 # medium 老師的表格和圖
+python experiments/exp2_results.py --teacher weak  # weak 老師，寫到 assets/exp2_weak
 ```

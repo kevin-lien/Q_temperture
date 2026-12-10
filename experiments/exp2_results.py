@@ -1,6 +1,7 @@
 """Experiment 2 tables and figure from finished runs. Reads only; no GPU.
 
   python experiments/exp2_results.py [--root artifacts] [--out assets/exp2]
+  python experiments/exp2_results.py --teacher weak     # weak teacher, writes assets/exp2_weak
 
 Writes summary.md, per_seed.csv, curves.csv, fig_exp2.png (one panel per question)
 and fig_exp2_overview.png (all arms, means only),
@@ -19,14 +20,17 @@ import numpy as np
 
 STEPS = np.arange(5000, 1000001, 5000)
 INK, MUTED = '#1A1A1A', '#898781'
-TEACHER_SUCCESS = .54  # teachers/medium.npz, 100 episodes
+TEACHER_SUCCESS = {'medium': .54, 'weak': .18}  # teachers/*.npz, 100 episodes each
+TEACHER = 'medium'  # set by --teacher
 plt.rcParams.update({'font.family': 'DejaVu Sans', 'font.size': 11, 'pdf.fonttype': 42, 'axes.linewidth': 1})
 # name: (label, plan section, colour, line style)
 ARMS = {
     'learner': ('Learner only', 'Exp 2: RL reference', MUTED, '-'),
-    'rand30': ('Random 30%', 'Exp 2: random mixing', '#86b6ef', '-'),
-    'rand40': ('Random 40%', 'Exp 2: random mixing', '#2a78d6', '-'),
-    'rand50': ('Random 50%', 'extra (not in the plan)', '#104281', '-'),
+    'rand30': ('Random 30%', 'Exp 2: random mixing', '#a9cbf3', '-'),
+    'rand40': ('Random 40%', 'Exp 2: random mixing', '#6fa4e8', '-'),
+    'rand50': ('Random 50%', 'extra (not in the plan)', '#2a78d6', '-'),
+    'rand60': ('Random 60%', 'extra: higher teacher share', '#1b56a3', '-'),
+    'rand70': ('Random 70%', 'extra: higher teacher share', '#0d2f5e', '-'),
     'hard': ('Q-filter (hard)', 'Exp 2: execution-only method', '#eb6834', '-'),
     'soft': ('Q-filter (soft, T=0.2)', 'Exp 3b: fixed-temperature control', '#1baf7a', '-'),
     'yoked': ("Random, hard's schedule", 'Exp 2: random mixing matched to hard over time', '#2a78d6', '--'),
@@ -35,6 +39,8 @@ ARMS = {
 }
 PAIRS = [
     ('Does teacher execution help?', 'rand50', 'learner'),
+    ('More teacher execution: 60% vs 50%', 'rand60', 'rand50'),
+    ('More teacher execution: 70% vs 50%', 'rand70', 'rand50'),
     ('Does Q choose better than chance (soft)?', 'soft', 'rand40'),
     ('Does Q choose better than chance (hard, same fraction over time)?', 'hard', 'yoked'),
     ('Hard vs Random 30% (reference only: hard uses the teacher less early on)', 'hard', 'rand30'),
@@ -42,9 +48,22 @@ PAIRS = [
     ('Does adding imitation help hard execution?', 'hardbc', 'hard'),
     ('Does adding hard execution help imitation?', 'hardbc', 'bc'),
 ]
-PANELS = [('Does teacher execution help?', ['learner', 'rand30', 'rand40', 'rand50']),
+PANELS = [('Does teacher execution help?', ['learner', 'rand30', 'rand40', 'rand50', 'rand60', 'rand70']),
           ('Does Q choose better than chance?', ['rand40', 'soft', 'yoked', 'hard']),
           ('Q for execution or for imitation?', ['learner', 'hard', 'bc', 'hardbc'])]
+# Weak teacher (teachers/weak.npz): a subset of arms; Learner only is shared (it never uses a teacher).
+WEAK_ARMS = ['learner', 'rand30', 'rand40', 'rand50', 'rand60', 'rand70', 'hard', 'soft']
+WEAK_PAIRS = [('Does teacher execution help?', 'rand50', 'learner'),
+              ('More teacher execution: 70% vs 30%', 'rand70', 'rand30'),
+              ('Hard vs Random 30%', 'hard', 'rand30'),
+              ('Soft vs Random 40%', 'soft', 'rand40'),
+              ('Soft vs hard', 'soft', 'hard')]
+WEAK_PANELS = [('Does teacher execution help?', ['learner', 'rand30', 'rand40', 'rand50', 'rand60', 'rand70']),
+               ('Does Q choose better than chance?', ['rand30', 'rand40', 'soft', 'hard'])]
+
+def folder_name(arm, seed):
+    weak = TEACHER == 'weak' and arm != 'learner'
+    return 's1-{}{}-{}'.format('weak-' if weak else '', arm, seed)
 
 
 def smooth(curve):
@@ -94,7 +113,8 @@ def spread_steps(values):
 
 
 def finish(axis):
-    axis.axhline(TEACHER_SUCCESS, color='#555555', ls=':', lw=1.3, zorder=1, label='Teacher (54%)')
+    level = TEACHER_SUCCESS[TEACHER]
+    axis.axhline(level, color='#555555', ls=':', lw=1.3, zorder=1, label='Teacher ({:.0%})'.format(level))
     axis.set(xlim=(0, 1), ylim=(-.03, 1.05), xlabel='Environment training interactions (millions)')
     axis.grid(alpha=.25)
     axis.set_axisbelow(True)
@@ -114,14 +134,14 @@ def overview(data, done, out):
         label, _, colour, style = ARMS[arm]
         axis.plot(STEPS / 1e6, means[arm], color=colour, ls=style, lw=2.3, label=label)
     reference = Path('assets/fix300/curves_mean_sd.csv')
-    if reference.exists():
+    if reference.exists() and TEACHER == 'medium':
         with reference.open() as stream:
             rows = [r for r in csv.DictReader(stream) if r['method'] == 'qfilter' and r['smoothed_mean']]
         axis.plot([int(r['env_steps']) / 1e6 for r in rows], [float(r['smoothed_mean']) for r in rows],
                   color='#555555', ls='-.', lw=1.8, label='Reference: Q-filter on fixed demos\n(20% demos, no live teacher)')
     finish(axis)
     axis.set_ylabel('Success rate (learner only)')
-    axis.set_title('Experiment 2 | FetchPush | Mean over seeds | Trailing 5 evaluations', fontsize=12)
+    axis.set_title('Experiment 2 | FetchPush | ' + TEACHER.capitalize() + ' teacher | Mean over seeds | Trailing 5 evaluations', fontsize=12)
     axis.legend(title='Highest average success first', loc='center left', bbox_to_anchor=(1.01, .5), frameon=False, fontsize=9)
     save(figure, out / 'fig_exp2_overview')
 
@@ -129,19 +149,26 @@ def overview(data, done, out):
 def main():
     parser = argparse.ArgumentParser()
     parser.add_argument('--root', default='artifacts')
-    parser.add_argument('--out', default='assets/exp2')
+    parser.add_argument('--out')
+    parser.add_argument('--teacher', choices=sorted(TEACHER_SUCCESS), default='medium')
     args = parser.parse_args()
-    out = Path(args.out)
+    global TEACHER, PAIRS, PANELS
+    TEACHER = args.teacher
+    arms = list(ARMS)
+    if TEACHER == 'weak':
+        arms, PAIRS, PANELS = WEAK_ARMS, WEAK_PAIRS, WEAK_PANELS
+    out = Path(args.out or ('assets/exp2' if TEACHER == 'medium' else 'assets/exp2_' + TEACHER))
     out.mkdir(parents=True, exist_ok=True)
     data = {}
-    for arm in ARMS:
-        loaded = {seed: load(Path(args.root) / 's1-{}-{}'.format(arm, seed)) for seed in range(5)}
+    for arm in arms:
+        loaded = {seed: load(Path(args.root) / folder_name(arm, seed)) for seed in range(5)}
         data[arm] = {seed: run for seed, run in loaded.items() if run}
-    done = [arm for arm in ARMS if data[arm]]
+    done = [arm for arm in arms if data[arm]]
     if not done:
         raise SystemExit('No finished runs under ' + args.root)
 
     text = ['# Experiment 2 results (generated by experiments/exp2_results.py)', '',
+            'Teacher: teachers/{}.npz ({:.0%}). '.format(TEACHER, TEACHER_SUCCESS[TEACHER]) +
             'FetchPush-v2, 1M steps, learner-only evaluation (25 episodes every 5k steps). Mean ± sample SD over seeds.',
             'Average = mean success over the whole curve. Steps to 50% / 90% use the trailing 5-point mean.', '',
             '| Arm | Part of the plan | Seeds | Average success | Steps to 50% | Steps to 90% | Success @1M | Teacher share 0-100k / all |',
@@ -164,7 +191,7 @@ def main():
                 d = [data[a][s][key] - data[b][s][key] for s in seeds]
                 cells += [spread(d, '{:+.3f}').replace('± +', '± '), '{} of {}'.format(sum(x > 1e-9 for x in d), len(d))]
             text.append('| {} | {} − {} | {} |'.format(question, ARMS[a][0], ARMS[b][0], ' | '.join(cells)))
-    missing = ['{} ({}/5)'.format(ARMS[a][0], len(data[a])) for a in ARMS if len(data[a]) < 5]
+    missing = ['{} ({}/5)'.format(ARMS[a][0], len(data[a])) for a in arms if len(data[a]) < 5]
     text += ['', 'Incomplete arms: ' + (', '.join(missing) if missing else 'none') + '.', '', '![curves](fig_exp2.png)', '', '![overview](fig_exp2_overview.png)']
     (out / 'summary.md').write_text('\n'.join(text) + '\n', encoding='utf-8')
 
@@ -198,7 +225,7 @@ def main():
         axis.set_title('({}) {}'.format('abc'[index], title), fontsize=12)
         axis.legend(loc='upper center', bbox_to_anchor=(.5, -.15), ncol=2, frameon=False, fontsize=9)
     axes[0][0].set_ylabel('Success rate (learner only)')
-    figure.suptitle('Experiment 2 | FetchPush | Mean ± sample SD | Trailing 5 evaluations per seed', fontsize=13, y=.99)
+    figure.suptitle('Experiment 2 | FetchPush | ' + TEACHER.capitalize() + ' teacher | Mean ± sample SD | Trailing 5 evaluations per seed', fontsize=13, y=.99)
     figure.subplots_adjust(wspace=.14, top=.86)
     save(figure, out / 'fig_exp2')
     overview(data, done, out)

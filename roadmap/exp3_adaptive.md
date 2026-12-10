@@ -163,14 +163,23 @@ z_t=z_{e,\lfloor t/k\rfloor}
 ```
 
 ```math
-G=\frac{1}{|\mathcal D|}\sum_{(e,j)\in\mathcal D}\frac{z_{e,j}-\lambda}{\lambda(1-\lambda)}\cdot\frac{\hat A_{e,j}}{\sigma}\;-\;c_E
+\bar a_T=\frac{1}{|\mathcal D_T|}\sum_{(e,j)\in\mathcal D_T}\hat A_{e,j},
+\qquad
+\bar a_L=\frac{1}{|\mathcal D_L|}\sum_{(e,j)\in\mathcal D_L}\hat A_{e,j}
 ```
+
+```math
+G=\frac{\bar a_T-\bar a_L}{\sigma}\;-\;c_E
+```
+
+$`\mathcal D_T`$、$`\mathcal D_L`$ 是 $`\mathcal D`$ 裡老師區塊（$`z_{e,j}=1`$）和學生區塊（$`z_{e,j}=0`$）的集合。任一個是空的，或 $`\sigma = 0`$，這次就不更新。
 
 ```math
 \lambda\leftarrow\mathrm{clip}\big(\lambda+\eta\,G,\ 0,\ \lambda_{\max}\big)
 ```
 
-- **怎麼讀 $`G`$：** 因為 $`z`$ 與狀態無關，第一項的期望值等於 $`(\bar a_T-\bar a_L)/\sigma`$。$`\bar a_T`$ 是老師區塊的平均 advantage，$`\bar a_L`$ 是學生區塊的。所以老師區塊比學生區塊好超過 $`c_E\sigma`$ 時，$`\lambda`$ 上升；否則下降。
+- **怎麼讀 $`G`$：** 老師區塊的平均 advantage 比學生區塊高出超過 $`c_E\sigma`$ 時，$`\lambda`$ 上升；否則下降。
+- **為什麼不用原論文的寫法：** 原論文用 score function 的形式 $`\frac{1}{|\mathcal D|}\sum \frac{z-\lambda}{\lambda(1-\lambda)}\hat A`$。因為 $`z`$ 與狀態無關，它的期望值也等於 $`\bar a_T-\bar a_L`$（原論文 Prop. 1）。但它要求 $`\hat A`$ 的平均接近 0，這在原論文成立（$`V`$ 是混合策略的價值），在這裡不成立（$`V`$ 是學生的價值，前期 critic 也還不準）。2 萬步短測試中，$`\hat A`$ 的平均約為 $`-14`$（$`\sigma \approx 7.6`$），原寫法的 $`G`$ 會跟著「這一批剛好抽到幾成老師區塊」大幅擺動：老師區塊佔 42% 時 $`G \approx 0.70`$，佔 51% 時 $`G \approx 0.02`$，佔 55% 時 $`G \approx -0.28`$。實際記錄到的是 $`0.019`$，但老師區塊其實明顯比較好（$`-12.0`$ 對 $`-16.8`$，差 $`0.63\sigma`$，應該讓 $`\lambda`$ 上升）。改用組平均相減後 $`G \approx 0.33`$，而且不受這個比例、也不受 $`\hat A`$ 整體偏移的影響。
 - **暖身期不更新 $`\lambda`$。** critic 開始更新之前（replay 超過 10,240 筆，約 5,000 步），$`V`$ 是隨機初始化的網路，$`\hat A`$ 只是雜訊；這時若只剩價格項 $`-c_E`$ 在作用，$`\lambda`$ 會無緣無故往下掉。所以 critic 第一次更新之後，再收滿 $`U`$ 個 episode，才開始更新 $`\lambda`$；在那之前 $`\lambda = \lambda_0`$。
 - **$`\lambda`$ 一旦變成 0 就固定在 0**，之後不再問老師。這時 $`(z-\lambda)/(\lambda(1-\lambda))`$ 沒有定義，而且原論文也是讓老師在 $`\lambda = 0`$ 時退場。
 - $`\lambda`$ 每 2,500 步才更新一次，50 萬步一共大約 200 次。照這個尺度，如果 $`G \approx -c_E = -0.3`$，$`\lambda`$ 從 0.5 降到 0 大約需要 56 次更新，也就是 14 萬步。
@@ -181,7 +190,8 @@ G=\frac{1}{|\mathcal D|}\sum_{(e,j)\in\mathcal D}\frac{z_{e,j}-\lambda}{\lambda(
 |---|---|---|
 | 學生演算法 | PPO（on-policy） | TD3（off-policy）。$`\lambda`$ 的梯度只和 $`z`$ 的抽樣有關，不受學生演算法影響 |
 | $`V`$ | 混合策略的 value | 學生的 value，$`\min_m Q_m(x, \pi_\phi(x))`$ |
-| 梯度尺度 | $`\hat A`$ 不正規化，價格是 $`c_E\sigma`$ | $`\hat A/\sigma`$，價格是 $`c_E`$。等價於把學習率除以 $`\sigma`$，讓 $`\eta`$ 不受 reward 尺度影響 |
+| 梯度估計 | score function：$`\frac{z-\lambda}{\lambda(1-\lambda)}\hat A`$ 的平均 | 老師、學生區塊的組平均相減 $`\bar a_T-\bar a_L`$（期望值相同，見 §2.3） |
+| 梯度尺度 | $`\hat A`$ 不正規化，價格是 $`c_E\sigma`$ | 除以 $`\sigma`$，價格是 $`c_E`$。等價於把學習率除以 $`\sigma`$，讓 $`\eta`$ 不受 reward 尺度影響 |
 | $`k`$ | 100（DMC 一個 episode 1000 步）／30（MiniGrid） | 10、25、50（一個 episode 50 步） |
 | 老師的資料 | PPO 用不到，需要模仿項把它用回來 | 直接進 replay 訓練 critic 和 actor，所以主要版設 $`c_I = 0`$ |
 
@@ -278,7 +288,7 @@ Exp 2 的 Random 30–70% 是用舊版程式跑的。依程式邏輯，新版在
 
 ### 第一階段：54% 老師，50 萬步，5 seeds
 
-一次最多同時跑 8 組，分三批。
+每個啟動器最多同時跑 8 個 worker，每張 GPU 各有一個鎖，所以兩張 GPU 可以同時各跑一批（共 16 個 worker，約為 CPU 的上限）。**第一批和第二批可以同時開**（GPU 0、GPU 1），第三批要等第一批跑完。
 
 **第一批（8 組）**：隨機前緣加上兩個主要方法，跑完就能回答 Q1。
 
@@ -464,8 +474,8 @@ $`\gamma`$ 直接讀設定檔的 `target.gamma`（0.98）。
 python -m unittest repro.test_execution                                  # 1. 實驗機器上，全部通過
 scripts/run_exp3.sh --teacher teachers/medium.npz --arms R60,A1,E1 \
     --seeds 0 --stage short --run-root /tmp/exp3-short                    # 2. 2 萬步檢查 λ、p、N^T 的記錄
-scripts/run_exp3.sh --teacher teachers/medium.npz --batch 1               # 3. 第一批
-scripts/run_exp3.sh --teacher teachers/medium.npz --batch 2               # 4. 第二批
+LAB_GPU_INDEX=0 scripts/run_exp3.sh --teacher teachers/medium.npz --batch 1   # 3. 第一批（GPU 0）
+LAB_GPU_INDEX=1 scripts/run_exp3.sh --teacher teachers/medium.npz --batch 2   # 4. 第二批（GPU 1，可同時）
 scripts/run_exp3.sh --teacher teachers/medium.npz --batch 3               # 5. 第三批（自動對齊 C2、C3 的預算）
 python experiments/exp3_results.py --root $SPRED_OUTPUT_ROOT/exp3-medium --out assets/exp3/medium
 scripts/run_exp3.sh --teacher teachers/weak.npz --batch 1                 # 6. 第二階段
@@ -474,7 +484,21 @@ python experiments/exp3_results.py --root $SPRED_OUTPUT_ROOT/exp3-weak --out ass
     --learner-root $SPRED_OUTPUT_ROOT/exp3-medium --steps 1000000
 ```
 
-每次啟動前加 `--validate-only` 可以只列出各組的參數、不開始訓練。用 `LAB_GPU_INDEX=1` 指定 GPU，和 Exp 2 一樣。
+長時間的批次在 server 上用 `nohup ... > ~/xxx.log 2>&1 &` 執行。每次啟動前加 `--validate-only` 可以只列出各組的參數、不開始訓練。用 `LAB_GPU_INDEX=1` 指定 GPU，和 Exp 2 一樣。
+
+---
+
+### 8.5 2 萬步短測試紀錄（2026-12-10，GPU 0，seed 0）
+
+| 組 | 老師比例 | $`N^T`$ | 老師詢問次數 | 其他 |
+|---|---|---|---|---|
+| R60 | 0.601 | 12,024 | 12,024 | |
+| A1 | 0.520 | 10,400 | 10,400 | $`\lambda = 0.470`$，更新 5 次；$`\bar a_T = -12.04`$、$`\bar a_L = -16.78`$、$`\sigma = 7.58`$；舊寫法 $`G = 0.019`$ |
+| E1 | 0.476 | 9,523 | 9,523 | $`p = 0.478`$（含探測 episode 的平均）、$`\bar s = 0.005`$、探測 episode 80 個 |
+
+- 三組的老師詢問次數都等於 $`N^T`$；R60 的比例符合 0.6；E1 的 $`p`$ 符合 $`0.6\times(1-\bar s)\times(1-1/M)\approx 0.478`$。
+- A1 的 $`\lambda`$ 更新了 5 次，符合暖身規則（critic 約在第 5,100 步開始更新，之後每 50 個 episode 更新一次）。
+- 發現 score function 形式的 $`G`$ 不穩定，已改成組平均相減（§2.3）。改完後要再跑一次 A1 的短測試確認。
 
 ---
 

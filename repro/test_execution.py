@@ -256,6 +256,23 @@ class AdaptiveTests(unittest.TestCase):
         self.assertLess(aeg_gradient(z, -better, .5, 0.)[0], 0)
         self.assertAlmostEqual(aeg_gradient(z, better, .5, 0.)[0] - aeg_gradient(z, better, .5, .3)[0], .3)
         self.assertIsNone(aeg_gradient(z, np.zeros(len(z)), .5, .3)[0])
+        # A constant in A (a biased V) and the sampled share of teacher blocks do not move G.
+        self.assertAlmostEqual(aeg_gradient(z, better - 14., .5, .3)[0], aeg_gradient(z, better, .5, .3)[0])
+        self.assertAlmostEqual(aeg_gradient(z, better, .3, .3)[0], aeg_gradient(z, better, .5, .3)[0])
+        self.assertIsNone(aeg_gradient(np.ones(10), np.arange(10.), .5, .3)[0])  # no learner block
+        self.assertRaises(ValueError, aeg_gradient, z, better, 0., .3)
+
+    def test_aeg_gradient_matches_the_20k_check(self):
+        # Logged in the 20k-step check (A1, seed 0): teacher blocks -12.04, learner blocks -16.78, SD 7.58.
+        from repro.execution import aeg_gradient
+        rng = np.random.default_rng(0)
+        z = (rng.random(100) < .47).astype(float)
+        noise = rng.normal(0, 1, 100)
+        noise = (noise - noise[z == 1].mean() * (z == 1) - noise[z == 0].mean() * (z == 0))
+        adv = np.where(z == 1, -12.036, -16.779) + 7. * noise
+        g, sigma = aeg_gradient(z, adv, .47, .3)
+        self.assertAlmostEqual(g, (-12.036 + 16.779) / sigma - .3)
+        self.assertGreater(g, 0)  # teacher blocks clearly better: lambda should rise
 
     def test_aeg_lambda_moves_with_the_teacher(self):
         # Teacher blocks earn 0 per step, learner blocks -1: lambda rises to lambda_max.

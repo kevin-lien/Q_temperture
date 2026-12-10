@@ -1,10 +1,11 @@
 """Experiment 3 launcher: adaptive teacher share, no fixed demos (roadmap/exp3_adaptive.md).
 
 One arm = one row of the design (R10..R70, A0..A5, C1..C3, E1..E4) x seeds. Runs up to
---max-concurrent serial (num_envs=1) workers on one GPU, seed-major order.
+--max-concurrent serial (num_envs=1) workers on one GPU, seed-major order. Each GPU has its
+own lock, so two launchers (one per GPU) can run different batches at the same time.
 
-  scripts/run_exp3.sh --teacher teachers/medium.npz --batch 1      # R10-R70, A1, E1
-  scripts/run_exp3.sh --teacher teachers/medium.npz --batch 2      # A0, A2-A4, C1, E2-E4
+  LAB_GPU_INDEX=0 scripts/run_exp3.sh --teacher teachers/medium.npz --batch 1   # R10-R70, A1, E1
+  LAB_GPU_INDEX=1 scripts/run_exp3.sh --teacher teachers/medium.npz --batch 2   # A0, A2-A4, C1, E2-E4 (same time)
   scripts/run_exp3.sh --teacher teachers/medium.npz --batch 3      # A5, C2, C3 (needs batch 1)
   scripts/run_exp3.sh --teacher teachers/weak.npz --batch 1        # phase 2
   scripts/run_exp3.sh --teacher teachers/medium.npz --arms R60 --seeds 0 --stage short --validate-only
@@ -236,7 +237,8 @@ def main():
         parser.error('Selected GPU already runs compute processes ({}); pass --allow-busy-gpu'.format('; '.join(busy)))
     implementation = implementation_manifest(ROOT)
     out_root.mkdir(parents=True, exist_ok=True)
-    lock_path = Path(os.environ['SPRED_OUTPUT_ROOT']) / 'selected-gpu.lock'
+    # One launcher per GPU: GPU 0 and GPU 1 can each run a batch (8 + 8 workers, the CPU limit of 16).
+    lock_path = Path(os.environ['SPRED_OUTPUT_ROOT']) / 'selected-gpu-{}.lock'.format(uuid)
     with lock_path.open('a') as lock:
         try:
             fcntl.flock(lock, fcntl.LOCK_EX | fcntl.LOCK_NB)

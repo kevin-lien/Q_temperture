@@ -128,19 +128,27 @@ def block_advantages(values, rewards, block_size, gamma):
 
 
 def aeg_gradient(z, advantages, lam, price):
-    """G = mean((z - lam) / (lam (1 - lam)) * A / sigma) - c_E, sigma = sample SD of A.
+    """G = (mean teacher-block A - mean learner-block A) / sigma - c_E, sigma = sample SD of A.
 
-    Its first term estimates (mean teacher-block A - mean learner-block A) / sigma.
-    Returns (G, sigma); G is None when sigma is zero or undefined.
+    This is the right-hand side of Prop. 1 of the AEG paper estimated with group means. The
+    paper's score-function form mean((z - lam) / (lam (1 - lam)) * A) has the same expectation,
+    but A here is not centred (V is the learner's value, not the mixture's), so that form swings
+    with the sampled share of teacher blocks: in the 20k-step check a 4-point change of that share
+    moved G by about 0.3. Group means do not depend on the share and ignore any constant in A.
+    Returns (G, sigma); G is None when sigma is zero or a group is empty. `lam` is kept for the
+    interface and checked only.
     """
     z, advantages = np.asarray(z, dtype=np.float64), np.asarray(advantages, dtype=np.float64)
-    if len(advantages) < 2:
+    if not 0 < lam < 1:
+        raise ValueError('lambda must be inside (0, 1) for an update')
+    teacher, learner = z == 1, z == 0
+    if len(advantages) < 2 or not teacher.any() or not learner.any():
         return None, float('nan')
     sigma = float(advantages.std(ddof=1))
     if not np.isfinite(sigma) or sigma <= 1e-8:
         return None, sigma
-    score = (z - lam) / (lam * (1.0 - lam))
-    return float(np.mean(score * advantages / sigma) - price), sigma
+    gap = advantages[teacher].mean() - advantages[learner].mean()
+    return float(gap / sigma - price), sigma
 
 
 def load_schedule(path, bin_steps=10000, total_steps=1000000):
@@ -228,7 +236,7 @@ class ActionSelector:
         if self.mode == 'aeg':
             info.update(lambda0=self.lambda0, lambda_max=self.lambda_max, lambda_lr=self.lambda_lr,
                         price=self.price, update_episodes=self.update_episodes, gamma=self.gamma,
-                        value='min_twin_q_of_learner_action', gradient='advantage_over_sample_sd_minus_price')
+                        value='min_twin_q_of_learner_action', gradient='group_mean_gap_over_sample_sd_minus_price')
         if self.mode == 'ema':
             info.update(probe_every=self.probe_every, ema_alpha=self.ema_alpha, p0=self.p0,
                         ema_form=self.ema_form, teacher_success=self.teacher_success)

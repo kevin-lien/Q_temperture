@@ -172,7 +172,10 @@ z_t=z_{e,\lfloor t/k\rfloor}
 G=\frac{\bar a_T-\bar a_L}{\sigma}\;-\;c_E
 ```
 
-$`\mathcal D_T`$、$`\mathcal D_L`$ 是 $`\mathcal D`$ 裡老師區塊（$`z_{e,j}=1`$）和學生區塊（$`z_{e,j}=0`$）的集合。任一個是空的，或 $`\sigma = 0`$，這次就不更新。
+$`\mathcal D_T`$、$`\mathcal D_L`$ 是 $`\mathcal D`$ 裡老師區塊（$`z_{e,j}=1`$）和學生區塊（$`z_{e,j}=0`$）的集合。
+
+- **$`\mathcal D_T`$ 是空的**（$`\lambda`$ 已經很小，這一批剛好沒抽到老師區塊）：令 $`G = -c_E`$，只剩價格，讓老師繼續退場。否則 $`\lambda`$ 會卡在略大於 0 的地方，很久才更新一次。
+- **$`\mathcal D_L`$ 是空的，或 $`\sigma = 0`$**：這次不更新。因為 $`\lambda_{\max} = 0.7 < 1`$，實際上幾乎不會發生。
 
 ```math
 \lambda\leftarrow\mathrm{clip}\big(\lambda+\eta\,G,\ 0,\ \lambda_{\max}\big)
@@ -498,7 +501,13 @@ python experiments/exp3_results.py --root $SPRED_OUTPUT_ROOT/exp3-weak --out ass
 
 - 三組的老師詢問次數都等於 $`N^T`$；R60 的比例符合 0.6；E1 的 $`p`$ 符合 $`0.6\times(1-\bar s)\times(1-1/M)\approx 0.478`$。
 - A1 的 $`\lambda`$ 更新了 5 次，符合暖身規則（critic 約在第 5,100 步開始更新，之後每 50 個 episode 更新一次）。
-- 發現 score function 形式的 $`G`$ 不穩定，已改成組平均相減（§2.3）。改完後要再跑一次 A1 的短測試確認。
+- 發現 score function 形式的 $`G`$ 不穩定，已改成組平均相減（§2.3）。改完後重跑 A1 短測試：$`\bar a_T = -11.66`$、$`\bar a_L = -16.66`$、$`\sigma = 7.72`$，$`G = 0.349`$，$`\lambda`$ 升到 0.516，方向正確。
+
+### 8.6 第一次正式開跑中止（2026-12-10 21:12）
+
+- 第一階段第一批、第二批 20:53 開跑。A4（$`k = 10`$）seed 0 在 21.6 萬步出錯：$`\lambda`$ 已經很小，一批 250 個區塊裡沒有抽到任何老師區塊，`exec/adv_teacher_mean` 和 `exec/lambda_grad` 被記成 NaN，而 `metrics.jsonl` 是嚴格 JSON，不接受 NaN，所以整個 run 停止。其他 AEG 組在 $`\lambda`$ 變小時也會遇到同樣問題。
+- 修正：(1) 記錄裡只放有限的數字；(2) 沒有老師區塊時 $`G = -c_E`$（§2.3）。新增單元測試重現這個情況。
+- 為了讓所有 run 用同一版程式，兩批都停掉、舊結果移到 `artifacts/exp3-medium-aborted-20261210`，改完後從頭重跑。
 
 ---
 

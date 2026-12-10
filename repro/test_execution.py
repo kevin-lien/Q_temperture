@@ -260,6 +260,7 @@ class AdaptiveTests(unittest.TestCase):
         self.assertAlmostEqual(aeg_gradient(z, better - 14., .5, .3)[0], aeg_gradient(z, better, .5, .3)[0])
         self.assertAlmostEqual(aeg_gradient(z, better, .3, .3)[0], aeg_gradient(z, better, .5, .3)[0])
         self.assertIsNone(aeg_gradient(np.ones(10), np.arange(10.), .5, .3)[0])  # no learner block
+        self.assertEqual(aeg_gradient(np.zeros(10), np.arange(10.), .05, .3)[0], -.3)  # no teacher block
         self.assertRaises(ValueError, aeg_gradient, z, better, 0., .3)
 
     def test_aeg_gradient_matches_the_20k_check(self):
@@ -294,6 +295,16 @@ class AdaptiveTests(unittest.TestCase):
         m = down.metrics()
         self.assertEqual(m['exec/lambda'], 0.)
         self.assertGreater(m['exec/lambda_updates'], 0)
+
+    def test_aeg_small_lambda_keeps_strict_json_metrics(self):
+        # A4 seed 0 stopped at 216k: a batch without teacher blocks logged NaN, which strict JSON refuses.
+        selector = ActionSelector('aeg', FakeTeacher(), seed=0, block_size=10, update_episodes=5,
+                                  lambda0=.02, lambda_max=.7)
+        rng = np.random.default_rng(0)
+        for _ in range(300):
+            run_episode(selector, reward_fn=lambda z: float(rng.normal()))
+            json.dumps(selector.metrics(), allow_nan=False)
+        self.assertEqual(selector.lam, 0.)  # no teacher blocks -> price only -> the teacher leaves
 
     def test_aeg_warmup_and_price_alone(self):
         # Before the first critic update lambda never moves, whatever the rewards.

@@ -135,16 +135,20 @@ def aeg_gradient(z, advantages, lam, price):
     but A here is not centred (V is the learner's value, not the mixture's), so that form swings
     with the sampled share of teacher blocks: in the 20k-step check a 4-point change of that share
     moved G by about 0.3. Group means do not depend on the share and ignore any constant in A.
-    Returns (G, sigma); G is None when sigma is zero or a group is empty. `lam` is kept for the
-    interface and checked only.
+    No teacher block in the batch (lambda already small): G = -c_E, the price alone, so the
+    teacher keeps leaving instead of lambda freezing just above 0. No learner block (cannot
+    happen with lambda_max < 1 and enough blocks) or sigma = 0: G is None, no update.
+    Returns (G, sigma). `lam` is kept for the interface and checked only.
     """
     z, advantages = np.asarray(z, dtype=np.float64), np.asarray(advantages, dtype=np.float64)
     if not 0 < lam < 1:
         raise ValueError('lambda must be inside (0, 1) for an update')
     teacher, learner = z == 1, z == 0
-    if len(advantages) < 2 or not teacher.any() or not learner.any():
+    if len(advantages) < 2 or not learner.any():
         return None, float('nan')
     sigma = float(advantages.std(ddof=1))
+    if not teacher.any():
+        return -float(price), sigma
     if not np.isfinite(sigma) or sigma <= 1e-8:
         return None, sigma
     gap = advantages[teacher].mean() - advantages[learner].mean()
@@ -372,12 +376,14 @@ class ActionSelector:
             return
         z, adv = np.asarray(self.aeg_z), np.asarray(self.aeg_adv)
         gradient, sigma = aeg_gradient(z, adv, self.lam, self.price)
-        self.last_update = {
-            'exec/adv_teacher_mean': float(adv[z == 1].mean()) if (z == 1).any() else float('nan'),
-            'exec/adv_learner_mean': float(adv[z == 0].mean()) if (z == 0).any() else float('nan'),
-            'exec/adv_std': sigma,
-            'exec/lambda_grad': float('nan') if gradient is None else gradient,
-        }
+        # Only finite numbers: metrics.jsonl is strict JSON (a NaN here stopped A4 seed 0 at 216k).
+        update = {'exec/adv_teacher_blocks': int((z == 1).sum()), 'exec/adv_learner_blocks': int((z == 0).sum()),
+                  'exec/adv_std': sigma, 'exec/lambda_grad': gradient}
+        if (z == 1).any():
+            update['exec/adv_teacher_mean'] = float(adv[z == 1].mean())
+        if (z == 0).any():
+            update['exec/adv_learner_mean'] = float(adv[z == 0].mean())
+        self.last_update = {k: v for k, v in update.items() if v is not None and np.isfinite(v)}
         if gradient is not None:
             self.lam = float(np.clip(self.lam + self.lambda_lr * gradient, 0.0, self.lambda_max))
             self.lambda_updates += 1
@@ -402,7 +408,7 @@ class ActionSelector:
             if self.mode == 'ema':
                 values.update({'exec/student_success_ema': self.success_ema, 'exec/probe_episodes': self.probes})
             self._rates = []
-            return values
+            return {k: v for k, v in values.items() if np.isfinite(v)}
         if self._window:
             means = np.concatenate(self._window, axis=1).mean(axis=1)
             values.update(zip(('exec/teacher_fraction', 'exec/q_gap_mean', 'exec/q_gap_abs_mean',

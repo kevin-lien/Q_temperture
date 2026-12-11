@@ -7,7 +7,9 @@ own lock, so two launchers (one per GPU) can run different batches at the same t
   LAB_GPU_INDEX=0 scripts/run_exp3.sh --teacher teachers/medium.npz --batch 1   # R10-R70, A1, E1
   LAB_GPU_INDEX=1 scripts/run_exp3.sh --teacher teachers/medium.npz --batch 2   # A0, A2-A4, C1, E2-E4 (same time)
   scripts/run_exp3.sh --teacher teachers/medium.npz --batch 3      # A5, C2, C3 (needs batch 1)
-  scripts/run_exp3.sh --teacher teachers/weak.npz --batch 1        # phase 2
+  scripts/run_exp3.sh --teacher teachers/medium.npz --batch 4      # A6 (AEG k=1), added after phase 1
+  LAB_GPU_INDEX=0 scripts/run_exp3.sh --teacher teachers/weak.npz --batch 1   # phase 2: R10-R70, E1, E2
+  LAB_GPU_INDEX=1 scripts/run_exp3.sh --teacher teachers/weak.npz --batch 2   # phase 2: E3, A4, A6, C1, C4
   scripts/run_exp3.sh --teacher teachers/medium.npz --arms R60 --seeds 0 --stage short --validate-only
 
 C2 and C3 get T_d from the finished E1 and A1 runs of the same run root:
@@ -51,9 +53,15 @@ ARMS = {
     'A4': ('AEG k=10', 'aeg', EXEC_CFG, ['--block-size', '10', '--price', '0.3'] + AEG),
     'A5': ('AEG k=25 + imitation', 'aeg', IMITATE_CFG,
            ['--block-size', '25', '--price', '0.3', '--imitate', '--imitation-window', '50'] + AEG),
+    # Added after phase 1: AEG without blocks, to separate the lambda rule from block execution.
+    'A6': ('AEG k=1', 'aeg', EXEC_CFG, ['--block-size', '1', '--price', '0.3'] + AEG),
     'C1': ('Block random 60% k=25', 'block_random', EXEC_CFG, ['--block-size', '25', '--probability', '0.6']),
     'C2': ('Linear decay (per step), E1 budget', 'linear', EXEC_CFG, []),
     'C3': ('Linear decay (k=25), A1 budget', 'linear', EXEC_CFG, ['--block-size', '25']),
+    # Added after phase 1: C2's schedule from the medium teacher, reused unchanged (does a tuned
+    # fixed schedule transfer to another teacher?). T_d = 239,467 from the medium E1 budget.
+    'C4': ('Linear decay, medium-teacher T_d (transfer)', 'linear', EXEC_CFG,
+           ['--probability', '0.6', '--decay-steps', '239467']),
     'E1': ('EMA linear p0=0.6', 'ema', EXEC_CFG, ['--ema-form', 'linear', '--p0', '0.6'] + EMA),
     'E2': ('EMA teacher-relative p0=0.6', 'ema', EXEC_CFG, ['--ema-form', 'teacher', '--p0', '0.6'] + EMA),
     'E3': ('EMA square p0=0.6', 'ema', EXEC_CFG, ['--ema-form', 'square', '--p0', '0.6'] + EMA),
@@ -65,11 +73,14 @@ FULL_BUDGET = {'A0'}  # Learner only runs the whole stage budget (1M) and serves
 BATCHES = {
     'medium': {1: ['R10', 'R20', 'R30', 'R50', 'R60', 'R70', 'A1', 'E1'],
                2: ['A0', 'A2', 'A3', 'A4', 'C1', 'E2', 'E3', 'E4'],
-               3: ['A5', 'C2', 'C3']},
-    'weak': {1: ['R10', 'R20', 'R30', 'R50', 'R60', 'R70', 'A1', 'E1'],
-             2: ['E2', 'C1']},  # plus the best other phase-1 arm, given with --arms
+               3: ['A5', 'C2', 'C3'],
+               4: ['A6']},                      # added after phase 1
+    # Phase 2 (decided after phase 1): 500k steps like phase 1; A1 dropped, A4 (best AEG),
+    # A6 (AEG k=1) and C4 (medium schedule reused) added. A0 comes from the medium run root.
+    'weak': {1: ['R10', 'R20', 'R30', 'R50', 'R60', 'R70', 'E1', 'E2'],
+             2: ['E3', 'A4', 'A6', 'C1', 'C4']},
 }
-STEPS = {'medium': 500000, 'weak': 1000000}
+STEPS = {'medium': 500000, 'weak': 500000}
 DEFAULT_SEEDS = (0, 1, 2, 3, 4)
 MAX_ALLOWED_CONCURRENT = 8
 TAIPEI_TZ = timezone(timedelta(hours=8))

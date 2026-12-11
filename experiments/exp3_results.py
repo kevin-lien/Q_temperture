@@ -2,7 +2,7 @@
 
   python experiments/exp3_results.py --root $SPRED_OUTPUT_ROOT/exp3-medium --out assets/exp3/medium
   python experiments/exp3_results.py --root $SPRED_OUTPUT_ROOT/exp3-weak --out assets/exp3/weak \
-      --learner-root $SPRED_OUTPUT_ROOT/exp3-medium --steps 1000000
+      --learner-root $SPRED_OUTPUT_ROOT/exp3-medium
 
 Writes summary.md, per_seed.csv, fig_frontier.png, fig_curves.png (success vs training steps
 and vs teacher steps N^T) and fig_share.png (lambda / p / teacher fraction over training).
@@ -22,16 +22,17 @@ import numpy as np
 
 EVAL_EVERY = 5000
 RANDOM = ['R10', 'R20', 'R30', 'R50', 'R60', 'R70']
-ORDER = ['A0'] + RANDOM + ['C1', 'C2', 'C3', 'A1', 'A2', 'A3', 'A4', 'A5', 'E1', 'E2', 'E3', 'E4']
+ORDER = ['A0'] + RANDOM + ['C1', 'C2', 'C3', 'C4', 'A1', 'A2', 'A3', 'A4', 'A5', 'A6', 'E1', 'E2', 'E3', 'E4']
 LABELS = {
     'A0': 'Learner only', 'R10': 'Random 10%', 'R20': 'Random 20%', 'R30': 'Random 30%', 'R50': 'Random 50%',
     'R60': 'Random 60%', 'R70': 'Random 70%', 'C1': 'Block random 60% (k=25)',
     'C2': 'Linear decay, E1 budget', 'C3': 'Linear decay (k=25), A1 budget',
+    'C4': 'Linear decay, medium T_d (transfer)', 'A6': 'AEG k=1',
     'A1': 'AEG k=25', 'A2': 'AEG k=50', 'A3': 'AEG k=25, no price', 'A4': 'AEG k=10', 'A5': 'AEG k=25 + imitation',
     'E1': 'EMA linear p0=0.6', 'E2': 'EMA teacher-relative', 'E3': 'EMA square', 'E4': 'EMA linear p0=0.8',
 }
 BLUES = ['#c6dbef', '#9ecae1', '#6baed6', '#3182bd', '#08519c', '#08306b']
-COLOURS = {'A0': '#898781', **dict(zip(RANDOM, BLUES)), 'C1': '#2a78d6', 'C2': '#b0b0b0', 'C3': '#707070',
+COLOURS = {'A0': '#898781', **dict(zip(RANDOM, BLUES)), 'C1': '#2a78d6', 'C2': '#b0b0b0', 'C3': '#707070', 'C4': '#3c3c3c', 'A6': '#7a1f0e',
            'A1': '#eb6834', 'A2': '#f4a261', 'A3': '#c0392b', 'A4': '#e9c46a', 'A5': '#8e44ad',
            'E1': '#1baf7a', 'E2': '#2a9d8f', 'E3': '#57cc99', 'E4': '#0b6e4f'}
 # (question, a, b): paired difference a - b on the same seed
@@ -44,6 +45,9 @@ PAIRS = [
     ('Q5 block length 10 vs 25', 'A4', 'A1'),
     ('Q6 AEG vs EMA', 'A1', 'E1'),
     ('Q7 imitation on teacher blocks', 'A5', 'A1'),
+    ('Q9 AEG without blocks vs EMA', 'A6', 'E1'),
+    ('Q9 AEG k=1 vs k=10', 'A6', 'A4'),
+    ('Q10 adaptive vs transferred fixed schedule', 'E1', 'C4'),
     ('Teacher execution vs none', 'R60', 'A0'),
 ]
 # Two-sided 95% t quantiles by degrees of freedom
@@ -327,7 +331,7 @@ def main():
     for arm in ORDER:
         if arm not in runs or arm in RANDOM or arm == 'A0':
             continue
-        key = 'exec/lambda' if arm.startswith('A') else ('exec/p' if arm[0] in 'E' or arm == 'C2' else 'exec/lambda')
+        key = 'exec/lambda' if arm.startswith('A') else ('exec/p' if arm[0] in 'E' or arm in ('C2', 'C4') else 'exec/lambda')
         series = [r['share'].get(key, {}) for r in runs[arm].values()]
         common = sorted(set.intersection(*[set(s) for s in series])) if all(series) else []
         if not common:

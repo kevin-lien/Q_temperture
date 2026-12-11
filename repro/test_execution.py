@@ -319,6 +319,16 @@ class AdaptiveTests(unittest.TestCase):
             run_episode(selector, reward_fn=lambda z: float(rng.normal()))
         self.assertLess(selector.lam, .5)
 
+    def test_aeg_without_blocks(self):
+        # A6: k = 1, a fresh draw every step; lambda still learns from per-step advantages.
+        selector = ActionSelector('aeg', FakeTeacher(), seed=3, block_size=1, update_episodes=5, price=.3)
+        z = run_episode(selector)
+        self.assertTrue(0 < z.sum() < H)
+        for _ in range(200):
+            run_episode(selector, reward_fn=lambda used: 0. if used else -1.)
+        self.assertAlmostEqual(selector.lam, .7)
+        json.dumps(selector.metrics(), allow_nan=False)
+
     def test_aeg_validates(self):
         self.assertRaises(ValueError, ActionSelector, 'aeg', FakeTeacher())
         self.assertRaises(ValueError, ActionSelector, 'aeg', FakeTeacher(), block_size=25, lambda0=.8)

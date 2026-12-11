@@ -1,0 +1,359 @@
+"""Single-run ManiSkill3 StackCube-v1 Experiment 2 (no-demo) worker."""
+from __future__ import annotations
+
+import argparse
+from datetime import datetime, timedelta, timezone
+import json
+import os
+from pathlib import Path
+import subprocess
+import sys
+import time
+
+import torch
+import wandb
+
+ROOT = Path(__file__).resolve().parents[1]
+if str(ROOT) not in sys.path:
+    sys.path.insert(0, str(ROOT))
+
+from experiments.maniskill_core import (
+    ActionSelector,
+    DEFAULT_CONTROL_MODE,
+    DEFAULT_ENV_ID,
+    DEFAULT_REWARD_MODE,
+    FrozenTeacher,
+    GPULabelBuffer,
+    GPUReplayBuffer,
+    TD3Agent,
+    evaluate_policy,
+    make_stackcube_env,
+    save_teacher_checkpoint,
+    seed_everything,
+)
+
+TAIPEI_TZ = timezone(timedelta(hours=8))
+
+
+def taipei_now() -> str:
+    return datetime.now(TAIPEI_TZ).isoformat(timespec="seconds")
+
+
+def git_commit() -> str:
+    try:
+        return subprocess.check_output(["git", "-C", str(ROOT), "rev-parse", "--short", "HEAD"], text=True).strip()
+    except Exception:
+        return "unknown"
+
+
+def write_json(path: Path, payload: dict) -> None:
+    path.parent.mkdir(parents=True, exist_ok=True)
+    tmp = path.with_suffix(path.suffix + ".tmp")
+    tmp.write_text(json.dumps(payload, indent=2) + "\n")
+    tmp.replace(path)
+
+
+def append_jsonl(path: Path, payload: dict) -> None:
+    path.parent.mkdir(parents=True, exist_ok=True)
+    with path.open("a") as stream:
+        stream.write(json.dumps(payload) + "\n")
+
+
+def main() -> None:
+    parser = argparse.ArgumentParser(description=__doc__)
+    parser.add_argument("--arm", required=True)
+    parser.add_argument("--label", required=True)
+    parser.add_argument("--mode", choices=("learner", "random", "hard", "soft"), required=True)
+    parser.add_argument("--probability", type=float, default=0.5)
+    parser.add_argument("--temperature", type=float, default=0.2)
+    parser.add_argument("--imitate", action="store_true")
+    parser.add_argument("--teacher", required=True)
+    parser.add_argument("--seed", type=int, required=True)
+    parser.add_argument("--out-dir", required=True)
+    parser.add_argument("--wandb-group", default="maniskill-stackcube-exp2-nodemo-5m")
+    parser.add_argument("--max-steps", type=int, default=5_000_000)
+    parser.add_argument("--num-envs", type=int, default=256)
+    parser.add_argument("--eval-envs", type=int, default=64)
+    parser.add_argument("--eval-episodes", type=int, default=128)
+    parser.add_argument("--eval-every", type=int, default=50_000)
+    parser.add_argument("--learning-starts", type=int, default=10_000)
+    parser.add_argument("--utd", type=float, default=0.125)
+    parser.add_argument("--batch-size", type=int, default=256)
+    parser.add_argument("--bc-batch-size", type=int, default=128)
+    parser.add_argument("--buffer-size", type=int, default=1_000_000)
+    parser.add_argument("--label-buffer-size", type=int, default=1_000_000)
+    parser.add_argument("--gamma", type=float, default=0.9)
+    parser.add_argument("--lr", type=float, default=3e-4)
+    parser.add_argument("--expl-noise", type=float, default=0.15)
+    parser.add_argument("--random-eps", type=float, default=0.2)
+    parser.add_argument("--no-cudagraph", action="store_true")
+    parser.add_argument("--hidden-dim", type=int, default=256)
+    parser.add_argument("--no-layer-norm", action="store_true")
+    parser.add_argument("--lambda1", type=float, default=1.0)
+    parser.add_argument("--lambda2", type=float, default=1.0)
+    parser.add_argument("--control-mode", default=DEFAULT_CONTROL_MODE)
+    parser.add_argument("--reward-mode", default=DEFAULT_REWARD_MODE)
+    args = parser.parse_args()
+
+    torch.set_float32_matmul_precision("high")
+    torch.backends.cuda.matmul.allow_tf32 = True
+    torch.backends.cudnn.allow_tf32 = True
+
+    device = torch.device("cuda:0" if torch.cuda.is_available() else "cpu")
+    seed_everything(args.seed)
+
+    out_dir = Path(args.out_dir).resolve()
+    out_dir.mkdir(parents=True, exist_ok=True)
+    metrics_path = out_dir / "metrics.jsonl"
+    progress_path = out_dir / "terminal-progress.jsonl"
+    run_json_path = out_dir / "run.json"
+
+    train_env = make_stackcube_env(
+        num_envs=args.num_envs,
+        seed=args.seed,
+        env_id=DEFAULT_ENV_ID,
+        control_mode=args.control_mode,
+        reward_mode=args.reward_mode,
+        ignore_terminations=True,
+    )
+    eval_env = make_stackcube_env(
+        num_envs=args.eval_envs,
+        seed=10_000 + args.seed * 100,
+        env_id=DEFAULT_ENV_ID,
+        control_mode=args.control_mode,
+        reward_mode=args.reward_mode,
+        ignore_terminations=True,
+    )
+
+    obs, _ = train_env.reset(seed=args.seed)
+    obs_dim = int(obs.shape[-1])
+    act_dim = int(train_env.single_action_space.shape[0])
+    hidden_dims = (args.hidden_dim, args.hidden_dim)
+
+    teacher = FrozenTeacher(args.teacher, device=device)
+    if teacher.actor.obs_dim != obs_dim or teacher.actor.act_dim != act_dim:
+        raise ValueError(
+            f"Teacher dims ({teacher.actor.obs_dim}, {teacher.actor.act_dim}) != env dims ({obs_dim}, {act_dim})"
+        )
+    if teacher.meta.get("control_mode") and teacher.meta["control_mode"] != args.control_mode:
+        raise ValueError(
+            f"Teacher control_mode {teacher.meta['control_mode']} != {args.control_mode}"
+        )
+
+    labels = (
+        GPULabelBuffer(args.label_buffer_size, obs_dim, act_dim, device=device, seed=args.seed)
+        if args.imitate
+        else None
+    )
+    selector = ActionSelector(
+        mode=args.mode,
+        teacher=teacher,
+        seed=args.seed,
+        probability=args.probability,
+        temperature=args.temperature,
+        label=args.label,
+        labels=labels,
+        device=device,
+    )
+
+    lambda2 = args.lambda2 if args.imitate else 0.0
+    agent = TD3Agent(
+        obs_dim=obs_dim,
+        act_dim=act_dim,
+        device=device,
+        hidden_dims=hidden_dims,
+        critic_layer_norm=not args.no_layer_norm,
+        actor_lr=args.lr,
+        critic_lr=args.lr,
+        gamma=args.gamma,
+        lambda1=args.lambda1,
+        lambda2=lambda2,
+        bc_batch_size=args.bc_batch_size,
+        live_labels=labels,
+        compile_updates=not args.no_cudagraph,
+    )
+    replay = GPUReplayBuffer(args.buffer_size, obs_dim, act_dim, device=device)
+
+    commit = git_commit()
+    started_at = taipei_now()
+    run = wandb.init(
+        project=os.environ.get("WANDB_PROJECT", "RL-finalproject"),
+        entity=os.environ.get("WANDB_ENTITY", "Brasil_volleyball"),
+        mode=os.environ.get("WANDB_MODE", "online"),
+        dir=os.environ.get("WANDB_DIR", "/tmp2/ronaldou/Q_temperture/artifacts/wandb"),
+        group=args.wandb_group,
+        job_type="train",
+        name=f"{args.label} s{args.seed}",
+        config={
+            **vars(args),
+            "lambda2_effective": lambda2,
+            "use_fixed_demos": False,
+            "env_id": DEFAULT_ENV_ID,
+            "obs_dim": obs_dim,
+            "act_dim": act_dim,
+            "execution_selection": selector.describe(),
+            "git_commit": commit,
+            "gpu_uuid": os.environ.get("CUDA_VISIBLE_DEVICES", ""),
+            "started_at_taipei": started_at,
+        },
+    )
+
+    run_state = {
+        "status": "running",
+        "arm": args.arm,
+        "label": args.label,
+        "seed": args.seed,
+        "env_id": DEFAULT_ENV_ID,
+        "control_mode": args.control_mode,
+        "reward_mode": args.reward_mode,
+        "use_fixed_demos": False,
+        "max_env_steps": args.max_steps,
+        "train_env_steps": 0,
+        "execution_selection": selector.describe(),
+        "lambda1": args.lambda1,
+        "lambda2": lambda2,
+        "gamma": args.gamma,
+        "utd": args.utd,
+        "num_envs": args.num_envs,
+        "eval_every": args.eval_every,
+        "eval_episodes": args.eval_episodes,
+        "git_commit": commit,
+        "gpu_uuid": os.environ.get("CUDA_VISIBLE_DEVICES", ""),
+        "wandb_url": run.url,
+        "started_at_taipei": started_at,
+        "command": sys.argv,
+    }
+    write_json(run_json_path, run_state)
+
+    updates_per_iter = max(2, int(round(args.num_envs * args.utd)) // 2 * 2)
+    eval_seed = 10_000 + args.seed * 100
+    env_steps = 0
+    next_eval = args.eval_every
+    t0 = time.perf_counter()
+    last_eval_t = t0
+    last_eval_steps = 0
+    last_progress_t = t0
+    last_eval_sr = None
+
+    try:
+        while env_steps < args.max_steps:
+            # Learner proposal (with Gaussian + epsilon-random exploration, clipped to [-1, 1]).
+            learner_act = agent.act(obs, expl_noise=args.expl_noise, random_eps=args.random_eps)
+            exec_act = selector.choose(agent.critic, obs, learner_act)
+
+            next_obs, rew, term, trunc, infos = train_env.step(exec_act)
+            dones = torch.logical_or(term, trunc)
+            real_next_obs = next_obs.clone()
+            if "final_observation" in infos and dones.any():
+                real_next_obs[dones] = infos["final_observation"][dones]
+            mask = 1.0 - term.float()
+            replay.add_batch(obs, exec_act, rew.float(), real_next_obs, mask)
+            obs = next_obs
+            env_steps += args.num_envs
+
+            need_eval = env_steps >= next_eval or env_steps >= args.max_steps
+            if env_steps >= args.learning_starts and replay.size >= args.batch_size:
+                if need_eval and updates_per_iter > 2:
+                    agent.update_many(replay, updates_per_iter - 2, args.batch_size, collect_metrics=False, log_grads=False)
+                    agent.update_many(replay, 2, args.batch_size, collect_metrics=True, log_grads=True)
+                else:
+                    agent.update_many(replay, updates_per_iter, args.batch_size, collect_metrics=need_eval, log_grads=need_eval)
+
+            now = time.perf_counter()
+            if need_eval:
+                ev = evaluate_policy(agent.actor, eval_env, args.eval_episodes, eval_seed=eval_seed)
+                sel_m = selector.metrics()
+                sps = (env_steps - last_eval_steps) / max(now - last_eval_t, 1e-6)
+                avg_sps = env_steps / max(now - t0, 1e-6)
+                last_eval_t = now
+                last_eval_steps = env_steps
+                last_eval_sr = ev["eval/success_rate"]
+
+                row = {
+                    "train_env_steps": env_steps,
+                    "perf/sps": sps,
+                    "perf/avg_sps": avg_sps,
+                    **ev,
+                    **sel_m,
+                    **agent.last_metrics,
+                }
+                append_jsonl(metrics_path, row)
+                wandb.log(row, step=env_steps)
+
+                append_jsonl(
+                    progress_path,
+                    {
+                        "timestamp": taipei_now(),
+                        "train_env_steps": env_steps,
+                        "sps": sps,
+                        "average_sps": avg_sps,
+                        "eval_success_rate": ev["eval/success_rate"],
+                        "eval_success_once": ev["eval/success_once"],
+                        "teacher_fraction": sel_m.get("exec/teacher_fraction", 0.0),
+                        "phase": "train",
+                    },
+                )
+                last_progress_t = now
+                next_eval += args.eval_every
+            elif now - last_progress_t >= 15.0:
+                avg_sps = env_steps / max(now - t0, 1e-6)
+                append_jsonl(
+                    progress_path,
+                    {
+                        "timestamp": taipei_now(),
+                        "train_env_steps": env_steps,
+                        "sps": avg_sps,
+                        "average_sps": avg_sps,
+                        "eval_success_rate": last_eval_sr,
+                        "phase": "warmup" if env_steps < args.learning_starts else "train",
+                    },
+                )
+                last_progress_t = now
+
+        save_teacher_checkpoint(
+            out_dir / "final_actor.pt",
+            agent.actor,
+            {
+                "arm": args.arm,
+                "label": args.label,
+                "seed": args.seed,
+                "train_env_steps": env_steps,
+                "final_eval_success_rate": last_eval_sr,
+                "env_id": DEFAULT_ENV_ID,
+                "control_mode": args.control_mode,
+                "reward_mode": args.reward_mode,
+                "wandb_url": run.url,
+                "saved_at_taipei": taipei_now(),
+            },
+        )
+        run_state.update(
+            {
+                "status": "completed",
+                "train_env_steps": env_steps,
+                "final_eval_success_rate": last_eval_sr,
+                "teacher_fraction_total": selector.teacher_total / max(selector.total, 1),
+                "teacher_queries_total": teacher.queries,
+                "elapsed_seconds": time.perf_counter() - t0,
+                "finished_at_taipei": taipei_now(),
+            }
+        )
+        write_json(run_json_path, run_state)
+    except Exception as exc:
+        run_state.update(
+            {
+                "status": "failed",
+                "train_env_steps": env_steps,
+                "error": repr(exc),
+                "failed_at_taipei": taipei_now(),
+            }
+        )
+        write_json(run_json_path, run_state)
+        raise
+    finally:
+        train_env.close()
+        eval_env.close()
+        run.finish()
+
+
+if __name__ == "__main__":
+    main()

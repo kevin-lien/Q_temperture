@@ -31,6 +31,7 @@ ARMS = (
     ('soft', 'Q-filter (soft, T=0.2) (no demo)', 'soft', 'configs/exp2/serial.yaml', ['--temperature', '0.2']),
     ('hard', 'Q-filter (hard) (no demo)', 'hard', 'configs/exp2/serial.yaml', []),
     ('bc', 'Live Q-filter BC (no demo)', 'learner', 'configs/exp2/serial-imitate.yaml', ['--imitate']),
+    ('bc_eq', 'Live Q-filter BC [1:1] (no demo)', 'learner', 'configs/exp2/serial-imitate-eq.yaml', ['--imitate']),
 )
 ARM_MAP = {a[0]: a for a in ARMS}
 DEFAULT_SEEDS = (0, 1, 2, 3, 4)

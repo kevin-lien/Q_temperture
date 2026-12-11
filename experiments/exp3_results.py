@@ -111,10 +111,13 @@ def fmt(m, h, scale=1.0, digits=3):
 
 
 def frontier(points):
-    """Lower-left envelope of (teacher steps, steps to 90%) of the random arms, sorted by x."""
-    pts = sorted(points)
+    """Pareto envelope of the random arms: (x = N^T to 90%, y = steps to 90%, arm), sorted by x.
+
+    Only arms whose every seed reached 90% are given here: a censored arm (e.g. R10) has no real
+    steps to 90%, and its stand-in value (the run length) must not shape the frontier.
+    """
     hull, best = [], float('inf')
-    for x, y, arm in pts:
+    for x, y, arm in sorted(points):
         if y < best:
             hull.append((x, y, arm))
             best = y
@@ -122,9 +125,101 @@ def frontier(points):
 
 
 def frontier_value(hull, x):
-    """Steps to 90% that the random frontier reaches with x teacher steps (step function)."""
-    reachable = [y for hx, y, _ in hull if hx <= x]
-    return min(reachable) if reachable else float('inf')
+    """Steps to 90% of the frontier at x teacher steps, by linear interpolation between its points.
+
+    None below the leftmost point (no random rate that reached 90% used that little teacher);
+    beyond the rightmost point the frontier stays at its best value.
+    """
+    if not hull or x < hull[0][0]:
+        return None
+    for (x0, y0, _), (x1, y1, _) in zip(hull, hull[1:]):
+        if x0 <= x <= x1:
+            return y0 + (y1 - y0) * (x - x0) / (x1 - x0) if x1 > x0 else min(y0, y1)
+    return hull[-1][1]
+
+
+def arm_point(metrics, arm):
+    ms = list(metrics[arm].values())
+    return (float(np.mean([m['nt90'] for m in ms])), float(np.mean([m['steps90'] for m in ms])),
+            sum(m['reached90'] for m in ms), len(ms))
+
+
+def random_frontier(metrics):
+    points = [(x, y, a) for a in RANDOM if a in metrics for x, y, r, n in [arm_point(metrics, a)] if r == n]
+    return frontier(points)
+
+
+def q1_section(metrics):
+    """Markdown lines of the Q1 table."""
+    hull = random_frontier(metrics)
+    censored = [a for a in RANDOM if a in metrics and arm_point(metrics, a)[2] < arm_point(metrics, a)[3]]
+    lines = ['## Q1: position relative to the random frontier', '',
+             'Frontier = Pareto envelope of the Random arms whose every seed reached 90%, in (N^T to 90%, '
+             'steps to 90%), joined by straight lines: {}. Random arms left out because not every seed '
+             'reached 90%: {}.'.format(' → '.join('{} ({:.0f}k, {:.0f}k)'.format(a, x / 1000, y / 1000)
+                                                   for x, y, a in hull) or 'none',
+                                        ', '.join(censored) or 'none'),
+             '"Gain" = frontier steps to 90% at the arm\'s own N^T to 90% minus the arm\'s steps to 90% '
+             '(positive = faster than random at the same teacher use). An arm that used less teacher than '
+             'the leftmost frontier point is compared with that point directly.', '',
+             '| Arm | Reached 90% | N^T to 90% (k) | Steps to 90% (k) | Frontier at that N^T (k) | Gain (k) |',
+             '| --- | --- | --- | --- | --- | --- |']
+    for arm in ORDER:
+        if arm not in metrics or arm in RANDOM or arm == 'A0':
+            continue
+        x, y, reached, n = arm_point(metrics, arm)
+        f = frontier_value(hull, x)
+        if f is None and hull:
+            hx, hy, ha = hull[0]
+            frontier_text = 'below range'
+            gain_text = 'vs {}: steps {:+.0f}k, teacher {:+.0f}k'.format(ha, (y - hy) / 1000, (x - hx) / 1000)
+        elif f is None:
+            frontier_text, gain_text = '–', '–'
+        else:
+            frontier_text, gain_text = '{:.0f}'.format(f / 1000), '{:+.0f}'.format((f - y) / 1000)
+        lines.append('| {} {} | {}/{} | {:.0f} | {:.0f} | {} | {} |'.format(
+            arm, LABELS[arm], reached, n, x / 1000, y / 1000, frontier_text, gain_text))
+    sds = [np.std([m['steps90'] for m in metrics[a].values()], ddof=1) for a in RANDOM
+           if a in metrics and len(metrics[a]) > 1 and a not in censored]
+    if sds:
+        lines += ['', 'Seed SD of steps to 90% over the Random arms on the frontier list: {:.0f}k '
+                  '(mean of the arm SDs).'.format(np.mean(sds) / 1000)]
+    return lines + ['']
+
+
+def plot_frontier(metrics, path, steps):
+    fig, ax = plt.subplots(figsize=(7.5, 5.2))
+    hull = random_frontier(metrics)
+    for arm in ORDER:
+        if arm not in metrics or arm == 'A0':
+            continue
+        xs = [m['nt90'] / 1000 for m in metrics[arm].values()]
+        ys = [m['steps90'] / 1000 for m in metrics[arm].values()]
+        reached, n = arm_point(metrics, arm)[2:]
+        marker = 'o' if arm in RANDOM else ('s' if arm.startswith('C') else ('^' if arm.startswith('A') else 'D'))
+        label = '{} {}'.format(arm, LABELS[arm])
+        if reached < n:
+            label += ' ({}/{} reached 90%)'.format(reached, n)
+        if arm in RANDOM and reached == 0:
+            # Nothing measured: show where it sits on the teacher axis, at the top edge, hollow.
+            ax.plot(np.mean(xs), steps / 1000, marker, mfc='none', color=COLOURS[arm], ms=8, mew=1.5, label=label)
+            ax.annotate('{} never\nreached 90%'.format(arm), (np.mean(xs), steps / 1000), fontsize=7,
+                        xytext=(6, -16), textcoords='offset points', color='#555555')
+            continue
+        ax.errorbar(np.mean(xs), np.mean(ys), xerr=np.std(xs, ddof=1) if len(xs) > 1 else None,
+                    yerr=np.std(ys, ddof=1) if len(ys) > 1 else None, fmt=marker, color=COLOURS[arm],
+                    mfc=COLOURS[arm] if reached == n else 'none', ms=8, capsize=3, label=label)
+    if hull:
+        ax.plot([h[0] / 1000 for h in hull], [h[1] / 1000 for h in hull], color='#08519c', lw=1.2, ls='--',
+                label='Random frontier ({})'.format('–'.join(h[2] for h in hull)), zorder=1)
+    ax.set_xlabel('Teacher steps used until 90% success (k)')
+    ax.set_ylabel('Training steps to 90% success (k)')
+    ax.set_title('Q1: budget vs speed (lower-left is better)')
+    ax.grid(alpha=.3)
+    ax.legend(fontsize=6.5, loc='upper right', ncol=2)
+    fig.tight_layout()
+    fig.savefig(path, dpi=160)
+    plt.close(fig)
 
 
 def main():
@@ -180,30 +275,7 @@ def main():
     lines += ['', 'Arms without complete runs: {}'.format(', '.join(missing) or 'none'), '']
 
     # ----- Q1: random frontier
-    random_points = [(np.mean([m['nt90'] for m in metrics[a].values()]),
-                      np.mean([m['steps90'] for m in metrics[a].values()]), a) for a in RANDOM if a in metrics]
-    hull = frontier(random_points)
-    lines += ['## Q1: position relative to the random frontier', '',
-              'Frontier = lower-left envelope of the Random arms in (N^T to 90%, steps to 90%). '
-              '"Gain" = frontier steps to 90% at the arm\'s own N^T to 90%, minus the arm\'s steps to 90% '
-              '(positive = faster than any random rate that used at most as much teacher). '
-              'Compare it with the seed SD of the Random arms\' steps to 90%.', '',
-              '| Arm | N^T to 90% (k) | Steps to 90% (k) | Frontier at that N^T (k) | Gain (k) |',
-              '| --- | --- | --- | --- | --- |']
-    for arm in ORDER:
-        if arm in metrics and arm not in RANDOM and arm != 'A0':
-            x = np.mean([m['nt90'] for m in metrics[arm].values()])
-            y = np.mean([m['steps90'] for m in metrics[arm].values()])
-            f = frontier_value(hull, x)
-            lines.append('| {} {} | {:.0f} | {:.0f} | {} | {} |'.format(
-                arm, LABELS[arm], x / 1000, y / 1000, '{:.0f}'.format(f / 1000) if np.isfinite(f) else 'none ≤ x',
-                '{:+.0f}'.format((f - y) / 1000) if np.isfinite(f) else '–'))
-    sds = [np.std([m['steps90'] for m in metrics[a].values()], ddof=1) for a in RANDOM
-           if a in metrics and len(metrics[a]) > 1]
-    if sds:
-        lines += ['', 'Seed SD of steps to 90% over the Random arms: {:.0f}k (mean of the arm SDs).'.format(
-            np.mean(sds) / 1000)]
-    lines.append('')
+    lines += q1_section(metrics)
 
     # ----- paired comparisons
     lines += ['## Paired comparisons (same seed)', '',
@@ -224,29 +296,7 @@ def main():
     (out / 'summary.md').write_text('\n'.join(lines))
 
     # ----- frontier figure
-    fig, ax = plt.subplots(figsize=(7, 5))
-    for arm in ORDER:
-        if arm not in metrics or arm == 'A0':
-            continue
-        xs = [m['nt90'] / 1000 for m in metrics[arm].values()]
-        ys = [m['steps90'] / 1000 for m in metrics[arm].values()]
-        marker = 'o' if arm in RANDOM else ('s' if arm.startswith('C') else ('^' if arm.startswith('A') else 'D'))
-        ax.errorbar(np.mean(xs), np.mean(ys), xerr=np.std(xs, ddof=1) if len(xs) > 1 else None,
-                    yerr=np.std(ys, ddof=1) if len(ys) > 1 else None, fmt=marker, color=COLOURS[arm],
-                    ms=8, capsize=3, label='{} {}'.format(arm, LABELS[arm]))
-    if hull:
-        hx = [h[0] / 1000 for h in hull]
-        hy = [h[1] / 1000 for h in hull]
-        ax.step(hx + [max(hx) * 1.5], hy + [hy[-1]], where='post', color='#08519c', lw=1, ls='--',
-                label='Random frontier')
-    ax.set_xlabel('Teacher steps used until 90% success (k)')
-    ax.set_ylabel('Training steps to 90% success (k)')
-    ax.set_title('Q1: budget vs speed (lower-left is better)')
-    ax.grid(alpha=.3)
-    ax.legend(fontsize=7, loc='upper right', ncol=2)
-    fig.tight_layout()
-    fig.savefig(out / 'fig_frontier.png', dpi=160)
-    plt.close(fig)
+    plot_frontier(metrics, out / 'fig_frontier.png', args.steps)
 
     # ----- curves
     fig, axes = plt.subplots(1, 2, figsize=(13, 4.5), sharey=True)

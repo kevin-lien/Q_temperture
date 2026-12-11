@@ -247,6 +247,8 @@ z_t\sim\mathrm{Bernoulli}(p_e)
 | E2 對照老師 | $`\mathrm{clip}\big((s_T-\bar s)/s_T,\ 0,\ 1\big)`$ | 學生追上老師的成功率就停 |
 | E3 平方 | $`(1-\bar s)^2`$ | 中期就迅速放手 |
 | E4 線性，$`p_0 = 0.8`$ | $`1-\bar s`$ | 看對 $`p_0`$ 是否敏感 |
+| E5 線性，$`p_0 = 0.7`$（第二階段後新增） | $`1-\bar s`$ | 起點較高：$`0.7 \times 4/5 = 0.56`$ |
+| E6 線性，$`p_0 = 0.75`$（第二階段後新增） | $`1-\bar s`$ | 起點 $`0.75 \times 4/5 = 0.6`$，剛好等於 Random 60% |
 
 因為有探測 episode，實際的老師比例最多是 $`(1-1/M)\,p_e`$。開頭時是 $`0.8 \times 0.6 = 0.48`$。
 
@@ -357,6 +359,17 @@ A0 直接沿用第一階段的結果（Learner only 和老師無關）。Exp 2 �
 - 弱老師很快被學生超過：E2（學生超過 $`s_T`$ 就停）和 AEG 會很早撤掉老師，E1 看的是學生自己的成功率，撤得比較晚。兩者的差距回答「老師比學生差時，讓它執行還有沒有幫助」。
 - C4 是在 54% 老師上「調好」的固定時間表，搬到 18% 老師是否變差？（Q10）
 
+### 第二階段後新增：E5、E6（$`p_0`$ 的敏感度）
+
+第二階段中 E1 比 Random 60% 慢約 21k 步。一個可能的原因是 E1 的實際起點只有 $`0.6 \times 4/5 = 0.48`$（探測 episode 佔 1/5），比 Random 60% 少。E5（$`p_0 = 0.7`$，起點 0.56）和 E6（$`p_0 = 0.75`$，起點 0.6）檢查提高起點能否縮小差距、要多付多少老師。**兩個老師都跑**，避免只在 18% 老師上調參數：
+
+| 批次 | 組 | 次數 |
+|---|---|---|
+| 第一階段第五批（54% 老師） | E5、E6 | 10 |
+| 第二階段第三批（18% 老師） | E5、E6 | 10 |
+
+只用一張 GPU，兩批串在一起依序跑，約 3 小時。
+
 ### 運算量
 
 | 批次 | 組數 | 次數 | 步數 |
@@ -367,7 +380,9 @@ A0 直接沿用第一階段的結果（Learner only 和老師無關）。Exp 2 �
 | 第一階段第四批（A6） | 1 | 5 | 5 × 50 萬 |
 | 第二階段第一批 | 8 | 40 | 40 × 50 萬 |
 | 第二階段第二批 | 5 | 25 | 25 × 50 萬 |
-| **合計** | | **165** | **8,500 萬步** |
+| 第一階段第五批（E5、E6） | 2 | 10 | 10 × 50 萬 |
+| 第二階段第三批（E5、E6） | 2 | 10 | 10 × 50 萬 |
+| **合計** | | **185** | **9,500 萬步** |
 
 第二階段兩批同時跑（16 個 worker 中用 13 個），以每個 worker 約 187 SPS 估計，第一批約 3.7 小時。第一階段第四批（A6）可以接在第二階段第二批之後跑（GPU 1），約 45 分鐘。
 
@@ -401,6 +416,7 @@ A0 直接沿用第一階段的結果（Learner only 和老師無關）。Exp 2 �
 | Q8 | 會不會依老師好壞調整退場速度？ | 第一、二階段的 A4、E1、E2 | $`\lambda`$（$`p`$）降到 0 的步數；弱老師是否太早被撤掉，以致落在弱老師隨機前緣的右上方 |
 | Q9 | AEG 輸給 EMA 是因為區塊，還是 $`\lambda`$ 規則？（第一階段後新增） | A6 − E1、A6 − A4 | A6 若追上 E1，代表問題在區塊執行 |
 | Q10 | 調好的固定時間表能不能換老師？（第一階段後新增） | 第二階段 E1 − C4 | 同 Q2 |
+| Q11 | $`p_0 = 0.6`$ 是否太低？（第二階段後新增） | 兩個老師的 E5 − E1、E6 − E1、E6 − R60 | 同 Q2；同時看 $`N^T`$ 多用了多少 |
 
 只有 Q1、Q2 是主要問題，事先定好判讀方式。Q3–Q8 是探索性分析，不做「有沒有顯著」的結論。
 
@@ -514,6 +530,7 @@ python experiments/exp3_results.py --root $SPRED_OUTPUT_ROOT/exp3-medium --out a
 LAB_GPU_INDEX=0 scripts/run_exp3.sh --teacher teachers/weak.npz --batch 1     # 6. 第二階段第一批
 LAB_GPU_INDEX=1 scripts/run_exp3.sh --teacher teachers/weak.npz --batch 2     #    第二階段第二批（可同時）
 LAB_GPU_INDEX=1 scripts/run_exp3.sh --teacher teachers/medium.npz --batch 4   # 7. A6（AEG k=1），54% 老師
+LAB_GPU_INDEX=1 bash -c 'scripts/run_exp3.sh --teacher teachers/medium.npz --batch 5 && scripts/run_exp3.sh --teacher teachers/weak.npz --batch 3'   # 8. E5、E6，兩個老師
 python experiments/exp3_results.py --root $SPRED_OUTPUT_ROOT/exp3-weak --out assets/exp3/weak \
     --learner-root $SPRED_OUTPUT_ROOT/exp3-medium
 ```

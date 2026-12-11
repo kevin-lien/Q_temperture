@@ -22,17 +22,18 @@ import numpy as np
 
 EVAL_EVERY = 5000
 RANDOM = ['R10', 'R20', 'R30', 'R50', 'R60', 'R70']
-ORDER = ['A0'] + RANDOM + ['C1', 'C2', 'C3', 'C4', 'A1', 'A2', 'A3', 'A4', 'A5', 'A6', 'E1', 'E2', 'E3', 'E4']
+ORDER = ['A0'] + RANDOM + ['C1', 'C2', 'C3', 'C4', 'A1', 'A2', 'A3', 'A4', 'A5', 'A6', 'E1', 'E2', 'E3', 'E4', 'E5', 'E6']
 LABELS = {
     'A0': 'Learner only', 'R10': 'Random 10%', 'R20': 'Random 20%', 'R30': 'Random 30%', 'R50': 'Random 50%',
     'R60': 'Random 60%', 'R70': 'Random 70%', 'C1': 'Block random 60% (k=25)',
     'C2': 'Linear decay, E1 budget', 'C3': 'Linear decay (k=25), A1 budget',
     'C4': 'Linear decay, medium T_d (transfer)', 'A6': 'AEG k=1',
+    'E5': 'EMA linear p0=0.7', 'E6': 'EMA linear p0=0.75',
     'A1': 'AEG k=25', 'A2': 'AEG k=50', 'A3': 'AEG k=25, no price', 'A4': 'AEG k=10', 'A5': 'AEG k=25 + imitation',
     'E1': 'EMA linear p0=0.6', 'E2': 'EMA teacher-relative', 'E3': 'EMA square', 'E4': 'EMA linear p0=0.8',
 }
 BLUES = ['#c6dbef', '#9ecae1', '#6baed6', '#3182bd', '#08519c', '#08306b']
-COLOURS = {'A0': '#898781', **dict(zip(RANDOM, BLUES)), 'C1': '#2a78d6', 'C2': '#b0b0b0', 'C3': '#707070', 'C4': '#3c3c3c', 'A6': '#7a1f0e',
+COLOURS = {'A0': '#898781', **dict(zip(RANDOM, BLUES)), 'C1': '#2a78d6', 'C2': '#b0b0b0', 'C3': '#707070', 'C4': '#3c3c3c', 'A6': '#7a1f0e', 'E5': '#99d8c9', 'E6': '#006d2c',
            'A1': '#eb6834', 'A2': '#f4a261', 'A3': '#c0392b', 'A4': '#e9c46a', 'A5': '#8e44ad',
            'E1': '#1baf7a', 'E2': '#2a9d8f', 'E3': '#57cc99', 'E4': '#0b6e4f'}
 # (question, a, b): paired difference a - b on the same seed
@@ -48,6 +49,9 @@ PAIRS = [
     ('Q9 AEG without blocks vs EMA', 'A6', 'E1'),
     ('Q9 AEG k=1 vs k=10', 'A6', 'A4'),
     ('Q10 adaptive vs transferred fixed schedule', 'E1', 'C4'),
+    ('Q11 p0 0.7 vs 0.6', 'E5', 'E1'),
+    ('Q11 p0 0.75 vs 0.6', 'E6', 'E1'),
+    ('Q11 p0 0.75 vs Random 60%', 'E6', 'R60'),
     ('Teacher execution vs none', 'R60', 'A0'),
 ]
 # Two-sided 95% t quantiles by degrees of freedom

@@ -10,6 +10,8 @@ own lock, so two launchers (one per GPU) can run different batches at the same t
   scripts/run_exp3.sh --teacher teachers/medium.npz --batch 4      # A6 (AEG k=1), added after phase 1
   LAB_GPU_INDEX=0 scripts/run_exp3.sh --teacher teachers/weak.npz --batch 1   # phase 2: R10-R70, E1, E2
   LAB_GPU_INDEX=1 scripts/run_exp3.sh --teacher teachers/weak.npz --batch 2   # phase 2: E3, A4, A6, C1, C4
+  scripts/run_exp3.sh --teacher teachers/medium.npz --batch 5 && \
+      scripts/run_exp3.sh --teacher teachers/weak.npz --batch 3                # E5, E6 (p0 0.7, 0.75), both teachers
   scripts/run_exp3.sh --teacher teachers/medium.npz --arms R60 --seeds 0 --stage short --validate-only
 
 C2 and C3 get T_d from the finished E1 and A1 runs of the same run root:
@@ -66,6 +68,9 @@ ARMS = {
     'E2': ('EMA teacher-relative p0=0.6', 'ema', EXEC_CFG, ['--ema-form', 'teacher', '--p0', '0.6'] + EMA),
     'E3': ('EMA square p0=0.6', 'ema', EXEC_CFG, ['--ema-form', 'square', '--p0', '0.6'] + EMA),
     'E4': ('EMA linear p0=0.8', 'ema', EXEC_CFG, ['--ema-form', 'linear', '--p0', '0.8'] + EMA),
+    # Added after phase 2: is p0 = 0.6 too low? 0.75 * 4/5 = 0.6 = Random 60% at the start.
+    'E5': ('EMA linear p0=0.7', 'ema', EXEC_CFG, ['--ema-form', 'linear', '--p0', '0.7'] + EMA),
+    'E6': ('EMA linear p0=0.75', 'ema', EXEC_CFG, ['--ema-form', 'linear', '--p0', '0.75'] + EMA),
 }
 # Budget-matched fixed schedules: code -> (reference arm, p_start)
 MATCHED = {'C2': ('E1', 0.6), 'C3': ('A1', 0.5)}
@@ -74,11 +79,13 @@ BATCHES = {
     'medium': {1: ['R10', 'R20', 'R30', 'R50', 'R60', 'R70', 'A1', 'E1'],
                2: ['A0', 'A2', 'A3', 'A4', 'C1', 'E2', 'E3', 'E4'],
                3: ['A5', 'C2', 'C3'],
-               4: ['A6']},                      # added after phase 1
+               4: ['A6'],                       # added after phase 1
+               5: ['E5', 'E6']},                # added after phase 2 (p0 sensitivity)
     # Phase 2 (decided after phase 1): 500k steps like phase 1; A1 dropped, A4 (best AEG),
     # A6 (AEG k=1) and C4 (medium schedule reused) added. A0 comes from the medium run root.
     'weak': {1: ['R10', 'R20', 'R30', 'R50', 'R60', 'R70', 'E1', 'E2'],
-             2: ['E3', 'A4', 'A6', 'C1', 'C4']},
+             2: ['E3', 'A4', 'A6', 'C1', 'C4'],
+             3: ['E5', 'E6']},                  # added after phase 2 (p0 sensitivity)
 }
 STEPS = {'medium': 500000, 'weak': 500000}
 DEFAULT_SEEDS = (0, 1, 2, 3, 4)

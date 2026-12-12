@@ -300,6 +300,7 @@ class ActionSelector:
         p0: float = 0.6,
         ema_form: str = "linear",
         teacher_success: Optional[float] = None,
+        segment=None,
     ) -> None:
         if mode not in SELECTOR_MODES:
             raise ValueError(f"Unknown execution mode: {mode}")
@@ -349,8 +350,51 @@ class ActionSelector:
         self._win_nonfinite = torch.zeros((), dtype=torch.long, device=self.device)
         # ema mode asks the teacher only where it executes (z = 1); counted here on the GPU.
         self._lazy_queries_gpu = torch.zeros((), dtype=torch.long, device=self.device)
+        # Segments (roadmap_ibrl_compare_harder.md C4): who executes is decided once per segment of
+        # K steps (int) or of a uniform 1..10 length ("mix"), per env; segments end with the episode.
+        # Segment 1 makes the same draws as the per-step code.
+        if segment is not None and segment != "mix":
+            segment = int(segment)
+            if segment < 1:
+                raise ValueError("segment must be a positive integer or 'mix'")
+        if segment is not None and (mode not in ("ema", "hard", "soft") or labels is not None):
+            raise ValueError("segments are defined for ema, hard and soft without imitation")
+        self.segment = segment
+        self.seg_rng = torch.Generator(device=self.device)
+        self.seg_rng.manual_seed(20261212 + int(seed) * 1013)
+        self._seg_left: Optional[torch.Tensor] = None
+        self._seg_use: Optional[torch.Tensor] = None
+        self._seg_count_gpu = torch.zeros((), dtype=torch.long, device=self.device)
+        self._seg_teacher_gpu = torch.zeros((), dtype=torch.long, device=self.device)
+        self._seg_hist_gpu = torch.zeros(11, dtype=torch.long, device=self.device)
+        self._win_gap_count = torch.zeros((), dtype=torch.float64, device=self.device)
         if self.mode == "ema":
             self._start_round()
+
+    # ------------------------------------------------------------------ segments (C4)
+    def _segment_step(self, decision: torch.Tensor) -> Tuple[torch.Tensor, torch.Tensor]:
+        """decision: who would execute if a segment started now (per env). Returns (use, new)."""
+        n = int(decision.shape[0])
+        if self._seg_left is None:
+            self._seg_left = torch.zeros(n, dtype=torch.long, device=self.device)
+            self._seg_use = torch.zeros(n, dtype=torch.bool, device=self.device)
+        new = self._seg_left == 0
+        if self.segment == "mix":
+            length = torch.randint(1, 11, (n,), generator=self.seg_rng, device=self.device)
+        else:
+            length = torch.full((n,), int(self.segment), dtype=torch.long, device=self.device)
+        self._seg_use = torch.where(new, decision, self._seg_use)
+        self._seg_left = torch.where(new, length, self._seg_left) - 1
+        self._seg_count_gpu += new.long().sum()
+        self._seg_teacher_gpu += (new & decision).long().sum()
+        self._seg_hist_gpu.index_add_(0, length[new], torch.ones_like(length[new]))
+        return self._seg_use.clone(), new
+
+    def reset_segments(self, dones: torch.Tensor) -> None:
+        """Episode end of the done envs: their next step starts a new segment."""
+        if self.segment is not None and self._seg_left is not None:
+            self._seg_left = torch.where(dones.reshape(-1).to(self.device).bool(),
+                                         torch.zeros_like(self._seg_left), self._seg_left)
 
     # ------------------------------------------------------------------ ema schedule
     def _start_round(self) -> None:
@@ -395,6 +439,8 @@ class ActionSelector:
             )
         if self.mode == "soft":
             info["temperature"] = self.temperature
+        if self.segment is not None:
+            info["segment"] = "uniform_1_to_10" if self.segment == "mix" else self.segment
         if self.labels is not None:
             info["imitation"] = "q_filtered_bc_on_live_teacher_labels_min_twin_q"
         if self.teacher is not None and (self.mode != "learner" or self.labels is not None):
@@ -421,6 +467,8 @@ class ActionSelector:
                 raise ValueError(f"ema mode expects {self.num_envs} envs per step, got {n}")
             draw = torch.rand((n,), generator=self.rng, device=obs.device)
             use = (draw < self.p) & ~self.probe_mask
+            if self.segment is not None:
+                use, _ = self._segment_step(use)
             # Teacher forward on the whole batch is cheap; only rows it executes count as queries.
             teacher_actions = self.teacher.actor(obs).clamp(-self.teacher.actor.action_high, self.teacher.actor.action_high)
             self._lazy_queries_gpu += use.long().sum()
@@ -430,6 +478,8 @@ class ActionSelector:
             self._win_use_sum += use.to(torch.float64).sum()
             return torch.where(use.unsqueeze(-1), teacher_actions, learner_actions)
 
+        if self.segment is not None:
+            return self._choose_segment_q(critic, obs, learner_actions)
         teacher_actions = self.teacher.query(obs)
         if self.labels is not None:
             self.labels.add_batch(obs, teacher_actions)
@@ -459,6 +509,32 @@ class ActionSelector:
         self._win_gap_pos_sum += (gap > 0.0).to(torch.float64).sum()
         return torch.where(use.unsqueeze(-1), teacher_actions, learner_actions)
 
+    @torch.no_grad()
+    def _choose_segment_q(self, critic: TwinCritic, obs: torch.Tensor, learner_actions: torch.Tensor) -> torch.Tensor:
+        """hard/soft with segments: Q comparison at each env's segment start. Teacher queries are
+        counted at segment starts and on teacher-segment steps (same count as eager for segment 1)."""
+        n = int(learner_actions.shape[0])
+        teacher_actions = self.teacher.actor(obs).clamp(-self.teacher.actor.action_high, self.teacher.actor.action_high)
+        gap = critic.min_q(obs, teacher_actions) - critic.min_q(obs, learner_actions)
+        self._win_nonfinite += (~torch.isfinite(gap)).long().sum()
+        if self.mode == "hard":
+            decision = gap > 0.0
+        else:
+            draw = torch.rand((n,), generator=self.rng, device=obs.device)
+            decision = draw < torch.sigmoid(torch.clamp(gap / self.temperature, -50.0, 50.0))
+        use, new = self._segment_step(decision)
+        self._lazy_queries_gpu += (new | use).long().sum()
+        self.total += n
+        self._teacher_total_gpu += use.long().sum()
+        self._win_count += n
+        self._win_use_sum += use.to(torch.float64).sum()
+        newf = new.to(torch.float64)
+        self._win_gap_count += newf.sum()
+        self._win_gap_sum += (gap.to(torch.float64) * newf).sum()
+        self._win_gap_abs_sum += (gap.abs().to(torch.float64) * newf).sum()
+        self._win_gap_pos_sum += ((gap > 0.0).to(torch.float64) * newf).sum()
+        return torch.where(use.unsqueeze(-1), teacher_actions, learner_actions)
+
     def metrics(self) -> Dict[str, float]:
         if int(self._win_nonfinite.item()) > 0:
             raise FloatingPointError("Nonfinite Q gap in ActionSelector")
@@ -477,9 +553,17 @@ class ActionSelector:
                     "exec/rounds": float(self.round),
                 }
             )
+        if self.segment is not None:
+            count = int(self._seg_count_gpu.item())
+            values.update({"exec/segments": float(count),
+                           "exec/segment_mean_length": self.total / max(count, 1),
+                           "exec/segment_teacher_fraction": int(self._seg_teacher_gpu.item()) / max(count, 1)})
         if self._win_count > 0:
             c = float(self._win_count)
             values["exec/teacher_fraction"] = float(self._win_use_sum.item()) / c
+            if self.segment is not None and self.mode != "ema":
+                c = max(float(self._win_gap_count.item()), 1.0)  # gaps only at segment starts
+                self._win_gap_count.zero_()
             if self.mode != "ema":
                 values.update(
                     {

@@ -108,6 +108,8 @@ def main() -> None:
     parser.add_argument("--p0", type=float, default=0.6)
     parser.add_argument("--ema-form", choices=EMA_FORMS, default="linear")
     parser.add_argument("--teacher-success", type=float, default=None)
+    # Segments (roadmap_ibrl_compare_harder.md C4): decide who executes once per K steps or a uniform 1-10 length
+    parser.add_argument("--segment", default=None, help="positive integer or mix (modes ema, hard, soft)")
     # RLPD
     parser.add_argument("--demo-data", default=None,
                         help="demos .pt (maniskill_demos.py) preloaded into the replay buffer, as IBRL does")
@@ -120,6 +122,11 @@ def main() -> None:
         parser.error("--mode rlpd needs --offline-data")
     if args.bootstrap == "bernoulli" and args.mode != "ema":
         parser.error("--bootstrap bernoulli uses the EMA p and needs --mode ema")
+    if args.segment is not None:
+        if args.segment != "mix" and not (args.segment.isdigit() and int(args.segment) >= 1):
+            parser.error("--segment must be a positive integer or mix")
+        if args.mode not in ("ema", "hard", "soft") or args.imitate:
+            parser.error("--segment belongs to ema, hard and soft without --imitate")
     if args.mode == "rlpd" and args.bootstrap != "none":
         parser.error("RLPD has no teacher bootstrap")
 
@@ -188,6 +195,7 @@ def main() -> None:
         p0=args.p0,
         ema_form=args.ema_form,
         teacher_success=args.teacher_success,
+        segment=args.segment,
     )
 
     lambda2 = args.lambda2 if args.imitate else 0.0
@@ -325,6 +333,8 @@ def main() -> None:
             replay.add_batch(obs, exec_act, rew.float(), real_next_obs, mask)
             obs = next_obs
             env_steps += args.num_envs
+            if selector.segment is not None and dones.any():
+                selector.reset_segments(dones)
             if selector.mode == "ema" and dones.any():
                 # Fixed horizon + ignore_terminations: all envs end the episode on the same step.
                 if not bool(dones.all()):

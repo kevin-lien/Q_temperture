@@ -50,7 +50,15 @@ ARMS = {
     "e1b": ("EMA linear + teacher bootstrap", "ema", ["--p0", "0.6", "--ema-form", "linear", "--bootstrap", "bernoulli"]),
     "e2": ("EMA teacher-relative", "ema", ["--p0", "0.6", "--ema-form", "teacher"]),
     "e3": ("EMA square", "ema", ["--p0", "0.6", "--ema-form", "square"]),
+    # C4 (roadmap_ibrl_compare_harder.md §8): who executes is decided once per segment (1, 10, mix 1-10).
+    "e1_k1": ("EMA linear, segment 1", "ema", ["--p0", "0.6", "--ema-form", "linear", "--segment", "1"]),
+    "e1_k10": ("EMA linear, segment 10", "ema", ["--p0", "0.6", "--ema-form", "linear", "--segment", "10"]),
+    "e1_mix": ("EMA linear, segment mix 1-10", "ema", ["--p0", "0.6", "--ema-form", "linear", "--segment", "mix"]),
+    "ibrl_hard_k1": ("IBRL (hard), segment 1", "hard", ["--bootstrap", "hard", "--segment", "1"]),
+    "ibrl_hard_k10": ("IBRL (hard), segment 10", "hard", ["--bootstrap", "hard", "--segment", "10"]),
+    "ibrl_hard_mix": ("IBRL (hard), segment mix 1-10", "hard", ["--bootstrap", "hard", "--segment", "mix"]),
 }
+C4_ARMS = ("e1_k1", "ibrl_hard_k1", "e1_k10", "e1_mix", "ibrl_hard_k10", "ibrl_hard_mix")
 DEFAULT_ARMS = ("ibrl_hard", "ibrl_soft", "e1", "rlpd")
 DEFAULT_SEEDS = (0, 1, 2)
 

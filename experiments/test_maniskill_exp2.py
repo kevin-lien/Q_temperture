@@ -343,3 +343,66 @@ if __name__ == "__main__":
     test_rlpd_agent_and_offline_buffer()
     test_compare_launcher_gpu_guard_and_budget()
     print("ALL MANISKILL EXP2 UNIT TESTS PASSED")
+
+
+# ---------------------------------------------------------------- C4: segments (roadmap_ibrl_compare_harder.md §8)
+def _run_segments(mode, segment, tmp, rounds=3, n=16, horizon=50, critic_seed=0, **kw):
+    dev = torch.device("cpu")
+    teacher = _plus_one_teacher(tmp)
+    torch.manual_seed(critic_seed)
+    critic = TwinCritic(6, 4, (16, 16))
+    extra = dict(num_envs=n, probe_every=5) if mode == "ema" else {}
+    sel = ActionSelector(mode, teacher=teacher, seed=0, device=dev, segment=segment, **extra, **kw)
+    gen = torch.Generator().manual_seed(7)
+    uses = []
+    for r in range(rounds):
+        steps = []
+        for t in range(horizon):
+            obs = torch.randn((n, 6), generator=gen)
+            learner = torch.rand((n, 4), generator=gen) * 2 - 1
+            act = sel.choose(critic, obs, learner)
+            steps.append((act - learner).abs().sum(1) > 1e-6)  # teacher executed
+        dones = torch.ones(n, dtype=torch.bool)
+        sel.reset_segments(dones)
+        if mode == "ema":
+            sel.end_round(torch.zeros(n))
+        uses.append(torch.stack(steps, 1))  # (n, horizon)
+    return torch.stack(uses), sel  # (rounds, n, horizon)
+
+
+def test_segment_one_equals_per_step_on_gpu_selector() -> None:
+    with tempfile.TemporaryDirectory() as tmp:
+        for mode, kw in (("ema", {}), ("hard", {}), ("soft", {"temperature": 0.2})):
+            a, sa = _run_segments(mode, None, tmp, **kw)
+            b, sb = _run_segments(mode, 1, tmp, **kw)
+            assert torch.equal(a, b), mode
+            assert sa.teacher_queries_total() == sb.teacher_queries_total(), mode
+            ma, mb = sa.metrics(), sb.metrics()
+            assert abs(ma["exec/teacher_fraction_total"] - mb["exec/teacher_fraction_total"]) < 1e-12
+            if mode != "ema":
+                assert abs(ma["exec/q_gap_mean"] - mb["exec/q_gap_mean"]) < 1e-9
+
+
+def test_segment_ten_and_mix_on_gpu_selector() -> None:
+    with tempfile.TemporaryDirectory() as tmp:
+        for mode in ("ema", "hard"):
+            u, sel = _run_segments(mode, 10, tmp)
+            blocks = u.reshape(u.shape[0], u.shape[1], 5, 10)
+            assert torch.all(blocks.all(-1) | ~blocks.any(-1)), mode  # constant within each 10-step segment
+            m = sel.metrics()
+            assert m["exec/segments"] == 3 * 16 * 5 and abs(m["exec/segment_mean_length"] - 10.0) < 1e-9
+            if mode == "hard":  # one paid answer per segment start, plus the other 9 steps of teacher segments
+                assert sel.teacher_queries_total() == 3 * 16 * 5 + 9 * int(sel._seg_teacher_gpu.item())
+        u, sel = _run_segments("ema", "mix", tmp, rounds=6, n=64)
+        hist = sel._seg_hist_gpu[1:].float()
+        assert sel._seg_hist_gpu[0] == 0 and (hist > 0).all()
+        assert hist.min() > 0.7 * hist.mean() and hist.max() < 1.3 * hist.mean()
+        k1, _ = _run_segments("ema", 1, tmp, rounds=6, n=64)
+        assert abs(u.float().mean().item() - k1.float().mean().item()) < 0.06
+        for bad in (dict(mode="random", segment=10), dict(mode="hard", segment=0)):
+            try:
+                ActionSelector(bad["mode"], teacher=_plus_one_teacher(tmp), device=torch.device("cpu"),
+                               segment=bad["segment"])
+            except ValueError:
+                continue
+            raise AssertionError(f"accepted {bad}")

@@ -295,14 +295,16 @@ FetchPush 上 Exp 3 已經比過段落長度（都是 5 個 seed）：固定 60%
 - 段落只改「誰執行」，不改學習（TD target、更新頻率都相同）。
 - 每個任務 3 個 seed。
 
-## 9. C5：Q-filter soft vs Live Q-filter BC vs E1（StackCube 弱老師，k = 1）
+## 9. C5：IBRL soft vs Live Q-filter BC vs E1（StackCube 弱老師，k = 1）
 
-> 狀態（2026-12-12 22:30）：使用者要求；程式和 smoke 檢查寫好後，smoke 和正式實驗接連在 GPU 1 上跑（detached，SSH 關掉也會繼續）。**尚未完成**，跑完會補結果。
+> 狀態（2026-12-12 22:55）：**尚未完成**，正在 GPU 1 上跑（detached）。
+>
+> **22:53 改版（使用者要求）**：純 Q-filter soft（`qs_k1`，不加 bootstrap）換成**完整的 IBRL soft**（`ibrl_soft`：Q-filter soft T = 0.2 執行 ＋ soft TD-target bootstrap，和 `roadmap_ibrl_compare.md` Part A/B 的 IBRL soft 相同的 arm）。`qs_k1` seed 0 跑到約 1.6M 就停掉，部分結果留在 `$MANISKILL_OUTPUT_ROOT/c5-qs_k1-partial-s0`（1.45M 時 0.61，只當參考）。`lqbc`、`e1_k1` 的 seed 0 沒有中斷。
 
 ### 9.1 問題
 
 在 `roadmap/exp2_stackcube_weak.md` 的弱老師（13.9%）StackCube 上，三種用老師的方式誰最好：
-- **Q-filter soft（T = 0.2）**：每一步用 critic 比較老師和學生的動作，用 sigmoid 機率決定誰執行（不加 IBRL bootstrap）。隊友結果：最後 0.770 ± 0.078，一直執行老師約 40%。
+- **IBRL soft（T = 0.2）**：每一步用 critic 比較老師和學生的動作，用 sigmoid 機率決定誰執行（Q-filter）；**而且** TD target 的下一個動作也在目標 actor 和老師之間用同樣的 soft 規則選（bootstrap）。這是 IBRL 的兩個部分，和 ibrl_compare 相同。（隊友的 Q-filter soft 只有第一部分：0.770 ± 0.078。）
 - **Live Q-filter BC**：永遠由學生執行；每一步問老師，把（狀態, 老師動作）放進標籤 buffer，actor loss ＝ RL 項 ＋ BC 項（λ1 = λ2 = 1），BC 只用 Q(老師) > Q(學生) 的標籤。隊友結果：最後 0.953 ± 0.016，最好。
 - **E1（ours）**：EMA 排程，p0 = 0.6，每 5 個 episode 一個純學生探測，p = 0.6 ×（1 − EMA），每步擲硬幣決定老師執行。
 
@@ -319,32 +321,34 @@ FetchPush 上 Exp 3 已經比過段落長度（都是 5 個 seed）：固定 60%
 
 | 組（arm） | 誰執行 | 怎麼用老師 | 角色 |
 |---|---|---|---|
-| `qs_k1` | Q-filter soft T = 0.2，每步決定（段落 1） | 執行 | 對照組（隊友的 `soft`） |
+| `ibrl_soft` | IBRL soft：Q-filter soft T = 0.2 執行 ＋ soft bootstrap | 執行 ＋ TD target | 對照組（IBRL，和 ibrl_compare 相同） |
 | `lqbc` | 永遠學生 | BC 標籤（Q-filter 過濾），λ1 = λ2 = 1 | 對照組（隊友的 `bc`） |
 | `e1_k1` | E1，每步決定（段落 1） | 執行，比例隨學生成功率下降 | 實驗組（ours） |
 
-`qs_k1`、`e1_k1` 和 C4 的段落 1 對照組完全相同，之後 C4 可以直接用這些 run。
+`e1_k1` 和 C4 的段落 1 對照組完全相同，之後 C4 可以直接用。所有組都**不放 demo**（這個任務的設定）；ibrl_compare 的 StackCube 有預放 200 條 demo，這裡沒有。
 
 ### 9.3 Smoke（自動檢查，過了才跑正式）
 
-3 組 × seed 0 × 102,400 步（8 個 round），run root `$MANISKILL_OUTPUT_ROOT/c5-weak-smoke`。檢查：三個 run 都 completed、有 50k 和 100k 的評估、loss 沒有 NaN、老師執行比例合理（`lqbc` = 0、`qs_k1` 在 0.2–0.7、`e1_k1` 在 0.3–0.6）、`lqbc` 有 BC loss。
+3 組 × seed 0 × 102,400 步（8 個 round），run root `$MANISKILL_OUTPUT_ROOT/c5-weak-smoke`：**全部通過**（老師比例 qs 0.47、lqbc 0、e1 0.48；BC loss 0.117）。IBRL soft 另跑 smoke（`c5-weak-ibrl-smoke`）：**通過**（老師比例 0.47、TD target 選老師 0.47）。檢查：三個 run 都 completed、有 50k 和 100k 的評估、loss 沒有 NaN、老師執行比例合理（`lqbc` = 0、`qs_k1` 在 0.2–0.7、`e1_k1` 在 0.3–0.6）、`lqbc` 有 BC loss。
 
 ### 9.4 正式
 
-3 組 × 3 seeds × 3M ＝ 9 個 run，同時 3 個。實測速度：同時 3 個時每個約 1,300 steps/s，一個 run 約 38 分鐘，共約 **2 小時**（Live BC 多一個 BC batch，可能稍慢）。
+3 組 × 3 seeds × 3M ＝ 9 個 run，同時最多 3 個。實測速度：每個約 1,300 steps/s，一個 run 約 38 分鐘。改版後排程：`ibrl_soft` seeds 0–2 一次一個（run root `c5-weak-ibrl`）；`lqbc`、`e1_k1` seeds 1–2 在 seed 0 跑完後兩個一起（run root `c5-weak`）。預計 00:50 左右全部跑完。
 
 ```bash
 # 只用 GPU 1（wrapper 拒絕 GPU 0）
-scripts/run_maniskill_compare.sh --arms qs_k1,lqbc,e1_k1 --seeds 0,1,2 --max-steps 3000000 --max-concurrent 3 \
+scripts/run_maniskill_compare.sh --arms lqbc,e1_k1 --seeds 0,1,2 --max-steps 3000000 --max-concurrent 2 \
   --no-demos --teacher teachers/stackcube_18pct.pt --run-root $MANISKILL_OUTPUT_ROOT/c5-weak --wandb-group maniskill-c5-weak
+scripts/run_maniskill_compare.sh --arms ibrl_soft --seeds 0,1,2 --max-steps 3000000 --max-concurrent 1 --allow-busy-gpu \
+  --no-demos --teacher teachers/stackcube_18pct.pt --run-root $MANISKILL_OUTPUT_ROOT/c5-weak-ibrl --wandb-group maniskill-c5-weak
 scripts/run_maniskill_compare.sh results --root $MANISKILL_OUTPUT_ROOT/c5-weak --seeds 0,1,2 --out assets/ibrl_compare/stackcube_c5
 ```
-排程腳本：`artifacts/c5_chain.sh`（smoke → 檢查 → 正式），狀態寫在 `artifacts/c5_chain.status`；GPU 0 監看：`artifacts/gpu0_watchdog_c5.sh`（只停自己 uid 的程式，紀錄在 `artifacts/gpu-watchdog.log`，跑完自己結束）。
+排程腳本：`artifacts/c5_chain.sh`（第一版）、`artifacts/c5b_chain.sh`（改版：IBRL soft smoke → 檢查 → 正式；另一邊等 seed 0 跑完再跑 seeds 1–2），狀態寫在 `artifacts/c5_chain.status`；GPU 0 監看：`artifacts/gpu0_watchdog_c5.sh`（只停自己 uid 的程式，紀錄在 `artifacts/gpu-watchdog.log`，跑完自己結束）。
 
 ### 9.5 判讀標準（開跑前定好）
 
 - 指標：學生成功率曲線（trailing-5）、到 0.6 和 0.9 的步數、最後 5 次評估平均、曲線平均、老師執行步數 N^T、老師詢問次數（`lqbc` 每步都問老師）。
 - **E1 贏**：E1 的最後 5 次平均比另一組高 0.05 以上，或到 0.6 的步數少 20% 以上，3 個 seed 裡至少 2 個成立。
-- 檢查：`qs_k1`、`lqbc` 應該接近隊友的結果（0.770 ± 0.078、0.953 ± 0.016；隊友 5 seeds，這裡 3 seeds）。
+- 檢查：`lqbc` 應該接近隊友的結果（0.953 ± 0.016；隊友 5 seeds，這裡 3 seeds）。IBRL soft 沒有隊友的對照（隊友的 soft 沒有 bootstrap）。
 - 注意：Live BC 每一步都問老師（詢問次數 = 3M），E1 只在老師執行時問；比較時要並列「成功率」和「老師用量」。
 

@@ -19,6 +19,11 @@ modes ask the teacher only on steps it executes, so teacher queries = teacher st
                 advantage gradient (adapted from arXiv 2610.06019)               (A1-A5)
   ema           every probe_every-th episode the learner acts alone; the others use
                 p = p0 * f(EMA of the probe successes), per step                 (E1-E4)
+Segments (roadmap_ibrl_compare_harder.md C4; ema, hard and soft): segment=K or 'mix' decides who
+executes once per segment of K steps (mix: K ~ uniform{1..10} per segment, own random generator),
+cut at the episode end. ema flips its coin with p per segment; hard/soft compare Q at the segment
+start and ask the teacher inside the segment only on teacher segments. segment=1 makes exactly the
+same draws as the per-step code.
 With lazy=True the random mode also asks the teacher only when it executes; its draws
 are unchanged, so it executes on exactly the same steps as the eager random mode.
 
@@ -36,6 +41,18 @@ import numpy as np
 
 ADAPTIVE_MODES = ('block_random', 'linear', 'aeg', 'ema')
 MODES = ('learner', 'random', 'hard', 'soft', 'yoked') + ADAPTIVE_MODES
+SEGMENT_MODES = ('ema', 'hard', 'soft')
+MIX_LENGTHS = (1, 10)  # mix: segment length uniform on {1, ..., 10}
+
+
+def parse_segment(value):
+    """None, a positive int, or 'mix'."""
+    if value is None or value == 'mix':
+        return value
+    k = int(value)
+    if k < 1:
+        raise ValueError('segment length must be a positive integer or mix')
+    return k
 EMA_FORMS = ('linear', 'square', 'teacher')
 
 
@@ -172,7 +189,8 @@ class ActionSelector:
     def __init__(self, mode, teacher=None, seed=0, probability=0.5, temperature=0.2, label=None,
                  labels=None, schedule=None, *, lazy=False, block_size=None, decay_steps=None,
                  lambda0=0.5, lambda_max=0.7, lambda_lr=0.03, price=0.3, update_episodes=50, gamma=0.98,
-                 probe_every=5, ema_alpha=0.02, p0=0.6, ema_form='linear', teacher_success=None):
+                 probe_every=5, ema_alpha=0.02, p0=0.6, ema_form='linear', teacher_success=None,
+                 segment=None):
         if mode not in MODES:
             raise ValueError('Unknown execution mode: ' + mode)
         if (mode != 'learner' or labels is not None) and teacher is None:
@@ -186,6 +204,7 @@ class ActionSelector:
         self.probability, self.temperature = probability, temperature
         self.rng = np.random.default_rng([20261208, seed])
         self.total = self.teacher_total = 0
+        self.budget_skipped = 0  # steps where a spent teacher-query budget left the learner alone
         self._window = []
         self.lazy = bool(lazy) or mode in ADAPTIVE_MODES
         if self.lazy and mode in ('hard', 'soft'):
@@ -212,6 +231,17 @@ class ActionSelector:
         self.price, self.update_episodes, self.gamma = price, update_episodes, gamma
         self.probe_every, self.ema_alpha, self.p0 = probe_every, ema_alpha, p0
         self.ema_form, self.teacher_success = ema_form, teacher_success
+        # Segments (C4): who executes is decided once per segment.
+        self.segment = parse_segment(segment)
+        if self.segment is not None:
+            if mode not in SEGMENT_MODES:
+                raise ValueError('segments are defined for ema, hard and soft')
+            if labels is not None:
+                raise ValueError('segments do not imitate')
+        self.seg_rng = np.random.default_rng([20261212, seed, 4])  # lengths only (mix)
+        self.seg_left, self.seg_use = 0, False
+        self.seg_count = self.seg_teacher = self.seg_steps = 0
+        self.seg_hist = np.zeros(MIX_LENGTHS[1] + 1, dtype=np.int64) if self.segment == 'mix' else None
         # Episode state of the adaptive modes.
         self.t = self.episode = 0
         self.block_use = False
@@ -244,6 +274,10 @@ class ActionSelector:
         if self.mode == 'ema':
             info.update(probe_every=self.probe_every, ema_alpha=self.ema_alpha, p0=self.p0,
                         ema_form=self.ema_form, teacher_success=self.teacher_success)
+        if self.segment is not None:
+            info['segment'] = self.segment if self.segment != 'mix' else 'uniform_1_to_10'
+            info['segment_rule'] = ('coin_with_p_per_segment' if self.mode == 'ema'
+                                    else 'q_comparison_at_segment_start')
         if self.lazy:
             info['teacher_queried'] = 'only_when_executing'
         if isinstance(self.labels, RecentLabels):
@@ -267,6 +301,16 @@ class ActionSelector:
                 raise ValueError('Lazy random mode does not imitate')
             use = self.rng.random(n) < self.probability  # Same draws as the eager random mode.
             return self._execute(use, states, goals, learner_actions)
+        if self.segment is not None and self.mode in ('hard', 'soft'):
+            return self._choose_segment_q(agent, inputs, states, goals, learner_actions)
+        if (self.mode in ('hard', 'soft') and hasattr(self.teacher, 'can_answer')
+                and not self.teacher.can_answer(states, goals)):
+            # Teacher-query budget spent (roadmap_ibrl_compare_harder.md C3): the learner acts alone.
+            self.total += n
+            self.budget_skipped += n
+            nan = np.full(n, np.nan)
+            self._window.append(np.stack([np.zeros(n), nan, nan, nan]))
+            return learner_actions
         teacher_actions = self.teacher.query(states, goals)
         if self.labels is not None:
             self.labels.add(states, goals, teacher_actions)
@@ -290,6 +334,43 @@ class ActionSelector:
         self.teacher_total += int(use.sum())
         self._window.append(np.stack([use, gap, np.abs(gap), gap > 0]).astype(float))
         return np.where(use[:, None], teacher_actions, learner_actions)
+
+    # ----- Segments (C4) ---------------------------------------------------------------
+    def _new_segment(self, use):
+        length = (int(self.seg_rng.integers(MIX_LENGTHS[0], MIX_LENGTHS[1] + 1)) if self.segment == 'mix'
+                  else self.segment)
+        self.seg_use, self.seg_left = bool(use), length
+        self.seg_count += 1
+        self.seg_teacher += int(bool(use))
+        if self.seg_hist is not None:
+            self.seg_hist[length] += 1
+
+    def _choose_segment_q(self, agent, inputs, states, goals, learner_actions):
+        """hard/soft with segments: Q comparison at the segment start; the teacher is asked inside
+        a segment only when it executes."""
+        if len(learner_actions) != 1:
+            raise ValueError('segments support the serial collector only')
+        if self.seg_left == 0:
+            teacher_actions = self.teacher.query(states, goals)
+            gap = agent.min_q(inputs, teacher_actions) - agent.min_q(inputs, learner_actions)
+            if not np.isfinite(gap).all():
+                raise FloatingPointError('Nonfinite Q gap')
+            draw = self.rng.random(1)
+            if self.mode == 'hard':
+                use = gap > 0
+            else:
+                use = draw < 1 / (1 + np.exp(-np.clip(gap / self.temperature, -50, 50)))
+            self._new_segment(use[0])
+            self._window.append(np.stack([use, gap, np.abs(gap), gap > 0]).astype(float))
+        else:
+            use = np.array([self.seg_use])
+            teacher_actions = self.teacher.query(states, goals) if self.seg_use else None
+            self._window.append(np.array([[float(self.seg_use)], [np.nan], [np.nan], [np.nan]]))
+        self.seg_left -= 1
+        self.seg_steps += 1
+        self.total += 1
+        self.teacher_total += int(use[0])
+        return teacher_actions if use[0] else learner_actions
 
     # ----- Experiment 3 -----------------------------------------------------------------
     def current_probability(self):
@@ -329,9 +410,20 @@ class ActionSelector:
                 self.episode_p = 0.0 if self.probe else self.p0 * ema_factor(
                     self.ema_form, self.success_ema, self.teacher_success)
             p = self.current_probability()
-            use = self.rng.random() < p
-            if self.mode == 'ema' and self.probe:
-                use = False
+            if self.segment is not None:
+                # One coin per segment; segment=1 makes the same draws as the per-step code.
+                if self.seg_left == 0:
+                    use = self.rng.random() < p
+                    if self.probe:
+                        use = False
+                    self._new_segment(use)
+                use = self.seg_use
+                self.seg_left -= 1
+                self.seg_steps += 1
+            else:
+                use = self.rng.random() < p
+                if self.mode == 'ema' and self.probe:
+                    use = False
         else:
             if self.t % k == 0:
                 p = self.current_probability()
@@ -357,6 +449,8 @@ class ActionSelector:
                 self._aeg_episode(agent, normalizer, states, goal, rewards)
             self.t, self.block_use, self.episode_blocks = 0, False, []
             self.episode += 1
+        if self.segment is not None:
+            self.seg_left, self.seg_use = 0, False  # segments never cross an episode boundary
         if isinstance(self.labels, RecentLabels):
             self.labels.end_episode()
 
@@ -394,6 +488,10 @@ class ActionSelector:
         values = {'exec/teacher_fraction_total': self.teacher_total / max(self.total, 1),
                   'exec/teacher_steps_total': self.teacher_total,
                   'exec/teacher_queries': self.teacher.queries if self.teacher else 0}
+        if self.segment is not None:
+            values.update({'exec/segments': self.seg_count,
+                           'exec/segment_mean_length': self.seg_steps / max(self.seg_count, 1),
+                           'exec/segment_teacher_fraction': self.seg_teacher / max(self.seg_count, 1)})
         if self.mode in ADAPTIVE_MODES or (self.mode == 'random' and self.lazy):
             if self._window:
                 values['exec/teacher_fraction'] = float(np.concatenate(self._window, axis=1).mean())
@@ -410,8 +508,15 @@ class ActionSelector:
             self._rates = []
             return {k: v for k, v in values.items() if np.isfinite(v)}
         if self._window:
-            means = np.concatenate(self._window, axis=1).mean(axis=1)
-            values.update(zip(('exec/teacher_fraction', 'exec/q_gap_mean', 'exec/q_gap_abs_mean',
-                               'exec/q_gap_positive_fraction'), map(float, means)))
+            window = np.concatenate(self._window, axis=1)
+            values['exec/teacher_fraction'] = float(window[0].mean())
+            gaps = window[1:, np.isfinite(window[1])]  # budget-skipped steps have no Q gap
+            if gaps.shape[1]:
+                values.update(zip(('exec/q_gap_mean', 'exec/q_gap_abs_mean', 'exec/q_gap_positive_fraction'),
+                                  map(float, gaps.mean(axis=1))))
             self._window = []
+        if hasattr(self.teacher, 'can_answer'):
+            values.update({'exec/teacher_budget': self.teacher.budget,
+                           'exec/teacher_budget_remaining': self.teacher.remaining,
+                           'exec/teacher_budget_skipped_steps': self.budget_skipped})
         return values

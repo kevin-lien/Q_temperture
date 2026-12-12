@@ -1,0 +1,233 @@
+{
+  "root": "/tmp2/kevinlien/Q_temperture/artifacts/fetchpush-ibrl-compare-weak",
+  "title": "FetchPush, weak teacher (18%)",
+  "steps": 500000,
+  "seeds": [
+    0,
+    1,
+    2
+  ],
+  "arms": {
+    "E1": {
+      "per_seed": {
+        "0": {
+          "average": 0.6935999999999999,
+          "last5": 1.0,
+          "nt_end": 93533.0,
+          "teacher_fraction": 0.187066,
+          "reached50": true,
+          "steps50": 180000.0,
+          "nt50": 80114.0,
+          "reached90": true,
+          "steps90": 220000.0,
+          "nt90": 88104.0
+        },
+        "1": {
+          "average": 0.6596000000000001,
+          "last5": 1.0,
+          "nt_end": 87667.0,
+          "teacher_fraction": 0.175334,
+          "reached50": true,
+          "steps50": 180000.0,
+          "nt50": 77860.0,
+          "reached90": true,
+          "steps90": 235000.0,
+          "nt90": 84692.0
+        },
+        "2": {
+          "average": 0.652,
+          "last5": 1.0,
+          "nt_end": 87730.0,
+          "teacher_fraction": 0.17546,
+          "reached50": true,
+          "steps50": 190000.0,
+          "nt50": 78735.0,
+          "reached90": true,
+          "steps90": 260000.0,
+          "nt90": 85684.0
+        }
+      },
+      "teacher_queries": [
+        93533.0,
+        87667.0,
+        87730.0
+      ],
+      "teacher_answers_td_target": [
+        0.0,
+        0.0,
+        0.0
+      ],
+      "budget_spent_at": null
+    },
+    "IH": {
+      "per_seed": {
+        "0": {
+          "average": 0.44120000000000004,
+          "last5": 0.96,
+          "nt_end": 134909.0,
+          "teacher_fraction": 0.269818,
+          "reached50": true,
+          "steps50": 305000.0,
+          "nt50": 82214.0,
+          "reached90": true,
+          "steps90": 430000.0,
+          "nt90": 116707.0
+        },
+        "1": {
+          "average": 0.33080000000000004,
+          "last5": 0.96,
+          "nt_end": 126928.0,
+          "teacher_fraction": 0.253856,
+          "reached50": true,
+          "steps50": 335000.0,
+          "nt50": 83924.0,
+          "reached90": true,
+          "steps90": 475000.0,
+          "nt90": 119490.0
+        },
+        "2": {
+          "average": 0.3996,
+          "last5": 0.976,
+          "nt_end": 126393.0,
+          "teacher_fraction": 0.252786,
+          "reached50": true,
+          "steps50": 340000.0,
+          "nt50": 85391.0,
+          "reached90": true,
+          "steps90": 410000.0,
+          "nt90": 102083.0
+        }
+      },
+      "teacher_queries": [
+        500000.0,
+        500000.0,
+        500000.0
+      ],
+      "teacher_answers_td_target": [
+        20271104.0,
+        20271104.0,
+        20271104.0
+      ],
+      "budget_spent_at": null
+    },
+    "IS": {
+      "per_seed": {
+        "0": {
+          "average": 0.6148,
+          "last5": 1.0,
+          "nt_end": 182306.0,
+          "teacher_fraction": 0.364612,
+          "reached50": true,
+          "steps50": 220000.0,
+          "nt50": 90203.0,
+          "reached90": true,
+          "steps90": 275000.0,
+          "nt90": 108141.0
+        },
+        "1": {
+          "average": 0.534,
+          "last5": 0.96,
+          "nt_end": 178906.0,
+          "teacher_fraction": 0.357812,
+          "reached50": true,
+          "steps50": 245000.0,
+          "nt50": 97108.0,
+          "reached90": true,
+          "steps90": 340000.0,
+          "nt90": 127262.0
+        },
+        "2": {
+          "average": 0.5384,
+          "last5": 0.984,
+          "nt_end": 176838.0,
+          "teacher_fraction": 0.353676,
+          "reached50": true,
+          "steps50": 245000.0,
+          "nt50": 96587.0,
+          "reached90": true,
+          "steps90": 350000.0,
+          "nt90": 128420.0
+        }
+      },
+      "teacher_queries": [
+        500000.0,
+        500000.0,
+        500000.0
+      ],
+      "teacher_answers_td_target": [
+        20271104.0,
+        20271104.0,
+        20271104.0
+      ],
+      "budget_spent_at": null
+    }
+  },
+  "assisted": {
+    "E1": {
+      "average": [
+        0.7028,
+        0.6676000000000001,
+        0.6711999999999999
+      ],
+      "steps90": [
+        220000.0,
+        225000.0,
+        235000.0
+      ],
+      "last5": [
+        1.0,
+        0.992,
+        0.984
+      ],
+      "teacher_share_last5": [
+        0.23823999999999995,
+        0.25552,
+        0.22815999999999997
+      ]
+    },
+    "IH": {
+      "average": [
+        0.458,
+        0.3608000000000001,
+        0.4272000000000001
+      ],
+      "steps90": [
+        410000.0,
+        475000.0,
+        395000.0
+      ],
+      "last5": [
+        0.96,
+        0.9279999999999999,
+        0.96
+      ],
+      "teacher_share_last5": [
+        0.23632,
+        0.26512,
+        0.26096
+      ]
+    },
+    "IS": {
+      "average": [
+        0.634,
+        0.5492,
+        0.5728
+      ],
+      "steps90": [
+        275000.0,
+        320000.0,
+        290000.0
+      ],
+      "last5": [
+        1.0,
+        0.968,
+        1.0
+      ],
+      "teacher_share_last5": [
+        0.26271999999999995,
+        0.22079999999999997,
+        0.22864
+      ]
+    }
+  }
+}

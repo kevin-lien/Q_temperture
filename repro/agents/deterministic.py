@@ -39,6 +39,40 @@ class DeterministicAgent(Agent):
         self.optimizers['critic']=self.optimizer(self.critic.parameters(),'critic',o['critic_weight_decay'])
         self.filter_activated_env_step=None
         self.live_labels=None  # Experiment 2 imitation arms: repro.execution.LabelBuffer
+        # IBRL bootstrap (roadmap_ibrl_compare.md Part B): None, or set_bootstrap(...).
+        self.bootstrap=None
+        self.boot_teacher_rows=0
+        self.boot_rows=0
+        self.last_boot_fraction=0.0
+
+    def set_bootstrap(self,rule,teacher,temperature=0.2,seed=0,cache=False):
+        """rule 'hard': TD target uses argmax of min-twin target Q over {target actor, teacher};
+        'soft': picks the teacher with probability sigmoid((Q_T - Q_RL) / temperature)."""
+        if rule in (None,'none'):
+            self.bootstrap=None
+            return
+        if rule not in ('hard','soft'):
+            raise ValueError('bootstrap rule must be none, hard or soft')
+        if self.method=='sprede':
+            raise ValueError('IBRL bootstrap is defined for the twin-critic learners only')
+        if not temperature>0:
+            raise ValueError('bootstrap temperature must be positive')
+        generator=torch.Generator(device=self.device)
+        generator.manual_seed(20261212+int(seed)*7919)
+        # cache=True: teacher answers come from Replay.boot_action/boot_valid, paid once per row through a
+        # repro.teacher.BudgetedTeacher (roadmap_ibrl_compare_harder.md C3); rows without one use the TD3 target.
+        self.bootstrap={'rule':rule,'teacher':teacher,'temperature':float(temperature),'generator':generator,
+                        'cache':bool(cache)}
+
+    def boot_metrics(self):
+        if self.bootstrap is not None and self.bootstrap['cache']:
+            cache=getattr(self,'boot_cache',None)
+            return {'exec/boot_teacher_fraction_total':self.boot_teacher_rows/max(self.boot_rows,1),
+                    'exec/teacher_boot_queries':float(cache.queries_paid if cache else 0),
+                    'exec/boot_rows_answered':float(cache.rows_answered if cache else 0),
+                    'exec/boot_rows_unanswered':float(cache.rows_unanswered if cache else 0)}
+        return {'exec/boot_teacher_fraction_total':self.boot_teacher_rows/max(self.boot_rows,1),
+                'exec/teacher_boot_queries':float(self.boot_rows)}
 
     def checkpoint_state(self):
         state=super().checkpoint_state()
@@ -80,7 +114,23 @@ class DeterministicAgent(Agent):
             next_action=(self.actor_target(batch['next_state'])+noise).clamp(self.low,self.high)
             q=self.critic_target(batch['next_state'],next_action)
             if self.method=='sprede':q=q[torch.randperm(q.shape[0])[:c['subset_size']]]
-            target=batch['reward']+batch['mask']*c['gamma']*q.min(0).values
+            q_next=q.min(0).values
+            if self.bootstrap is not None:
+                b=self.bootstrap
+                q_teacher=self.critic_target(batch['next_state'],batch['teacher_next_action']).min(0).values
+                if b['rule']=='hard':
+                    use=q_teacher>q_next
+                else:
+                    prob=torch.sigmoid(((q_teacher-q_next)/b['temperature']).clamp(-50,50))
+                    use=torch.rand(prob.shape,generator=b['generator'],device=prob.device)<prob
+                if 'teacher_valid' in batch:
+                    use=use&batch['teacher_valid']
+                q_next=torch.where(use,q_teacher,q_next)
+                n_use=int(use.sum().item())
+                self.boot_teacher_rows+=n_use
+                self.boot_rows+=int(use.numel())
+                self.last_boot_fraction=n_use/max(int(use.numel()),1)
+            target=batch['reward']+batch['mask']*c['gamma']*q_next
         return target
 
     def update(self,replay,demos,normalizer,train_env_steps=0):
@@ -100,6 +150,8 @@ class DeterministicAgent(Agent):
             norm=gradient_step(critic_loss,[self.optimizers['critic']],self.critic.parameters())
             self.counters['critic_updates']+=1
             metrics={'critic_loss':critic_loss.item(),'critic_grad_norm':norm,**q_diagnostics(current,target)}
+            if self.bootstrap is not None:
+                metrics['boot_teacher_fraction']=self.last_boot_fraction
             if self.counters['critic_updates']%self.p['schedule']['actor_every_critic_rounds']==0:
                 q=self.critic(online['state'],self.actor(online['state']))
                 value=q.mean(0) if self.method=='sprede' else q[0]

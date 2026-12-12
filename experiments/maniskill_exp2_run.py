@@ -1,4 +1,8 @@
-"""Single-run ManiSkill3 StackCube-v1 Experiment 2 (no-demo) worker."""
+"""Single-run ManiSkill3 StackCube-v1 worker: Experiment 2 (no-demo) and the IBRL / RLPD / EMA comparison.
+
+Modes: learner, random, hard, soft (Exp 2); ema (Exp 3 EMA schedule); rlpd. --bootstrap adds IBRL's
+teacher candidate to the TD target (roadmap/roadmap_ibrl_compare.md). Defaults reproduce Exp 2 exactly.
+"""
 from __future__ import annotations
 
 import argparse
@@ -26,11 +30,14 @@ from experiments.maniskill_core import (
     GPULabelBuffer,
     GPUReplayBuffer,
     TD3Agent,
+    BOOTSTRAP_RULES,
+    EMA_FORMS,
     evaluate_policy,
     make_stackcube_env,
     save_teacher_checkpoint,
     seed_everything,
 )
+from experiments.maniskill_rlpd import OfflineBuffer, RLPDAgent
 
 TAIPEI_TZ = timezone(timedelta(hours=8))
 
@@ -63,7 +70,7 @@ def main() -> None:
     parser = argparse.ArgumentParser(description=__doc__)
     parser.add_argument("--arm", required=True)
     parser.add_argument("--label", required=True)
-    parser.add_argument("--mode", choices=("learner", "random", "hard", "soft"), required=True)
+    parser.add_argument("--mode", choices=("learner", "random", "hard", "soft", "ema", "rlpd"), required=True)
     parser.add_argument("--probability", type=float, default=0.5)
     parser.add_argument("--temperature", type=float, default=0.2)
     parser.add_argument("--imitate", action="store_true")
@@ -93,7 +100,42 @@ def main() -> None:
     parser.add_argument("--lambda2", type=float, default=1.0)
     parser.add_argument("--control-mode", default=DEFAULT_CONTROL_MODE)
     parser.add_argument("--reward-mode", default=DEFAULT_REWARD_MODE)
+    # IBRL bootstrap proposal (TD target chooses between target actor and teacher)
+    parser.add_argument("--bootstrap", choices=BOOTSTRAP_RULES, default="none")
+    # EMA schedule (Exp 3 section 3; parallel-env rounds, roadmap section 3)
+    parser.add_argument("--probe-every", type=int, default=5)
+    parser.add_argument("--ema-alpha", type=float, default=0.02)
+    parser.add_argument("--p0", type=float, default=0.6)
+    parser.add_argument("--probe-noise-free", action="store_true",
+                        help="ema: probe envs act with the deterministic actor (no Gaussian / random actions), "
+                             "so the probe EMA measures the policy that is evaluated")
+    parser.add_argument("--ema-form", choices=EMA_FORMS, default="linear")
+    parser.add_argument("--teacher-success", type=float, default=None)
+    # Segments (roadmap_ibrl_compare_harder.md C4): decide who executes once per K steps or a uniform 1-10 length
+    parser.add_argument("--segment", default=None, help="positive integer or mix (modes ema, hard, soft)")
+    # RLPD
+    parser.add_argument("--demo-data", default=None,
+                        help="demos .pt (maniskill_demos.py) preloaded into the replay buffer, as IBRL does")
+    parser.add_argument("--offline-data", default=None)
+    parser.add_argument("--offline-steps", type=int, default=0, help="0 = all rows of --offline-data")
+    parser.add_argument("--rlpd-critics", type=int, default=10)
+    parser.add_argument("--rlpd-actor-every", type=int, default=2)
     args = parser.parse_args()
+    if args.mode == "rlpd" and not args.offline_data:
+        parser.error("--mode rlpd needs --offline-data")
+    if args.bootstrap == "lazy" and args.mode != "ema":
+        parser.error("--bootstrap lazy reuses the teacher actions executed by --mode ema")
+    if args.probe_noise_free and args.mode != "ema":
+        parser.error("--probe-noise-free belongs to --mode ema")
+    if args.bootstrap == "bernoulli" and args.mode != "ema":
+        parser.error("--bootstrap bernoulli uses the EMA p and needs --mode ema")
+    if args.segment is not None:
+        if args.segment != "mix" and not (args.segment.isdigit() and int(args.segment) >= 1):
+            parser.error("--segment must be a positive integer or mix")
+        if args.mode not in ("ema", "hard", "soft") or args.imitate:
+            parser.error("--segment belongs to ema, hard and soft without --imitate")
+    if args.mode == "rlpd" and args.bootstrap != "none":
+        parser.error("RLPD has no teacher bootstrap")
 
     torch.set_float32_matmul_precision("high")
     torch.backends.cuda.matmul.allow_tf32 = True
@@ -146,7 +188,7 @@ def main() -> None:
         else None
     )
     selector = ActionSelector(
-        mode=args.mode,
+        mode="learner" if args.mode == "rlpd" else args.mode,
         teacher=teacher,
         seed=args.seed,
         probability=args.probability,
@@ -154,25 +196,68 @@ def main() -> None:
         label=args.label,
         labels=labels,
         device=device,
+        num_envs=args.num_envs,
+        probe_every=args.probe_every,
+        ema_alpha=args.ema_alpha,
+        p0=args.p0,
+        ema_form=args.ema_form,
+        teacher_success=args.teacher_success,
+        segment=args.segment,
     )
 
     lambda2 = args.lambda2 if args.imitate else 0.0
-    agent = TD3Agent(
-        obs_dim=obs_dim,
-        act_dim=act_dim,
-        device=device,
-        hidden_dims=hidden_dims,
-        critic_layer_norm=not args.no_layer_norm,
-        actor_lr=args.lr,
-        critic_lr=args.lr,
-        gamma=args.gamma,
-        lambda1=args.lambda1,
-        lambda2=lambda2,
-        bc_batch_size=args.bc_batch_size,
-        live_labels=labels,
-        compile_updates=not args.no_cudagraph,
-    )
+    offline = None
+    if args.mode == "rlpd":
+        offline = OfflineBuffer(args.offline_data, device=device, max_steps=args.offline_steps)
+        if offline.obs.shape[-1] != obs_dim:
+            raise ValueError(f"offline obs_dim {offline.obs.shape[-1]} != env {obs_dim}")
+        if offline.meta.get("reward_mode") not in (None, args.reward_mode):
+            raise ValueError(f"offline data reward_mode {offline.meta.get('reward_mode')} != {args.reward_mode}")
+        agent = RLPDAgent(
+            obs_dim=obs_dim,
+            act_dim=act_dim,
+            device=device,
+            offline=offline,
+            num_critics=args.rlpd_critics,
+            gamma=args.gamma,
+            lr=args.lr,
+            actor_every=args.rlpd_actor_every,
+            online_batch=args.batch_size // 2,
+            offline_batch=args.batch_size - args.batch_size // 2,
+        )
+    else:
+        agent = TD3Agent(
+            obs_dim=obs_dim,
+            act_dim=act_dim,
+            device=device,
+            hidden_dims=hidden_dims,
+            critic_layer_norm=not args.no_layer_norm,
+            actor_lr=args.lr,
+            critic_lr=args.lr,
+            gamma=args.gamma,
+            lambda1=args.lambda1,
+            lambda2=lambda2,
+            bc_batch_size=args.bc_batch_size,
+            live_labels=labels,
+            compile_updates=not args.no_cudagraph,
+            bootstrap_rule=args.bootstrap,
+            boot_teacher=teacher.actor if args.bootstrap not in ("none", "lazy") else None,
+            boot_temperature=args.temperature,
+        )
+    if args.bootstrap == "bernoulli":
+        agent.set_boot_p(selector.p)
     replay = GPUReplayBuffer(args.buffer_size, obs_dim, act_dim, device=device)
+    if args.bootstrap == "lazy":
+        replay.enable_next_teacher(act_dim)  # demo rows stay invalid
+    demo_rows = 0
+    if args.demo_data:
+        if args.mode == "rlpd":
+            raise ValueError("RLPD gets the demos through --offline-data, not --demo-data")
+        demos = torch.load(args.demo_data, map_location="cpu", weights_only=False)
+        if demos["obs"].shape[-1] != obs_dim or demos.get("meta", {}).get("reward_mode") not in (None, args.reward_mode):
+            raise ValueError("demo data does not match this env (obs_dim / reward_mode)")
+        replay.add_batch(*(demos[k].to(device).float() for k in ("obs", "act", "rew", "next_obs", "mask")))
+        demo_rows = int(demos["obs"].shape[0])
 
     commit = git_commit()
     started_at = taipei_now()
@@ -187,6 +272,8 @@ def main() -> None:
         config={
             **vars(args),
             "lambda2_effective": lambda2,
+            "offline_data_meta": offline.meta if offline is not None else None,
+            "offline_rows": offline.size if offline is not None else 0,
             "use_fixed_demos": False,
             "env_id": DEFAULT_ENV_ID,
             "obs_dim": obs_dim,
@@ -212,6 +299,12 @@ def main() -> None:
         "execution_selection": selector.describe(),
         "lambda1": args.lambda1,
         "lambda2": lambda2,
+        "bootstrap": args.bootstrap,
+        "probe_noise_free": bool(args.probe_noise_free),
+        "offline_data": args.offline_data,
+        "offline_rows": offline.size if offline is not None else 0,
+        "demo_data": args.demo_data,
+        "demo_rows": demo_rows,
         "gamma": args.gamma,
         "utd": args.utd,
         "num_envs": args.num_envs,
@@ -234,12 +327,21 @@ def main() -> None:
     last_eval_steps = 0
     last_progress_t = t0
     last_eval_sr = None
+    prev_rows = None  # replay rows written at the last step (lazy bootstrap)
+    prev_dones = None
 
     try:
         while env_steps < args.max_steps:
             # Learner proposal (with Gaussian + epsilon-random exploration, clipped to [-1, 1]).
             learner_act = agent.act(obs, expl_noise=args.expl_noise, random_eps=args.random_eps)
+            if args.probe_noise_free:
+                assert selector.probe_mask is not None
+                learner_act = torch.where(selector.probe_mask.unsqueeze(-1), agent.act(obs), learner_act)
             exec_act = selector.choose(agent.critic, obs, learner_act)
+            if args.bootstrap == "lazy" and prev_rows is not None:
+                # obs is s' of the rows written last step unless that step ended the episode.
+                assert selector.last_use is not None and selector.last_teacher_actions is not None
+                replay.set_next_teacher(prev_rows, selector.last_teacher_actions, selector.last_use & ~prev_dones)
 
             next_obs, rew, term, trunc, infos = train_env.step(exec_act)
             dones = torch.logical_or(term, trunc)
@@ -248,8 +350,18 @@ def main() -> None:
                 real_next_obs[dones] = infos["final_observation"][dones]
             mask = 1.0 - term.float()
             replay.add_batch(obs, exec_act, rew.float(), real_next_obs, mask)
+            prev_rows, prev_dones = replay.last_rows, dones.reshape(-1).to(device).bool()
             obs = next_obs
             env_steps += args.num_envs
+            if selector.segment is not None and dones.any():
+                selector.reset_segments(dones)
+            if selector.mode == "ema" and dones.any():
+                # Fixed horizon + ignore_terminations: all envs end the episode on the same step.
+                if not bool(dones.all()):
+                    raise RuntimeError("ema mode needs synchronous episode ends (ignore_terminations=True)")
+                selector.end_round(infos["final_info"]["episode"]["success_at_end"])
+                if args.bootstrap == "bernoulli":
+                    agent.set_boot_p(selector.p)
 
             need_eval = env_steps >= next_eval or env_steps >= args.max_steps
             if env_steps >= args.learning_starts and replay.size >= args.batch_size:
@@ -275,6 +387,8 @@ def main() -> None:
                     "perf/avg_sps": avg_sps,
                     **ev,
                     **sel_m,
+                    **(agent.boot_metrics() if hasattr(agent, "boot_metrics") else {}),
+                    "exec/teacher_offline_steps": float(offline.size if offline is not None else 0),
                     **agent.last_metrics,
                 }
                 append_jsonl(metrics_path, row)
@@ -290,6 +404,7 @@ def main() -> None:
                         "eval_success_rate": ev["eval/success_rate"],
                         "eval_success_once": ev["eval/success_once"],
                         "teacher_fraction": sel_m.get("exec/teacher_fraction", 0.0),
+                        "p": sel_m.get("exec/p"),
                         "phase": "train",
                     },
                 )
@@ -310,10 +425,7 @@ def main() -> None:
                 )
                 last_progress_t = now
 
-        save_teacher_checkpoint(
-            out_dir / "final_actor.pt",
-            agent.actor,
-            {
+        final_meta = {
                 "arm": args.arm,
                 "label": args.label,
                 "seed": args.seed,
@@ -324,15 +436,23 @@ def main() -> None:
                 "reward_mode": args.reward_mode,
                 "wandb_url": run.url,
                 "saved_at_taipei": taipei_now(),
-            },
-        )
+        }
+        if isinstance(agent, RLPDAgent):
+            agent.save(out_dir / "final_actor.pt", final_meta)
+        else:
+            save_teacher_checkpoint(out_dir / "final_actor.pt", agent.actor, final_meta)
         run_state.update(
             {
                 "status": "completed",
                 "train_env_steps": env_steps,
                 "final_eval_success_rate": last_eval_sr,
                 "teacher_fraction_total": selector.teacher_total / max(selector.total, 1),
-                "teacher_queries_total": teacher.queries,
+                "teacher_queries_total": selector.teacher_queries_total(),
+                "teacher_steps_total": selector.teacher_total,
+                "teacher_offline_steps": offline.size if offline is not None else 0,
+                "teacher_boot_queries": (agent.boot_metrics().get("exec/teacher_boot_queries", 0.0)
+                                         if hasattr(agent, "boot_metrics") else 0.0),
+                "student_success_ema": selector.success_ema if selector.mode == "ema" else None,
                 "elapsed_seconds": time.perf_counter() - t0,
                 "finished_at_taipei": taipei_now(),
             }

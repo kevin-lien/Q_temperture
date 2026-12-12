@@ -1,5 +1,5 @@
 {
-  "environment.id": "FetchPush-v2",
+  "environment.id": {"one_of": ["FetchPush-v2", "FetchPickAndPlace-v2"]},
   "environment.backend": "mujoco",
   "environment.reward_type": "sparse",
   "environment.mujoco_version": "2.3.7",
@@ -18,7 +18,7 @@
   "evaluation.force_at_final_step": true,
   "evaluation.endpoint": "exact_final_step_after_scheduled_updates",
   "evaluation.best_checkpoint_selection": false,
-  "evaluation.formal_bank_record": "repro/eval-bank.json",
+  "evaluation.formal_bank_record": {"one_of": ["repro/eval-bank.json", "repro/eval-bank-pickandplace.json"]},
   "shared.tensor_dtype": "float32",
   "shared.normalizer.accumulator_dtype": "float64",
   "shared.normalizer.algorithm": "welford",

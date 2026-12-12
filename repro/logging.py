@@ -7,7 +7,10 @@ from repro.runtime import append_json, isolated_rng
 
 class RunLogger:
     def __init__(self, directory, config, method, stage, seed, metadata, resume_id=None, event=0):
-        if os.environ.get('WANDB_MODE') != 'online':
+        # Online only, unless offline is asked for explicitly (SPRED_WANDB_OFFLINE=1 with WANDB_MODE=offline,
+        # set by scripts/run_fetchpush_ibrl_compare.sh); never a silent fallback.
+        explicit_offline = os.environ.get('SPRED_WANDB_OFFLINE') == '1' and os.environ.get('WANDB_MODE') == 'offline'
+        if os.environ.get('WANDB_MODE') != 'online' and not explicit_offline:
             raise RuntimeError('WANDB_MODE must be online; offline fallback is disabled')
         import wandb
         self.directory = Path(directory)
@@ -32,7 +35,7 @@ class RunLogger:
                 group = config['experiment']['version']+'-nodemo/'+stage
         with isolated_rng():
             self.run = wandb.init(project=os.environ['WANDB_PROJECT'], entity=os.environ.get('WANDB_ENTITY') or None,
-                                  mode='online', id=resume_id, resume='must' if resume_id else 'never',
+                                  mode='offline' if explicit_offline else 'online', id=resume_id, resume='must' if resume_id else 'never',
                                   name=run_name,
                                   group=group,
                                   job_type='training-interface' if stage == 'interface' else 'training',
@@ -41,7 +44,7 @@ class RunLogger:
                                           'stage': stage, **metadata,
                                           **({'arm': selection['label']} if selection else {})},
                                   dir=os.environ['WANDB_DIR'], settings=wandb.Settings(init_timeout=90))
-            if self.run is None or self.run.offline:
+            if self.run is None or (self.run.offline and not explicit_offline):
                 raise RuntimeError('W&B online initialization failed; training aborted')
             self.run.define_metric('train_env_steps')
             self.run.define_metric('train/*', step_metric='train_env_steps')
@@ -49,7 +52,7 @@ class RunLogger:
             self.run.define_metric('exec/*', step_metric='train_env_steps')
             self.run.define_metric('system/*', step_metric='train_env_steps')
             self.run.define_metric('timing/*', step_metric='train_env_steps')
-        print('W&B online: '+self.run.url, flush=True)
+        print('W&B offline: '+str(self.run.dir) if explicit_offline else 'W&B online: '+self.run.url, flush=True)
 
     def log(self, values):
         row = {'event': self.event, **values}

@@ -1,0 +1,196 @@
+{
+  "root": "/tmp2/kevinlien/Q_temperture/artifacts/fetchpush-ibrl-compare",
+  "title": "FetchPush, medium teacher (54%)",
+  "steps": 500000,
+  "seeds": [
+    0,
+    1,
+    2
+  ],
+  "arms": {
+    "E1": {
+      "per_seed": {
+        "0": {
+          "average": 0.7524000000000001,
+          "last5": 1.0,
+          "nt_end": 74057.0,
+          "teacher_fraction": 0.148114,
+          "reached50": true,
+          "steps50": 145000.0,
+          "nt50": 63116.0,
+          "reached90": true,
+          "steps90": 200000.0,
+          "nt90": 70888.0
+        },
+        "1": {
+          "average": 0.7332,
+          "last5": 0.992,
+          "nt_end": 68003.0,
+          "teacher_fraction": 0.136006,
+          "reached50": true,
+          "steps50": 145000.0,
+          "nt50": 60179.0,
+          "reached90": true,
+          "steps90": 190000.0,
+          "nt90": 64352.0
+        },
+        "2": {
+          "average": 0.7016,
+          "last5": 0.968,
+          "nt_end": 76530.0,
+          "teacher_fraction": 0.15306,
+          "reached50": true,
+          "steps50": 160000.0,
+          "nt50": 67193.0,
+          "reached90": true,
+          "steps90": 230000.0,
+          "nt90": 74386.0
+        }
+      },
+      "teacher_queries": [
+        74057.0,
+        68003.0,
+        76530.0
+      ],
+      "teacher_answers_td_target": [
+        0.0,
+        0.0,
+        0.0
+      ],
+      "budget_spent_at": null
+    },
+    "IH": {
+      "per_seed": {
+        "0": {
+          "average": 0.5748000000000001,
+          "last5": 0.984,
+          "nt_end": 141674.0,
+          "teacher_fraction": 0.283348,
+          "reached50": true,
+          "steps50": 245000.0,
+          "nt50": 65386.0,
+          "reached90": true,
+          "steps90": 340000.0,
+          "nt90": 95355.0
+        },
+        "1": {
+          "average": 0.4696,
+          "last5": 0.976,
+          "nt_end": 134172.0,
+          "teacher_fraction": 0.268344,
+          "reached50": true,
+          "steps50": 270000.0,
+          "nt50": 69401.0,
+          "reached90": true,
+          "steps90": 390000.0,
+          "nt90": 102519.0
+        },
+        "2": {
+          "average": 0.468,
+          "last5": 0.976,
+          "nt_end": 140143.0,
+          "teacher_fraction": 0.280286,
+          "reached50": true,
+          "steps50": 280000.0,
+          "nt50": 74346.0,
+          "reached90": true,
+          "steps90": 390000.0,
+          "nt90": 108316.0
+        }
+      },
+      "teacher_queries": [
+        500000.0,
+        500000.0,
+        500000.0
+      ],
+      "teacher_answers_td_target": [
+        20271104.0,
+        20271104.0,
+        20271104.0
+      ],
+      "budget_spent_at": null
+    },
+    "IS": {
+      "per_seed": {
+        "0": {
+          "average": 0.7116,
+          "last5": 1.0,
+          "nt_end": 185912.0,
+          "teacher_fraction": 0.371824,
+          "reached50": true,
+          "steps50": 170000.0,
+          "nt50": 68964.0,
+          "reached90": true,
+          "steps90": 230000.0,
+          "nt90": 89861.0
+        },
+        "1": {
+          "average": 0.7288,
+          "last5": 1.0,
+          "nt_end": 189278.0,
+          "teacher_fraction": 0.378556,
+          "reached50": true,
+          "steps50": 150000.0,
+          "nt50": 60485.0,
+          "reached90": true,
+          "steps90": 180000.0,
+          "nt90": 71563.0
+        },
+        "2": {
+          "average": 0.6788,
+          "last5": 1.0,
+          "nt_end": 186065.0,
+          "teacher_fraction": 0.37213,
+          "reached50": true,
+          "steps50": 175000.0,
+          "nt50": 69138.0,
+          "reached90": true,
+          "steps90": 215000.0,
+          "nt90": 83843.0
+        }
+      },
+      "teacher_queries": [
+        500000.0,
+        500000.0,
+        500000.0
+      ],
+      "teacher_answers_td_target": [
+        20271104.0,
+        20271104.0,
+        20271104.0
+      ],
+      "budget_spent_at": null
+    }
+  },
+  "reproduction": {
+    "inside": 6,
+    "total": 15,
+    "reference": {
+      "average": {
+        "seed0": 0.7671999999999999,
+        "mean": 0.73896,
+        "sd": 0.01951942622107523
+      },
+      "steps50": {
+        "seed0": 140000.0,
+        "mean": 146000.0,
+        "sd": 6519.202405202649
+      },
+      "steps90": {
+        "seed0": 175000.0,
+        "mean": 183000.0,
+        "sd": 8366.600265340756
+      },
+      "nt90": {
+        "seed0": 67499.0,
+        "mean": 67777.6,
+        "sd": 1156.3984175015114
+      },
+      "nt_end": {
+        "seed0": 71283.0,
+        "mean": 71840.2,
+        "sd": 994.2080768128973
+      }
+    }
+  }
+}

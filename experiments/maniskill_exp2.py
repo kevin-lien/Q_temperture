@@ -204,7 +204,7 @@ def main() -> None:
     parser.add_argument("--seeds", default=",".join(str(s) for s in DEFAULT_SEEDS))
     parser.add_argument(
         "--teacher",
-        default=str(OUTPUT_ROOT / "maniskill-stackcube" / "teachers" / "teacher_40pct.pt"),
+        default=str(ROOT / "teachers" / "stackcube_40pct.pt"),
     )
     parser.add_argument("--max-steps", type=int, default=5_000_000)
     parser.add_argument("--num-envs", type=int, default=256)

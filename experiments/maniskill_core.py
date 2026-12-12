@@ -22,7 +22,7 @@ DEFAULT_CONTROL_MODE = "pd_ee_delta_pos"
 DEFAULT_REWARD_MODE = "normalized_dense"
 SELECTOR_MODES = ("learner", "random", "hard", "soft", "ema")
 EMA_FORMS = ("linear", "square", "teacher")
-BOOTSTRAP_RULES = ("none", "hard", "soft", "bernoulli")
+BOOTSTRAP_RULES = ("none", "hard", "soft", "bernoulli", "lazy")
 
 
 def ema_factor(form: str, success: float, teacher_success: Optional[float] = None) -> float:
@@ -159,6 +159,20 @@ class GPUReplayBuffer:
         self.mask = torch.empty((self.capacity,), dtype=torch.float32, device=device)
         self.ptr = 0
         self.size = 0
+        # Lazy bootstrap: a^T(s') stored for rows whose next state the teacher executed (no extra query).
+        self.next_tact: Optional[torch.Tensor] = None
+        self.next_tvalid: Optional[torch.Tensor] = None
+        self.last_rows: Optional[torch.Tensor] = None
+
+    def enable_next_teacher(self, act_dim: int) -> None:
+        self.next_tact = torch.zeros((self.capacity, act_dim), dtype=torch.float32, device=self.device)
+        self.next_tvalid = torch.zeros((self.capacity,), dtype=torch.bool, device=self.device)
+
+    def set_next_teacher(self, rows: torch.Tensor, teacher_actions: torch.Tensor, valid: torch.Tensor) -> None:
+        """Rows written by the previous add_batch: a^T(s') where the teacher executed at s'."""
+        assert self.next_tact is not None and self.next_tvalid is not None
+        self.next_tact[rows] = teacher_actions
+        self.next_tvalid[rows] = valid
 
     def add_batch(
         self,
@@ -197,18 +211,27 @@ class GPUReplayBuffer:
             self.rew[:second] = rew[first:]
             self.next_obs[:second] = next_obs[first:]
             self.mask[:second] = mask[first:]
+        rows = (self.ptr + torch.arange(n, device=self.device)) % self.capacity
+        if self.next_tvalid is not None:
+            self.next_tvalid[rows] = False
+        self.last_rows = rows
         self.ptr = (self.ptr + n) % self.capacity
         self.size = min(self.size + n, self.capacity)
 
     def sample(self, batch_size: int) -> Dict[str, torch.Tensor]:
         idx = torch.randint(0, self.size, (batch_size,), device=self.device)
-        return {
+        batch = {
             "obs": self.obs[idx],
             "act": self.act[idx],
             "rew": self.rew[idx],
             "next_obs": self.next_obs[idx],
             "mask": self.mask[idx],
         }
+        if self.next_tvalid is not None:
+            assert self.next_tact is not None
+            batch["next_tact"] = self.next_tact[idx]
+            batch["next_tvalid"] = self.next_tvalid[idx]
+        return batch
 
 
 class GPULabelBuffer:
@@ -330,6 +353,8 @@ class ActionSelector:
         self.probes = 0
         self.p = 0.0
         self.probe_mask: Optional[torch.Tensor] = None
+        self.last_use: Optional[torch.Tensor] = None  # ema: rows the teacher executed at the last choose()
+        self.last_teacher_actions: Optional[torch.Tensor] = None
         self.mode = mode
         self.teacher = teacher
         self.label = label or mode
@@ -366,7 +391,8 @@ class ActionSelector:
         self._seg_use: Optional[torch.Tensor] = None
         self._seg_count_gpu = torch.zeros((), dtype=torch.long, device=self.device)
         self._seg_teacher_gpu = torch.zeros((), dtype=torch.long, device=self.device)
-        self._seg_hist_gpu = torch.zeros(11, dtype=torch.long, device=self.device)
+        max_len = int(segment) if segment not in (None, "mix") else 10
+        self._seg_hist_gpu = torch.zeros(max_len + 1, dtype=torch.long, device=self.device)
         self._win_gap_count = torch.zeros((), dtype=torch.float64, device=self.device)
         if self.mode == "ema":
             self._start_round()
@@ -476,6 +502,7 @@ class ActionSelector:
             self._teacher_total_gpu += use.long().sum()
             self._win_count += n
             self._win_use_sum += use.to(torch.float64).sum()
+            self.last_use, self.last_teacher_actions = use, teacher_actions
             return torch.where(use.unsqueeze(-1), teacher_actions, learner_actions)
 
         if self.segment is not None:
@@ -617,10 +644,12 @@ class TD3Agent:
           hard      : argmax of min-twin target Q over {a~, a^T}          (IBRL, greedy)
           soft      : a^T with prob sigmoid((Q(a^T) - Q(a~)) / T)          (IBRL, soft)
           bernoulli : a^T with prob p (set_boot_p), independent of Q      (E1-B)
+          lazy      : hard, but a^T only where it was already queried: the teacher executed at s'
+                      (replay.next_tact / next_tvalid); no extra teacher query    (E1-LB)
         """
         if bootstrap_rule not in BOOTSTRAP_RULES:
             raise ValueError(f"Unknown bootstrap_rule: {bootstrap_rule}")
-        if bootstrap_rule != "none" and boot_teacher is None:
+        if bootstrap_rule not in ("none", "lazy") and boot_teacher is None:
             raise ValueError("bootstrap_rule != none needs boot_teacher")
         if boot_temperature <= 0.0:
             raise ValueError("boot_temperature must be > 0")
@@ -631,6 +660,7 @@ class TD3Agent:
         # Cumulative GPU counters (updated inside the CUDAGraph as well): rows that took a^T, all rows.
         self._boot_use_total = torch.zeros((), dtype=torch.float64, device=device)
         self._boot_rows_total = torch.zeros((), dtype=torch.float64, device=device)
+        self._boot_valid_total = torch.zeros((), dtype=torch.float64, device=device)
         self._boot_last = (0.0, 0.0)
         self.device = device
         self.action_high = float(action_high)
@@ -698,6 +728,8 @@ class TD3Agent:
         rew: torch.Tensor,
         next_obs: torch.Tensor,
         mask: torch.Tensor,
+        next_tact: Optional[torch.Tensor] = None,
+        next_tvalid: Optional[torch.Tensor] = None,
     ) -> torch.Tensor:
         """TD3 target; with a bootstrap rule the next action is chosen between a~ and a^T (no_grad)."""
         noise = (torch.randn_like(act) * self.policy_noise).clamp(-self.noise_clip, self.noise_clip)
@@ -705,6 +737,14 @@ class TD3Agent:
         q_learner = self.critic_target.min_q(next_obs, next_act)
         if self.bootstrap_rule == "none":
             return rew + mask * self.gamma * q_learner
+        if self.bootstrap_rule == "lazy":
+            assert next_tact is not None and next_tvalid is not None, "lazy bootstrap needs replay.enable_next_teacher"
+            q_teacher = self.critic_target.min_q(next_obs, next_tact)
+            use = next_tvalid & (q_teacher > q_learner)
+            self._boot_use_total.add_(use.sum())
+            self._boot_rows_total.add_(float(use.shape[0]))
+            self._boot_valid_total.add_(next_tvalid.sum())
+            return rew + mask * self.gamma * torch.where(use, q_teacher, q_learner)
         assert self.boot_teacher is not None
         teacher_act = self.boot_teacher(next_obs).clamp(-self.action_high, self.action_high)
         q_teacher = self.critic_target.min_q(next_obs, teacher_act)
@@ -730,12 +770,16 @@ class TD3Agent:
         rows_total = float(self._boot_rows_total.item())
         d_use, d_rows = use_total - self._boot_last[0], rows_total - self._boot_last[1]
         self._boot_last = (use_total, rows_total)
-        queries = use_total if self.bootstrap_rule == "bernoulli" else rows_total
-        return {
+        # lazy reuses executed teacher actions: no query of its own.
+        queries = {"bernoulli": use_total, "lazy": 0.0}.get(self.bootstrap_rule, rows_total)
+        out = {
             "exec/boot_teacher_fraction": d_use / d_rows if d_rows > 0 else 0.0,
             "exec/teacher_boot_queries": queries,
             "exec/boot_p": float(self.boot_p.item()),
         }
+        if self.bootstrap_rule == "lazy":
+            out["exec/boot_valid_fraction_total"] = float(self._boot_valid_total.item()) / max(rows_total, 1.0)
+        return out
 
     def _critic_step_eager(
         self,
@@ -744,9 +788,11 @@ class TD3Agent:
         rew: torch.Tensor,
         next_obs: torch.Tensor,
         mask: torch.Tensor,
+        next_tact: Optional[torch.Tensor] = None,
+        next_tvalid: Optional[torch.Tensor] = None,
     ) -> Tuple[torch.Tensor, torch.Tensor, torch.Tensor]:
         with torch.no_grad():
-            target = self._td_target(act, rew, next_obs, mask)
+            target = self._td_target(act, rew, next_obs, mask, next_tact, next_tvalid)
         q1, q2 = self.critic(obs, act)
         critic_loss = F.mse_loss(q1, target) + F.mse_loss(q2, target)
         self.critic_opt.zero_grad(set_to_none=True)
@@ -837,8 +883,11 @@ class TD3Agent:
                     r = replay.rew[ix]
                     no = replay.next_obs[ix]
                     m = replay.mask[ix]
+                    lazy = self.bootstrap_rule == "lazy"
                     with torch.no_grad():
-                        target = self._td_target(a, r, no, m)
+                        target = self._td_target(a, r, no, m,
+                                                 replay.next_tact[ix] if lazy else None,
+                                                 replay.next_tvalid[ix] if lazy else None)
                     q1, q2 = self.critic(o, a)
                     cl = F.mse_loss(q1, target) + F.mse_loss(q2, target)
                     self.critic_opt.zero_grad(set_to_none=False)
@@ -1007,7 +1056,8 @@ class TD3Agent:
         next_obs = batch["next_obs"]
         mask = batch["mask"]
 
-        critic_loss, q_mean, target_q_mean = self._critic_step_eager(obs, act, rew, next_obs, mask)
+        critic_loss, q_mean, target_q_mean = self._critic_step_eager(
+            obs, act, rew, next_obs, mask, batch.get("next_tact"), batch.get("next_tvalid"))
         self.critic_updates += 1
 
         metrics: Dict[str, float] = {}

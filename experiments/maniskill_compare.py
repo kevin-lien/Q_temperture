@@ -57,6 +57,18 @@ ARMS = {
     "ibrl_hard_k1": ("IBRL (hard), segment 1", "hard", ["--bootstrap", "hard", "--segment", "1"]),
     "ibrl_hard_k10": ("IBRL (hard), segment 10", "hard", ["--bootstrap", "hard", "--segment", "10"]),
     "ibrl_hard_mix": ("IBRL (hard), segment mix 1-10", "hard", ["--bootstrap", "hard", "--segment", "mix"]),
+    # StackCube diagnosis (why IBRL >> E1): isolate the execution rule, the TD bootstrap, the teacher share
+    # and whole-episode teacher segments.
+    "d_hard_noboot": ("IBRL (hard) execution only, no bootstrap", "hard", ["--bootstrap", "none"]),
+    "d_e1_hboot": ("EMA linear + IBRL hard bootstrap", "ema", ["--p0", "0.6", "--ema-form", "linear", "--bootstrap", "hard"]),
+    "d_r80": ("Random 80% teacher (IBRL share, no Q)", "random", ["--probability", "0.8"]),
+    "e1_k50": ("EMA linear, segment 50 (whole episode)", "ema", ["--p0", "0.6", "--ema-form", "linear", "--segment", "50"]),
+    "d_e1_sboot": ("EMA linear + IBRL soft bootstrap", "ema", ["--p0", "0.6", "--ema-form", "linear", "--bootstrap", "soft", "--temperature", "0.2"]),
+    "d_e1_lboot": ("EMA linear + lazy bootstrap (no extra query)", "ema", ["--p0", "0.6", "--ema-form", "linear", "--bootstrap", "lazy"]),
+    "d_e1_hboot_nf": ("EMA linear + hard bootstrap, noise-free probes", "ema",
+                      ["--p0", "0.6", "--ema-form", "linear", "--bootstrap", "hard", "--probe-noise-free"]),
+    "d_e1_lboot_nf": ("EMA linear + lazy bootstrap, noise-free probes", "ema",
+                      ["--p0", "0.6", "--ema-form", "linear", "--bootstrap", "lazy", "--probe-noise-free"]),
 }
 C4_ARMS = ("e1_k1", "ibrl_hard_k1", "e1_k10", "e1_mix", "ibrl_hard_k10", "ibrl_hard_mix")
 DEFAULT_ARMS = ("ibrl_hard", "ibrl_soft", "e1", "rlpd")

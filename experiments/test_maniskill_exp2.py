@@ -397,6 +397,9 @@ def test_segment_ten_and_mix_on_gpu_selector() -> None:
         hist = sel._seg_hist_gpu[1:].float()
         assert sel._seg_hist_gpu[0] == 0 and (hist > 0).all()
         assert hist.min() > 0.7 * hist.mean() and hist.max() < 1.3 * hist.mean()
+        # A segment as long as the episode (50): one decision per env per episode, histogram sized to fit.
+        u50, sel50 = _run_segments("ema", 50, tmp)
+        assert torch.all(u50.all(-1) | ~u50.any(-1)) and int(sel50._seg_hist_gpu[50].item()) == 3 * 16
         k1, _ = _run_segments("ema", 1, tmp, rounds=6, n=64)
         assert abs(u.float().mean().item() - k1.float().mean().item()) < 0.06
         for bad in (dict(mode="random", segment=10), dict(mode="hard", segment=0)):
@@ -406,3 +409,39 @@ def test_segment_ten_and_mix_on_gpu_selector() -> None:
             except ValueError:
                 continue
             raise AssertionError(f"accepted {bad}")
+
+
+def test_lazy_bootstrap_uses_only_stored_teacher_actions() -> None:
+    dev = torch.device("cpu")
+    torch.manual_seed(0)
+    b = 8
+    a = TD3Agent(obs_dim=6, act_dim=4, device=dev, hidden_dims=(16, 16), critic_layer_norm=False,
+                 policy_noise=0.0, bootstrap_rule="lazy")  # lazy needs no teacher network
+    _prefer_plus_one(a.critic_target)
+    with torch.no_grad():
+        for p in a.actor_target.parameters():
+            p.zero_()
+    nxt, act, rew, mask = torch.zeros((b, 6)), torch.zeros((b, 4)), torch.full((b,), 0.5), torch.ones(b)
+    q_l = a.critic_target.min_q(nxt, torch.zeros((b, 4)))
+    q_t = a.critic_target.min_q(nxt, torch.ones((b, 4)))
+    valid = torch.tensor([True, False] * (b // 2))
+    with torch.no_grad():
+        t = a._td_target(act, rew, nxt, mask, torch.ones((b, 4)), valid)
+    want = rew + 0.9 * torch.where(valid, q_t, q_l)
+    assert torch.allclose(t, want, atol=1e-5)
+    m = a.boot_metrics()
+    assert m["exec/boot_teacher_fraction"] == 0.5 and m["exec/teacher_boot_queries"] == 0.0
+    assert m["exec/boot_valid_fraction_total"] == 0.5
+
+    # Replay: new rows start invalid; set_next_teacher fills the rows of the last add_batch (wraparound too).
+    rb = GPUReplayBuffer(capacity=10, obs_dim=6, act_dim=4, device=dev)
+    rb.enable_next_teacher(4)
+    rb.add_batch(torch.randn(8, 6), torch.zeros(8, 4), torch.zeros(8), torch.randn(8, 6), torch.ones(8))
+    rb.set_next_teacher(rb.last_rows, torch.ones(8, 4), torch.ones(8, dtype=torch.bool))
+    rb.add_batch(torch.randn(4, 6), torch.zeros(4, 4), torch.zeros(4), torch.randn(4, 6), torch.ones(4))
+    assert rb.last_rows.tolist() == [8, 9, 0, 1]
+    assert rb.next_tvalid.tolist() == [False, False, True, True, True, True, True, True, False, False]
+    batch = rb.sample(16)
+    assert "next_tact" in batch and batch["next_tvalid"].dtype == torch.bool
+    m = a.update_many(rb, 4, 8, collect_metrics=True)
+    assert np.isfinite(m["train/critic_loss"])

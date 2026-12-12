@@ -106,6 +106,9 @@ def main() -> None:
     parser.add_argument("--probe-every", type=int, default=5)
     parser.add_argument("--ema-alpha", type=float, default=0.02)
     parser.add_argument("--p0", type=float, default=0.6)
+    parser.add_argument("--probe-noise-free", action="store_true",
+                        help="ema: probe envs act with the deterministic actor (no Gaussian / random actions), "
+                             "so the probe EMA measures the policy that is evaluated")
     parser.add_argument("--ema-form", choices=EMA_FORMS, default="linear")
     parser.add_argument("--teacher-success", type=float, default=None)
     # Segments (roadmap_ibrl_compare_harder.md C4): decide who executes once per K steps or a uniform 1-10 length
@@ -120,6 +123,10 @@ def main() -> None:
     args = parser.parse_args()
     if args.mode == "rlpd" and not args.offline_data:
         parser.error("--mode rlpd needs --offline-data")
+    if args.bootstrap == "lazy" and args.mode != "ema":
+        parser.error("--bootstrap lazy reuses the teacher actions executed by --mode ema")
+    if args.probe_noise_free and args.mode != "ema":
+        parser.error("--probe-noise-free belongs to --mode ema")
     if args.bootstrap == "bernoulli" and args.mode != "ema":
         parser.error("--bootstrap bernoulli uses the EMA p and needs --mode ema")
     if args.segment is not None:
@@ -234,12 +241,14 @@ def main() -> None:
             live_labels=labels,
             compile_updates=not args.no_cudagraph,
             bootstrap_rule=args.bootstrap,
-            boot_teacher=teacher.actor if args.bootstrap != "none" else None,
+            boot_teacher=teacher.actor if args.bootstrap not in ("none", "lazy") else None,
             boot_temperature=args.temperature,
         )
     if args.bootstrap == "bernoulli":
         agent.set_boot_p(selector.p)
     replay = GPUReplayBuffer(args.buffer_size, obs_dim, act_dim, device=device)
+    if args.bootstrap == "lazy":
+        replay.enable_next_teacher(act_dim)  # demo rows stay invalid
     demo_rows = 0
     if args.demo_data:
         if args.mode == "rlpd":
@@ -291,6 +300,7 @@ def main() -> None:
         "lambda1": args.lambda1,
         "lambda2": lambda2,
         "bootstrap": args.bootstrap,
+        "probe_noise_free": bool(args.probe_noise_free),
         "offline_data": args.offline_data,
         "offline_rows": offline.size if offline is not None else 0,
         "demo_data": args.demo_data,
@@ -317,12 +327,21 @@ def main() -> None:
     last_eval_steps = 0
     last_progress_t = t0
     last_eval_sr = None
+    prev_rows = None  # replay rows written at the last step (lazy bootstrap)
+    prev_dones = None
 
     try:
         while env_steps < args.max_steps:
             # Learner proposal (with Gaussian + epsilon-random exploration, clipped to [-1, 1]).
             learner_act = agent.act(obs, expl_noise=args.expl_noise, random_eps=args.random_eps)
+            if args.probe_noise_free:
+                assert selector.probe_mask is not None
+                learner_act = torch.where(selector.probe_mask.unsqueeze(-1), agent.act(obs), learner_act)
             exec_act = selector.choose(agent.critic, obs, learner_act)
+            if args.bootstrap == "lazy" and prev_rows is not None:
+                # obs is s' of the rows written last step unless that step ended the episode.
+                assert selector.last_use is not None and selector.last_teacher_actions is not None
+                replay.set_next_teacher(prev_rows, selector.last_teacher_actions, selector.last_use & ~prev_dones)
 
             next_obs, rew, term, trunc, infos = train_env.step(exec_act)
             dones = torch.logical_or(term, trunc)
@@ -331,6 +350,7 @@ def main() -> None:
                 real_next_obs[dones] = infos["final_observation"][dones]
             mask = 1.0 - term.float()
             replay.add_batch(obs, exec_act, rew.float(), real_next_obs, mask)
+            prev_rows, prev_dones = replay.last_rows, dones.reshape(-1).to(device).bool()
             obs = next_obs
             env_steps += args.num_envs
             if selector.segment is not None and dones.any():

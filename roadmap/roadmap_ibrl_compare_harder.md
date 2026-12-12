@@ -379,4 +379,5 @@ scripts/run_maniskill_compare.sh results --root $MANISKILL_OUTPUT_ROOT/c5-weak -
 **觀察**
 - E1 的老師比例停在約 0.18，沒有降到 0（學生已經 0.92）。原因是已知的探測偏差：探測 episode 有探索雜訊，EMA 被壓低（`roadmap_ibrl_compare.md` §13），`--probe-noise-free` 可以修正，但 C5 沒有開（為了和 C4 的 `e1_k1` 相同）。
 - IBRL soft 在 1.3–2.3M 平台停在約 0.80，最後 0.5M 才爬到 0.90；老師一直執行約 43%。推測：13.9% 的老師動作佔了將近一半的執行，拖慢學生（沒有驗證）。
+- Critic Q（圖下排）：這個任務 E1 的 Q **沒有塌**，前 0.5M 和 IBRL 一樣往上（和 `roadmap_ibrl_compare.md` §13 強老師＋demo 的 StackCube 不同，那裡 E1 的 Q 從 0.49 掉到 0.13）。所以這裡 E1 不需要 bootstrap 救 Q。IBRL soft 的 Q 最後約 6.5，E1 和 Live BC 約 4.3，但 IBRL 成功率沒有比較高；推測是 TD target 在老師和學生之間用 Q 挑選造成的高估（沒有驗證）。TD target 選老師的比例從 0.48 降到 0.37，老師執行比例停在 0.43。
 - 限制：只有 3 seeds；E1 和 Live BC 的差距（0.02）在 2 個 SD 左右，不夠下強的結論。

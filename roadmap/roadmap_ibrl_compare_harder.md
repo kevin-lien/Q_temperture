@@ -107,6 +107,18 @@ C2 和 C3 **不能同時跑**：`exp3_adaptive.py` 每張 GPU 只允許一個 la
 
 - 學生設定和 Part B 完全相同，只換 `teachers/weak.npz`；輸出在 `fetchpush-ibrl-compare-weak`。
 
+**C2 結果（2026-12-12 17:16，3 seeds × 500k，都加 `--eval-assisted`）**：`assets/ibrl_compare/fetchpush_weak/`（`fig_compare.png`、`fig_assisted.png`、`summary.md`）。
+
+| 組別 | 平均成功率 | 到 90% 的步數（k） | 到 90% 時老師執行步數 N^T（k） | 老師總執行步數（k） | 學生＋老師評估：到 90%（k） |
+|---|---|---|---|---|---|
+| E1（ours） | 0.668 ± 0.022 | **238 ± 20** | **86.2 ± 1.8** | **89.6 ± 3.4** | **227 ± 8** |
+| IBRL soft | 0.562 ± 0.045 | 322 ± 41 | 121.3 ± 11.4 | 179.3 ± 2.8 | 295 ± 23 |
+| IBRL hard | 0.391 ± 0.056 | 438 ± 33 | 112.8 ± 9.4 | 129.4 ± 4.8 | 427 ± 43 |
+
+- 弱老師（18%）下 E1 比兩種 IBRL 都快：E1 比 IBRL-soft 快 55–105k 步（3/3 seeds），比 IBRL-hard 快 150–240k（3/3）；用的老師也少（3/3）。中等老師時 E1 和 IBRL-soft 打平（207k vs 208k），老師變弱後 E1 的優勢變大。
+- E1 的老師使用率在學生變好後降到 0；IBRL 一直用 25–36% 的老師，而且 TD target 有 28–39% 選老師的動作（推測：老師只有 18% 成功率，這些 bootstrap 可能反而拖慢學習；未單獨驗證）。
+- 學生＋老師評估（D1）不改變排名。
+
 ## 7. 要跑的指令（只用 GPU 1；wrapper 拒絕 GPU 0）
 
 ```bash

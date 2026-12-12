@@ -12,7 +12,7 @@ Changed for this experiment (roadmap/roadmap_ibrl_compare.md section 4.3):
   * UTD: same critic-update count as every other arm (Exp 2: 32 critic updates per 256 env steps)
     instead of RLPD's 20 per env step; one actor + temperature step every `actor_every` critic
     steps (2, the TD3 policy delay of the other arms).
-  * offline data = deterministic rollouts of the Exp 2 teacher (no demonstrations exist).
+  * offline data = the same 200 official demos that IBRL and E1 preload into replay.
   * gamma = 0.9 like every other arm.
 """
 from __future__ import annotations

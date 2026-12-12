@@ -107,6 +107,10 @@ def run(config, config_path, method, stage, seed, directory, resume=None, stop_a
     if selector:
         metadata['execution_selection'] = selector.describe()
         agent.live_labels = selector.labels
+        boot = getattr(selector, 'bootstrap_spec', None)
+        if boot:  # IBRL bootstrap proposal in the TD target (roadmap_ibrl_compare.md Part B)
+            agent.set_bootstrap(boot['rule'], boot['teacher'], boot['temperature'], seed)
+            metadata['bootstrap'] = {'rule': boot['rule'], 'temperature': boot['temperature']}
     manifest = {**metadata, 'method': method, 'stage': stage, 'training_seed': seed,
                 'budget': budget, 'status': 'running', 'demo_initial_normalizer_count': demo_initial_count,
                 'demo_rows': len(demos) if demos is not None else 0,
@@ -235,6 +239,8 @@ def run(config, config_path, method, stage, seed, directory, resume=None, stop_a
                       **{'train/'+k: v for k, v in agent.last_metrics.items()}}
             if selector:
                 values.update(selector.metrics())
+            if getattr(agent, 'bootstrap', None) is not None:
+                values.update(agent.boot_metrics())
             reporter.update(critic_loss=values.get('train/critic_loss'))
             if step % config['evaluation']['every_env_steps'] == 0 or (step == budget and config['evaluation']['force_at_final_step']):
                 reporter.update(phase='evaluation')

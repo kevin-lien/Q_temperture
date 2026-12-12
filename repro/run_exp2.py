@@ -49,6 +49,11 @@ def main():
     parser.add_argument('--teacher-success', type=float, help='s_T for --ema-form teacher')
     parser.add_argument('--imitation-window', type=int, default=50,
                         help='W: with --imitate in an Experiment 3 mode, imitate the teacher steps of the last W episodes')
+    # IBRL comparison (roadmap/roadmap_ibrl_compare.md Part B): teacher proposal in the TD target.
+    parser.add_argument('--bootstrap', choices=['none', 'hard', 'soft'], default='none',
+                        help='IBRL bootstrap: TD target picks the teacher or target-actor action by min-twin target Q')
+    parser.add_argument('--boot-temperature', type=float,
+                        help='Temperature of --bootstrap soft (default: --temperature)')
     parser.add_argument('--directory', required=True)
     args = parser.parse_args()
     config = validate_runtime(load_config(args.config))
@@ -86,6 +91,13 @@ def main():
                               ema_form=args.ema_form, teacher_success=args.teacher_success)
     if args.no_fixed_demos and config['environment']['num_envs'] != 1:
         parser.error('--no-fixed-demos supports the serial collector only')
+    if args.bootstrap != 'none':
+        if teacher is None:
+            parser.error('--bootstrap needs a teacher (a mode other than learner, or --imitate)')
+        if config['environment']['num_envs'] != 1:
+            parser.error('--bootstrap supports the serial collector only')
+        selector.bootstrap_spec = {'rule': args.bootstrap, 'teacher': teacher,
+                                   'temperature': args.boot_temperature or args.temperature}
     from repro.train import run
     run(config, args.config, 'qfilter', args.stage, args.seed, args.directory,
         stop_after=args.stop_after_env_steps,

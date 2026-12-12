@@ -89,10 +89,17 @@ class Teacher:
     def query(self, states, goals):
         """Teacher actions for raw states/goals. One row = one query."""
         states, goals = np.atleast_2d(states), np.atleast_2d(goals)
-        if states.shape[1:] != (self.obs_dim,) or goals.shape != (len(states), self.goal_dim):
-            raise ValueError('Expected matching batches of raw observations and goals')
         if self.budget is not None and self.queries + len(states) > self.budget:
             raise QueryBudgetExceeded('{} queries requested, {} left'.format(len(states), self.remaining))
+        actions = self.actions(states, goals)
+        self.queries += len(states)
+        return actions
+
+    def actions(self, states, goals):
+        """Same forward pass as query, without counting or budget (IBRL bootstrap counts its own)."""
+        states, goals = np.atleast_2d(states), np.atleast_2d(goals)
+        if states.shape[1:] != (self.obs_dim,) or goals.shape != (len(states), self.goal_dim):
+            raise ValueError('Expected matching batches of raw observations and goals')
         x = self.normalizer.transform(states, goals).astype(np.float32)
         for weight, bias in self.layers[:-1]:
             x = np.maximum(x @ weight.T + bias, 0)
@@ -100,7 +107,6 @@ class Teacher:
         actions = self.high * np.tanh(x @ weight.T + bias)
         if not np.isfinite(actions).all():
             raise FloatingPointError('Nonfinite teacher action')
-        self.queries += len(states)
         return actions
 
 

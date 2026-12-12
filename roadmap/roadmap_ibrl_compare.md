@@ -1,6 +1,175 @@
-# IBRL / RLPD / 我們的方法（EMA 老師排程）比較：ManiSkill3 StackCube-v1
+# IBRL / RLPD / 我們的方法（EMA 老師排程）比較
 
-> 狀態（2026-12-12）：**老師與資料改成 IBRL 的作法（官方 demo → BC 老師），smoke 通過，正式 12 個 run 在 GPU 1 上跑。** 設計改動見 §4.1、§4.2；進度與指令見 §12。
+這份 roadmap 有兩部分：
+
+| 部分 | 任務 | 狀態 |
+|---|---|---|
+| **B（目前主線）** | FetchPush-v2：先重現 Exp 3 的 E1 曲線，再在同樣設定下和 IBRL 公平比較 | smoke 通過，seed 0 正式 run 在 GPU 1 上跑（§B6） |
+| A | ManiSkill3 StackCube-v1，200 條 demo、BC 老師 | seed 0 的 IBRL-H / IBRL-S / E1 跑完；RLPD seed 0 跑完後暫停 |
+
+> **GPU 規則（見 `CLAUDE.md`）：只用 GPU 1（UUID `GPU-c8a07b96-f3f6-7cf0-a329-3ec69caa4a7e`）。GPU 0 是學長的，不碰；也不同時用兩張。**
+
+---
+
+# Part B：FetchPush — 重現 Exp 3 的 E1，再和 IBRL 公平比較（2026-12-12）
+
+> **一句話目標**：用和 Exp 3 第一階段**完全相同**的設定（FetchPush、SPReD-E 54% 老師、無 demo、HER、γ 0.98）先重跑 E1，確認曲線和同學跑的一樣；再讓 IBRL 用**同一個老師、同一個學習器、同一組超參數**，只換「誰執行動作」和「TD target 用誰的動作」，比較兩者的學習速度和老師用量。
+
+## B0. 為什麼換到 FetchPush
+
+Part A（StackCube）裡 E1 輸給 IBRL，但那不是 E1 被驗證過的設定：
+
+- E1 很強的結果（Exp 3）是 **FetchPush**、單一環境、HER、只有高斯 0.1 的探索。
+- StackCube 沿用 Exp 2 StackCube 的探索：高斯 0.15 加上 **20% 完全隨機的動作**。探測 episode 也帶著這些隨機動作，所以探測成功率（約 0.5）遠低於 eval（約 0.85），p 一直降不下去，老師到最後仍執行約 25% 的步數。
+- 所以先回到 E1 被驗證過的設定，確認能重現，再談和 IBRL 比。
+
+## B1. IBRL 的兩種選擇規則（對照官方程式 `rl/q_agent.py`）
+
+IBRL 在每一步有兩個候選動作：RL actor 的 $`a^{RL}`$、IL（BC）策略的 $`a^{IL}`$。用 **target critic**、多個 Q 取 min 來比較：
+
+| 規則 | 官方名稱 | 選擇方式 |
+|---|---|---|
+| **hard** | `ibrl` | $`\arg\max_{a \in \{a^{RL}, a^{IL}\}} \bar Q(s,a)`$：Q 高的那個一定被選（0/1 的階梯函數） |
+| **soft** | `ibrl_soft` | 依 $`\mathrm{softmax}(\beta \bar Q)`$ 抽樣，$`\beta = 10`$。只有兩個動作時 $`P(a^{IL}) = \sigma\big(\beta(\bar Q(s,a^{IL}) - \bar Q(s,a^{RL}))\big)`$：Q 比較低的那個仍有機率被選到 |
+
+- 同一個規則用在兩個地方：**執行時**選誰的動作（actor proposal），以及 **TD target** 裡 $`s'`$ 用誰的動作（bootstrap proposal）。官方 `bootstrap_method` 預設等於 `act_method`。
+- 官方設定：robomimic（Can、Square）用 soft；Meta-World 用 hard。
+- 官方的 eval 是 RL ＋ BC 合起來的策略；這裡只評估學生（見 §B3）。
+
+## B2. 實驗設定（和 Exp 3 第一階段相同；IBRL 原版的值列在旁邊對照）
+
+| 項目 | 這次（所有組相同） | 為什麼 | IBRL 原版 |
+|---|---|---|---|
+| 任務 | FetchPush-v2，單一環境，episode 固定 50 步，sparse reward（成功 0、否則 −1） | 和 Exp 3 相同 | robomimic Can/Square、Meta-World |
+| 老師 | `teachers/medium.npz`（SPReD-E 訓練 40 萬步，成功率 54%），IBRL 和 E1 用**同一個** | 和 Exp 3 第一階段相同 | 從 demo 訓練的 BC 策略 |
+| demo | **不用**（`--no-fixed-demos`），三組都沒有 | 見下方「demo 的決定」 | Can 10 條、Square 50 條、Meta-World 3 條，預先放進 replay |
+| HER | **開**（final 策略，每筆 1 個），三組都開 | FetchPush 的 sparse reward 沒有 HER 很難學；E1 的曲線是有 HER 跑出來的 | 沒有（任務不是 goal-conditioned） |
+| 學習器 | TD3 / Q-filter agent（2 個 critic、256×2、無 LayerNorm），$`\lambda_2 = 0`$（不模仿）；設定檔 `configs/exp2/serial.yaml` | 和 Exp 3 相同 | 5 個 critic、1024 寬、actor dropout 0.5 |
+| γ | **0.98** | E1 的曲線是 0.98 跑出來的；改成 0.9 就不是重現了。FetchPush 加 HER 的標準值 | 0.99（3-step return） |
+| 學生探索 | 高斯 0.1，沒有隨機動作 | 和 Exp 3 相同 | 高斯 0.1 |
+| 更新頻率 | 每個 episode（50 步）結束時 critic 更新 2 次（batch 1024）、actor 1 次；replay 超過 10,240 筆才開始 | 和 Exp 3 相同（見下方「UTD 的討論」） | 每 2 步 critic 更新 5 次（batch 256） |
+| 長度 | 50 萬步 | 和 Exp 3 相同；Exp 3 的 E1 在約 18 萬步到 90% | 20–30 萬步 |
+| Seed | **只跑 seed 0**（先看趨勢） | | |
+| 評估 | 每 5,000 步跑 25 個 episode，**只有學生**、deterministic actor | 和 Exp 3 相同；E1 在評估時不能用老師，IBRL 也一樣，才公平 | RL ＋ BC 合起來評估 |
+
+**demo 的決定：三組都不用 demo。**
+
+- 要重現 E1 的曲線，E1 就不能有 demo（Exp 3 沒有）。如果只給 IBRL demo，就不公平。
+- IBRL 原版的 demo 有兩個用途：訓練 BC 策略、預先放進 replay。這裡老師已經給定（SPReD-E），第一個用途不需要。只少了第二個（replay 預放），而 E1 也沒有。
+- repo 裡現成的 FetchPush demo（`Demonstrations/Main/FetchPush-v2.pkl`）是 100 條、成功率只有 20%，不是 IBRL 那種專家 demo。
+- 之後若想測「IBRL 加 demo 預放」，可以用老師跑出成功的 episode 當 demo，三組一起加，當成另一個實驗。
+
+**UTD 的討論：維持每 50 步 2 次 critic 更新。**
+
+- 以「梯度步數 ÷ 環境步數」算是 0.04，看起來很少。但每次用 batch 1024，加上 HER 讓 replay 筆數變兩倍，以「抽樣筆數 ÷ 環境步數」算約 41，並不少。這是 SPReD 論文 FetchPush 的設定（fix300），Exp 2、Exp 3 都用它。
+- 改成每 20 步更新（或更多），學習速度會變，E1 的曲線就不能和 Exp 3 比。所以重現階段不改。
+- 兩組用同一個更新頻率，比較是公平的。如果之後想知道 UTD 的影響，另外做一組「E1 和 IBRL 都提高 UTD」的實驗。
+
+**soft 的溫度：$`T = 0.2`$（$`\beta = 5`$）。**
+
+- IBRL 的 $`\beta = 10`$ 是在 robomimic 的 Q 尺度上（成功 reward 1，Q 約在 0 到 1）。FetchPush 的 Q 約在 −50 到 0，同樣的 $`\beta`$ 在這裡幾乎等於 hard。
+- $`T = 0.2`$ 是 Exp 2 FetchPush 的 soft 和 Part A 的 IBRL-soft 用的值，維持一致。執行和 bootstrap 用同一個 $`T`$。
+
+## B3. 組別（seed 0，50 萬步）
+
+| 組 | 誰執行 | TD target 在 $`s'`$ 用的動作 | 老師詢問 |
+|---|---|---|---|
+| **E1**（重現） | 每 5 個 episode 有 1 個只讓學生做（探測）；其他 episode 每一步以機率 $`p = 0.6\,(1 - \bar s)`$ 讓老師做，$`\bar s`$ 是探測成功率的 EMA（$`\alpha = 0.02`$） | 學生（TD3 標準） | 只在老師執行時 |
+| **IBRL-H** | $`\arg\max`$ 的 min-twin Q（hard） | $`\arg\max\{\bar Q(s', a^{RL}), \bar Q(s', a^{T})\}`$ | 每一步 ＋ 每次更新 1024 筆 |
+| **IBRL-S** | 依 $`\sigma\big((\bar Q(s,a^T) - \bar Q(s,a^L))/T\big)`$ 抽樣 | 同樣的 soft 規則 | 每一步 ＋ 每次更新 1024 筆 |
+
+E1 不用重寫：Exp 3 的程式（`repro/execution.py` 的 `ema` 模式、`experiments/exp3_adaptive.py` 的 `E1`）原封不動地跑。
+
+之後視結果再加（不在這一批）：
+- **Q-filter hard/soft 不加 bootstrap**（Exp 2 FetchPush 的 hard/soft）：分開「執行時用 Q 選」和「TD target 用老師」各自的效果。
+- **R60**：Exp 3 最快的隨機比例。
+- **seeds 1–4**。
+
+## B4. IBRL 的實作（在 Exp 3 的程式上加，E1 的程式不動）
+
+- **執行**：`repro/execution.py` 已經有 `hard`、`soft` 模式（Exp 2 FetchPush 的 Q-filter）：用學生的線上 critic、min-twin Q 比較老師和學生的動作。直接沿用。
+  - 偏離：IBRL 原版在執行時用 target critic。$`\tau = 0.005`$ 下兩者差很小，為了少改程式先用線上 critic。
+- **TD target（新加）**：`repro/agents/deterministic.py` 的 `target_values`：
+  - $`a^{RL}`$ ＝ target actor 加 TD3 的 target noise（和現在一樣）。
+  - $`a^{T}`$ ＝ 老師在**原始**（未正規化的）$`s'`$ 和這筆資料的目標 $`g`$ 上的動作。HER 改寫過目標的資料，就用改寫後的目標去問老師；老師本來就是 goal-conditioned，所以可以直接問。
+  - hard：$`y = r + \gamma\,m \max(\bar Q'(s', a^{T}), \bar Q'(s', a^{RL}))`$；soft：以 $`\sigma((\bar Q'_T - \bar Q'_{RL})/T)`$ 抽樣選其中一個。$`\bar Q'`$ ＝ target critic 兩個 Q 取 min。
+  - 老師在 CPU 上用 NumPy 算（`repro/teacher.py`，一次 1024 筆，每個 episode 2 次），不碰訓練的亂數。
+  - 記錄：`exec/boot_teacher_fraction`（TD target 選老師的比例）、`exec/teacher_boot_queries`。
+- **參數**：`repro/run_exp2.py` 加 `--bootstrap {none,hard,soft}`、`--boot-temperature`。不加時行為和現在完全相同，所以 E1 和既有的組不受影響。
+- **啟動器**：`experiments/fetchpush_ibrl_compare.py`（以 `exp3_adaptive.py` 為底），組別 E1、IBRL-H、IBRL-S；**只接受 GPU 1**。
+  - wrapper `scripts/run_fetchpush_ibrl_compare.sh` 預設 W&B offline（`scripts/run_exp3.sh` 寫死 online，不沿用），輸出在 `/tmp2/kevinlien/Q_temperture/artifacts/fetchpush-ibrl-compare`。
+
+## B5. 指標與判讀（事先寫下）
+
+**重現檢查（E1 seed 0 vs Exp 3 的 E1）**：Exp 3 E1 的 5 個 seed：
+
+| 指標 | Exp 3 seed 0 | Exp 3 5 seeds 平均 ± SD | 判定為「重現成功」 |
+|---|---|---|---|
+| 整條曲線平均成功率 | 0.767 | 0.739 ± 0.020 | 在平均 ± 2 SD 內（0.70–0.78） |
+| 到 50% 的步數 | 140k | 146k ± 7k | 在 ± 2 SD 內（132k–160k） |
+| 到 90% 的步數 | 175k | 183k ± 8k | 在 ± 2 SD 內（166k–200k） |
+| 到 90% 時的老師步數 $`N^T_{90}`$ | 67.5k | 67.8k ± 1.2k | 在 ± 2 SD 內（65k–70k） |
+| 老師總步數 | 71.3k | 71.8k ± 1.0k | 在 ± 2 SD 內（70k–74k） |
+
+程式碼和 seed 都一樣，但 GPU 上的 PyTorch 運算不保證每次完全相同，所以用範圍而不是要求數字一模一樣。不在範圍內就先停下來查差異，不往下比。
+
+**和 IBRL 比（seed 0）**：
+- 主要：學習曲線（成功率 vs 步數）、到 50% / 90% 的步數。
+- 老師用量：老師**執行**的步數 $`N^T`$、到 90% 時的 $`N^T_{90}`$，以及老師**詢問**次數（IBRL 每一步都問、TD target 也問；E1 只在執行時問）。
+- 只有 1 個 seed，結論只當作趨勢；Exp 3 的 seed SD（到 90% 約 8k 步）可當參考：差距小於約 20k 步不算有差。
+
+## B6. 步驟
+
+| 步驟 | 內容 | 用 GPU？ | 狀態 |
+|---|---|---|---|
+| B-S0 | 設定討論、寫 roadmap（本節） | 否 | ✅ |
+| B-S1 | 實作 §B4：`--bootstrap`（`deterministic.py`、`run_exp2.py`）、啟動器、wrapper | 否 | ✅ |
+| B-S2 | CPU 測試：bootstrap 的 hard/soft 規則；不加 `--bootstrap` 時 TD target 和原本完全相同；老師在原始 $`s'`$ 和 HER 目標上的動作正確；啟動器拒絕 GPU 0 | 否（GPU 隱藏） | ✅ 9 passed |
+| B-S3 | smoke：3 組 × seed 0 × 2 萬步，看 log 沒錯、速度、`exec/boot_teacher_fraction` 合理 | **GPU 1** | ✅（結果見下） |
+| B-S4 | 正式：E1、IBRL-H、IBRL-S × seed 0 × 50 萬步，3 個同時跑 | **GPU 1** | ▶ 2026-12-12 11:09 開始 |
+| B-S5 | 重現檢查（§B5 表）＋ 圖：成功率 vs 步數、成功率 vs 老師步數、老師執行比例、TD target 選老師的比例 | 否 | 待做 |
+| B-S6 | 看結果決定：seeds 1–4、不加 bootstrap 的 hard/soft、R60、提高 UTD | **GPU 1** | 待定 |
+
+**smoke 結果（2026-12-12，seed 0，2 萬步，GPU 1，每個 worker 約 276 MB）**：
+
+| 組 | 速度（步/秒） | 老師執行比例 | TD target 選老師 | 老師詢問：執行時 / TD target |
+|---|---|---|---|---|
+| E1 | 約 253 | 48%（＝ 0.6 × 80% 非探測 episode，學生還沒成功） | — | 9.5k / 0 |
+| IBRL-H | 約 183 | 14% | 7% | 20k（每一步）/ 610k |
+| IBRL-S | 約 185 | 39% | 42% | 20k / 610k |
+
+2 萬步時三組的成功率都是 0.12–0.16，是 FetchPush 一開始就已經在目標上的比例，學習還沒開始。
+
+實作時多改的一處：`repro/logging.py` 原本只允許 W&B online。加了明確的開關，`SPRED_WANDB_OFFLINE=1` 且 `WANDB_MODE=offline` 時才用 offline；wrapper 預設設這個開關。其他實驗的行為不變。
+
+**時間估計**：Exp 3 每個 worker 約 187 步/秒，50 萬步約 45 分鐘。IBRL 每一步要問老師、每次更新要算 1024 筆老師動作，可能慢一些。3 個同時跑約 1 小時。FetchPush 是 CPU 模擬，學習器在 GPU 1，記憶體用量小。
+
+**指令**（B-S1 完成後才能用）：
+
+```bash
+cd ~/Q_temperture && git switch ibrl_compare
+scripts/run_fetchpush_ibrl_compare.sh test                                   # B-S2（CPU）
+scripts/run_fetchpush_ibrl_compare.sh --validate-only                        # 列出 3 個 run 的參數
+scripts/run_fetchpush_ibrl_compare.sh --max-steps 20000 --run-root /tmp2/kevinlien/Q_temperture/artifacts/fetchpush-ibrl-compare/smoke   # B-S3
+nohup scripts/run_fetchpush_ibrl_compare.sh > /tmp2/kevinlien/Q_temperture/artifacts/fetchpush-ibrl-compare.log 2>&1 &              # B-S4
+scripts/run_fetchpush_ibrl_compare.sh results                                # B-S5
+```
+
+## B7. 限制（事先寫下）
+
+- 只有 seed 0，結論只是趨勢。
+- 沒有 demo：IBRL 少了「demo 預放進 replay」這一項。這是為了和 E1（Exp 3）的設定一致，報告時要寫清楚。
+- 學習器是 Exp 3 的 TD3（2 critic、256×2），不是 IBRL 的 5 critic、1024 寬、dropout。比較的是「怎麼用老師」，不是網路。
+- 只評估學生；IBRL 原版評估的是 RL ＋ BC 合起來的策略，數字會比只評估學生高。
+- soft 的溫度沒有調；$`T = 0.2`$ 是沿用。
+
+---
+
+# Part A：ManiSkill3 StackCube-v1（200 條 demo、BC 老師）
+
+> 2026-12-12 10:40：seed 0 的 IBRL-H（0.98）、IBRL-S（0.95）、E1（0.87）跑完；使用者要求停掉 seed 1，RLPD seed 0 跑完後這部分暫停，改做 Part B。
+
+> 設計改動見 §4.1、§4.2；進度與指令見 §12。
 >
 > **GPU 規則（見 `CLAUDE.md`）：只用 GPU 1（UUID `GPU-c8a07b96-f3f6-7cf0-a329-3ec69caa4a7e`）。GPU 0 是學長的，不碰；也不同時用兩張。Claude 不自己啟動 GPU 工作，只給指令（使用者 2026-12-12 明確允許 Claude 在 GPU 1 上跑這個比較的 smoke 和 3 seeds）。** 啟動器和 `scripts/run_maniskill_compare.sh` 遇到 GPU 0 直接報錯。
 >
@@ -337,7 +506,7 @@ python experiments/maniskill_compare_results.py --exp2-root <Exp 2 結果> \
 | S3 | CPU 單元測試 7 個 | 否 | ✅ 7 passed |
 | S4 | demo（200 條）與 BC 老師（45.9%），§4.1 | GPU 1 | ✅ |
 | S5 | smoke：4 組 × seed 0 × 200k 步 | GPU 1 | ✅（結果見下） |
-| S7 | 正式：IBRL-H、IBRL-S、E1、RLPD × seeds 0–2 × 5M（12 個 run，同時 3 個） | GPU 1 | ▶ 2026-12-12 01:30 開始 |
+| S7 | 正式：IBRL-H、IBRL-S、E1、RLPD × seeds 0–2 × 5M（12 個 run，同時 3 個） | GPU 1 | ▶ 2026-12-12 09:26 開始 |
 | S8 | 結果與圖 | 否 | 待做 |
 | S9 | 視結果：R50、E1-B、E2/E3 | GPU 1 | 待定 |
 

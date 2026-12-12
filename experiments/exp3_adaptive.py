@@ -62,6 +62,10 @@ ARMS = {
     # fixed schedule transfer to another teacher?). T_d = 239,467 from the medium E1 budget.
     'C4': ('Linear decay, medium-teacher T_d (transfer)', 'linear', EXEC_CFG,
            ['--probability', '0.6', '--decay-steps', '239467']),
+    # IBRL comparison (roadmap/roadmap_ibrl_compare.md Part B): Q-filter execution (online critic,
+    # min-twin) plus the IBRL bootstrap proposal in the TD target (target critic, min-twin).
+    'IH': ('IBRL hard', 'hard', EXEC_CFG, ['--bootstrap', 'hard']),
+    'IS': ('IBRL soft T=0.2', 'soft', EXEC_CFG, ['--temperature', '0.2', '--bootstrap', 'soft']),
     'E1': ('EMA linear p0=0.6', 'ema', EXEC_CFG, ['--ema-form', 'linear', '--p0', '0.6'] + EMA),
     'E2': ('EMA teacher-relative p0=0.6', 'ema', EXEC_CFG, ['--ema-form', 'teacher', '--p0', '0.6'] + EMA),
     'E3': ('EMA square p0=0.6', 'ema', EXEC_CFG, ['--ema-form', 'square', '--p0', '0.6'] + EMA),
@@ -74,7 +78,8 @@ BATCHES = {
     'medium': {1: ['R10', 'R20', 'R30', 'R50', 'R60', 'R70', 'A1', 'E1'],
                2: ['A0', 'A2', 'A3', 'A4', 'C1', 'E2', 'E3', 'E4'],
                3: ['A5', 'C2', 'C3'],
-               4: ['A6']},                      # added after phase 1
+               4: ['A6'],                       # added after phase 1
+               5: ['E1', 'IH', 'IS']},          # IBRL comparison (roadmap_ibrl_compare.md Part B)
     # Phase 2 (decided after phase 1): 500k steps like phase 1; A1 dropped, A4 (best AEG),
     # A6 (AEG k=1) and C4 (medium schedule reused) added. A0 comes from the medium run root.
     'weak': {1: ['R10', 'R20', 'R30', 'R50', 'R60', 'R70', 'E1', 'E2'],

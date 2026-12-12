@@ -9,7 +9,7 @@ import argparse
 import os
 
 from repro.config import load_config
-from repro.execution import MODES, ActionSelector, LabelBuffer, load_schedule
+from repro.execution import ADAPTIVE_MODES, EMA_FORMS, MODES, ActionSelector, LabelBuffer, RecentLabels, load_schedule
 from repro.launch_concurrent import compute_processes
 from repro.runtime import validate_runtime
 from repro.teacher import Teacher
@@ -32,6 +32,23 @@ def main():
                         help='Disable the 20%% fixed demo dataset (normalizer starts at 0; critic uses online replay only)')
     parser.add_argument('--stop-after-env-steps', type=int,
                         help='Optional episode-aligned early stop budget (e.g. 500000)')
+    # Experiment 3 (roadmap/exp3_adaptive.md)
+    parser.add_argument('--lazy-teacher', action='store_true',
+                        help='random mode: ask the teacher only when it executes (same draws)')
+    parser.add_argument('--block-size', type=int, help='k: steps per block (block_random, aeg, block linear)')
+    parser.add_argument('--decay-steps', type=int, help='T_d of the linear mode')
+    parser.add_argument('--lambda0', type=float, default=0.5)
+    parser.add_argument('--lambda-max', type=float, default=0.7)
+    parser.add_argument('--lambda-lr', type=float, default=0.03, help='eta')
+    parser.add_argument('--price', type=float, default=0.3, help='c_E, in units of the block-advantage SD')
+    parser.add_argument('--update-episodes', type=int, default=50, help='U: episodes per lambda update')
+    parser.add_argument('--probe-every', type=int, default=5, help='M: every M-th episode is learner-only')
+    parser.add_argument('--ema-alpha', type=float, default=0.02)
+    parser.add_argument('--p0', type=float, default=0.6)
+    parser.add_argument('--ema-form', choices=EMA_FORMS, default='linear')
+    parser.add_argument('--teacher-success', type=float, help='s_T for --ema-form teacher')
+    parser.add_argument('--imitation-window', type=int, default=50,
+                        help='W: with --imitate in an Experiment 3 mode, imitate the teacher steps of the last W episodes')
     parser.add_argument('--directory', required=True)
     args = parser.parse_args()
     config = validate_runtime(load_config(args.config))
@@ -47,10 +64,26 @@ def main():
     busy = [] if args.share_gpu else compute_processes(os.environ['SPRED_GPU_UUID'])
     if busy:
         parser.error('This GPU is in use; pick another one or ask first: ' + '; '.join(busy))
+    adaptive = args.mode in ADAPTIVE_MODES
+    if (adaptive or args.lazy_teacher) and config['environment']['num_envs'] != 1:
+        parser.error('Experiment 3 modes support the serial collector only')
+    if args.lazy_teacher and args.mode != 'random':
+        parser.error('--lazy-teacher belongs to random mode (the Experiment 3 modes are always lazy)')
+    if args.block_size and config['environment']['horizon'] % args.block_size:
+        parser.error('--block-size must divide the episode length')
     teacher = Teacher(args.teacher, config) if needs_teacher else None
+    if args.imitate:
+        labels = RecentLabels(args.seed, args.imitation_window) if adaptive else LabelBuffer(args.seed)
+    else:
+        labels = None
+    gamma = config['methods']['qfilter']['target']['gamma']
     selector = ActionSelector(args.mode, teacher, args.seed, args.probability, args.temperature, args.label,
-                              LabelBuffer(args.seed) if args.imitate else None,
-                              load_schedule(args.schedule) if args.schedule else None)
+                              labels, load_schedule(args.schedule) if args.schedule else None,
+                              lazy=args.lazy_teacher, block_size=args.block_size, decay_steps=args.decay_steps,
+                              lambda0=args.lambda0, lambda_max=args.lambda_max, lambda_lr=args.lambda_lr,
+                              price=args.price, update_episodes=args.update_episodes, gamma=gamma,
+                              probe_every=args.probe_every, ema_alpha=args.ema_alpha, p0=args.p0,
+                              ema_form=args.ema_form, teacher_success=args.teacher_success)
     if args.no_fixed_demos and config['environment']['num_envs'] != 1:
         parser.error('--no-fixed-demos supports the serial collector only')
     from repro.train import run

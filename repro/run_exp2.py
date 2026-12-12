@@ -58,6 +58,9 @@ def main():
                         help='IBRL with a teacher-query budget (roadmap_ibrl_compare_harder.md C3): acting and '
                              'bootstrap answers share it; each answer is paid once per (state, goal) and cached '
                              'per replay row; after the budget the learner acts alone and new rows use the TD3 target')
+    parser.add_argument('--segment',
+                        help='C4 (roadmap_ibrl_compare_harder.md): decide who executes once per segment of K steps '
+                             '(an integer) or of a uniform 1-10 length (mix); modes ema, hard, soft')
     parser.add_argument('--eval-assisted', action='store_true',
                         help='Also evaluate student + teacher: the agent\'s online critic (min twin) picks the larger-Q '
                              'action at every step (same rule for every arm; training unchanged)')
@@ -83,6 +86,16 @@ def main():
         parser.error('--lazy-teacher belongs to random mode (the Experiment 3 modes are always lazy)')
     if args.block_size and config['environment']['horizon'] % args.block_size:
         parser.error('--block-size must divide the episode length')
+    if args.segment is not None:
+        from repro.execution import SEGMENT_MODES, parse_segment
+        try:
+            parse_segment(args.segment)
+        except ValueError:
+            parser.error('--segment must be a positive integer or mix')
+        if args.mode not in SEGMENT_MODES or args.imitate or args.teacher_query_budget is not None:
+            parser.error('--segment belongs to ema, hard and soft without --imitate or a query budget')
+        if config['environment']['num_envs'] != 1:
+            parser.error('--segment supports the serial collector only')
     teacher = Teacher(args.teacher, config) if needs_teacher else None
     if args.teacher_query_budget is not None:
         if args.teacher_query_budget < 0:
@@ -104,7 +117,8 @@ def main():
                               lambda0=args.lambda0, lambda_max=args.lambda_max, lambda_lr=args.lambda_lr,
                               price=args.price, update_episodes=args.update_episodes, gamma=gamma,
                               probe_every=args.probe_every, ema_alpha=args.ema_alpha, p0=args.p0,
-                              ema_form=args.ema_form, teacher_success=args.teacher_success)
+                              ema_form=args.ema_form, teacher_success=args.teacher_success,
+                              segment=args.segment)
     if args.no_fixed_demos and config['environment']['num_envs'] != 1:
         parser.error('--no-fixed-demos supports the serial collector only')
     if args.bootstrap != 'none':

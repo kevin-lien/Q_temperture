@@ -72,6 +72,19 @@ ARMS = {
     'IHB': ('IBRL hard, E1 query budget', 'hard', EXEC_CFG, ['--bootstrap', 'hard']),
     'ISB': ('IBRL soft T=0.2, E1 query budget', 'soft', EXEC_CFG, ['--temperature', '0.2', '--bootstrap', 'soft']),
     'E1': ('EMA linear p0=0.6', 'ema', EXEC_CFG, ['--ema-form', 'linear', '--p0', '0.6'] + EMA),
+    # roadmap_ibrl_compare_harder.md C4: who executes is decided once per segment (1, 10, mix 1-10).
+    # K1 arms take the new code path with segment 1 (must equal E1 / IS exactly; smoke check only).
+    'E1K1': ('E1, segment 1 (code check)', 'ema', EXEC_CFG,
+             ['--ema-form', 'linear', '--p0', '0.6'] + EMA + ['--segment', '1']),
+    'E1K10': ('E1, segment 10', 'ema', EXEC_CFG, ['--ema-form', 'linear', '--p0', '0.6'] + EMA + ['--segment', '10']),
+    'E1MX': ('E1, segment mix 1-10', 'ema', EXEC_CFG,
+             ['--ema-form', 'linear', '--p0', '0.6'] + EMA + ['--segment', 'mix']),
+    'ISK1': ('IBRL soft, segment 1 (code check)', 'soft', EXEC_CFG,
+             ['--temperature', '0.2', '--bootstrap', 'soft', '--segment', '1']),
+    'ISK10': ('IBRL soft, segment 10', 'soft', EXEC_CFG,
+              ['--temperature', '0.2', '--bootstrap', 'soft', '--segment', '10']),
+    'ISMX': ('IBRL soft, segment mix 1-10', 'soft', EXEC_CFG,
+             ['--temperature', '0.2', '--bootstrap', 'soft', '--segment', 'mix']),
     'E2': ('EMA teacher-relative p0=0.6', 'ema', EXEC_CFG, ['--ema-form', 'teacher', '--p0', '0.6'] + EMA),
     'E3': ('EMA square p0=0.6', 'ema', EXEC_CFG, ['--ema-form', 'square', '--p0', '0.6'] + EMA),
     'E4': ('EMA linear p0=0.8', 'ema', EXEC_CFG, ['--ema-form', 'linear', '--p0', '0.8'] + EMA),
@@ -87,7 +100,8 @@ BATCHES = {
                3: ['A5', 'C2', 'C3'],
                4: ['A6'],                       # added after phase 1
                5: ['E1', 'IH', 'IS'],           # IBRL comparison (roadmap_ibrl_compare.md Part B)
-               6: ['IHB', 'ISB']},              # IBRL with E1's query budget (roadmap_ibrl_compare_harder.md C3)
+               6: ['IHB', 'ISB'],               # IBRL with E1's query budget (roadmap_ibrl_compare_harder.md C3)
+               7: ['E1K10', 'E1MX', 'ISK10', 'ISMX']},  # C4 segments (controls: E1, IS of the same root)
     # Phase 2 (decided after phase 1): 500k steps like phase 1; A1 dropped, A4 (best AEG),
     # A6 (AEG k=1) and C4 (medium schedule reused) added. A0 comes from the medium run root.
     'weak': {1: ['R10', 'R20', 'R30', 'R50', 'R60', 'R70', 'E1', 'E2'],

@@ -27,7 +27,11 @@ ARMS = [('E1', 'E1 EMA linear p0=0.6 (ours)', '#2ca02c'),
         ('IS', 'IBRL soft (T=0.2)', '#ff7f0e'),
         ('IHB', 'IBRL hard, E1 query budget', '#9467bd'),
         ('ISB', 'IBRL soft, E1 query budget', '#8c564b'),
-        ('A0', 'Learner only (no teacher)', '#7f7f7f')]
+        ('A0', 'Learner only (no teacher)', '#7f7f7f'),
+        ('E1K10', 'E1, segment 10', '#17becf'),
+        ('E1MX', 'E1, segment mix 1-10', '#1f77b4'),
+        ('ISK10', 'IBRL soft, segment 10', '#bcbd22'),
+        ('ISMX', 'IBRL soft, segment mix 1-10', '#e377c2')]
 EXP3_PER_SEED = ROOT / 'assets/exp3/medium/per_seed.csv'
 CHECK_KEYS = [('average', 'Average success', 1), ('steps50', 'Steps to 50% (k)', 1e3),
               ('steps90', 'Steps to 90% (k)', 1e3), ('nt90', 'N^T to 90% (k)', 1e3), ('nt_end', 'N^T total (k)', 1e3)]
@@ -101,7 +105,14 @@ def main():
     parser.add_argument('--reference', choices=('exp3-medium', 'none'), default='exp3-medium',
                         help='exp3-medium: E1 reproduction check against Exp 3 (FetchPush, medium teacher, 500k)')
     parser.add_argument('--title', default='FetchPush, medium teacher (54%)')
+    parser.add_argument('--arms', help='Comma-separated arm codes to include (default: all found)')
     args = parser.parse_args()
+    if args.arms:
+        keep = [a.strip() for a in args.arms.split(',') if a.strip()]
+        unknown = set(keep) - {a for a, *_ in ARMS}
+        if unknown:
+            parser.error('Unknown arms: {}'.format(sorted(unknown)))
+        ARMS[:] = [row for row in ARMS if row[0] in keep]
     check = args.reference == 'exp3-medium' and args.steps == 500000
     root, out = Path(args.root), Path(args.out)
     out.mkdir(parents=True, exist_ok=True)
@@ -192,6 +203,22 @@ def main():
             md.append('| E1 − {} | {} | {} | {}/{} | {} | {}/{} |'.format(
                 label, len(common), ', '.join('{:+.0f}'.format(x) for x in d90), sum(x < 0 for x in d90), len(common),
                 ', '.join('{:+.1f}'.format(x) for x in dnt), sum(x < 0 for x in dnt), len(common)))
+    pairs = [(b, v) for b, v in (('E1', 'E1K10'), ('E1', 'E1MX'), ('E1K10', 'E1MX'),
+                                 ('IS', 'ISK10'), ('IS', 'ISMX'), ('ISK10', 'ISMX')) if b in runs and v in runs]
+    if pairs:
+        name = {a: l for a, l, _ in ARMS}
+        md += ['', '### C4: segment length within the same rule (variant − base, paired by seed)', '',
+               '| Variant − base | seeds | Steps to 90% (k), per seed | Variant faster in | Average, per seed | '
+               'Last 5, per seed | N^T to 90% (k), per seed |', '|---|---|---|---|---|---|---|']
+        for b, v in pairs:
+            common = sorted(set(runs[b]) & set(runs[v]))
+            d = lambda k, sc=1.0: [(runs[v][x]['metrics'][k] - runs[b][x]['metrics'][k]) / sc for x in common]
+            d90 = d('steps90', 1e3)
+            md.append('| {} − {} | {} | {} | {}/{} | {} | {} | {} |'.format(
+                name[v], name[b], len(common), ', '.join('{:+.0f}'.format(x) for x in d90),
+                sum(x < 0 for x in d90), len(common), ', '.join('{:+.3f}'.format(x) for x in d('average')),
+                ', '.join('{:+.3f}'.format(x) for x in d('last5')),
+                ', '.join('{:+.1f}'.format(x) for x in d('nt90', 1e3))))
     assisted_arms = [a for a, *_ in ARMS if a in runs and all(np.isfinite(runs[a][s]['extra']['assisted']).any()
                                                               for s in runs[a])]
     if assisted_arms:

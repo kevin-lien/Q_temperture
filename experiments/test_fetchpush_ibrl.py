@@ -615,6 +615,118 @@ def test_eval_assisted_flag_in_launcher_and_run_exp2():
     assert out.returncode == 2 and '--eval-assisted needs a teacher' in out.stderr, out.stderr[-500:]
 
 
+
+# ----- C4: segments (who executes is decided once per segment) -------------------------------------
+
+class _CountTeacher:
+    meta = {}
+
+    def __init__(self):
+        self.queries = 0
+
+    def query(self, states, goals):
+        self.queries += len(states)
+        return np.ones((len(states), 4))
+
+
+class _GapAgent:
+    """min_q with a pseudo-random sign per call, so hard/soft decisions vary."""
+    def __init__(self, seed):
+        self.rng = np.random.default_rng(seed)
+
+    def min_q(self, inputs, actions):
+        return self.rng.normal(size=len(actions)) if np.asarray(actions).max() > 0 else np.zeros(len(actions))
+
+
+def _run_selector(mode, segment, episodes=40, horizon=50, seed=3, **kw):
+    from repro.execution import ActionSelector
+    teacher = _CountTeacher()
+    selector = ActionSelector(mode, teacher, seed=seed, segment=segment, **kw)
+    agent = _GapAgent(seed)
+    uses = []
+    for e in range(episodes):
+        row = []
+        for t in range(horizon):
+            a = selector.choose(agent, np.zeros((1, 28)), np.zeros((1, 25)), np.zeros((1, 3)), -np.ones((1, 4)))
+            row.append(bool(a[0, 0] > 0))
+        selector.end_episode(None, None, np.zeros((horizon + 1, 25)), np.zeros(3), np.zeros(horizon), success=e % 3 == 0)
+        uses.append(row)
+    return np.array(uses), selector, teacher
+
+
+def test_segment_one_makes_the_same_draws_as_per_step():
+    ema = dict(probe_every=5, ema_alpha=0.02, p0=0.6, ema_form='linear')
+    a, sa, _ = _run_selector('ema', None, **ema)
+    b, sb, _ = _run_selector('ema', 1, **ema)
+    assert np.array_equal(a, b) and sa.teacher_total == sb.teacher_total
+    assert abs(sa.success_ema - sb.success_ema) == 0
+    for mode in ('hard', 'soft'):
+        a, sa, ta = _run_selector(mode, None, temperature=0.2)
+        b, sb, tb = _run_selector(mode, 1, temperature=0.2)
+        assert np.array_equal(a, b) and ta.queries == tb.queries, mode
+
+
+def test_segment_ten_holds_the_decision_and_cuts_at_the_episode_end():
+    ema = dict(probe_every=5, ema_alpha=0.02, p0=0.6, ema_form='linear')
+    uses, sel, teacher = _run_selector('ema', 10, horizon=25, **ema)
+    for row in uses:
+        for start in (0, 10, 20):  # segments 10, 10, 5; a new one at every episode start
+            block = row[start:start + 10]
+            assert block.all() or not block.any()
+    assert not uses[::5].any()  # probe episodes: learner only
+    assert sel.seg_count == 40 * 3 and teacher.queries == sel.teacher_total  # lazy: queries = teacher steps
+    m = sel.metrics()
+    assert abs(m['exec/segment_mean_length'] - 25 / 3) < 1e-9
+
+
+def test_segment_mix_lengths_and_teacher_share():
+    ema = dict(probe_every=5, ema_alpha=0.02, p0=0.6, ema_form='linear')
+    uses, sel, _ = _run_selector('ema', 'mix', episodes=400, **ema)
+    hist = sel.seg_hist[1:]
+    assert hist.sum() == sel.seg_count and sel.seg_hist[0] == 0 and (hist > 0).all()
+    assert hist.min() > 0.7 * hist.mean() and hist.max() < 1.3 * hist.mean()  # about uniform on 1..10
+    # Truncation at the episode end shortens some segments, so the mean is a bit below 5.5.
+    assert 4.5 < sel.metrics()['exec/segment_mean_length'] < 5.6
+    # Teacher share of non-probe steps stays p (0.6 here; the probe EMA stays near 0 early on).
+    k1, _, _ = _run_selector('ema', 1, episodes=400, **ema)
+    nonprobe = np.arange(400) % 5 != 0
+    share_mix, share_k1 = uses[nonprobe].mean(), k1[nonprobe].mean()
+    assert abs(share_mix - share_k1) < 0.06, (share_mix, share_k1)
+
+
+def test_segment_q_rule_asks_the_teacher_only_when_needed():
+    uses, sel, teacher = _run_selector('hard', 10, temperature=0.2)
+    for row in uses:
+        for start in range(0, 50, 10):
+            block = row[start:start + 10]
+            assert block.all() or not block.any()
+    # One query per segment start, plus the other 9 steps of each teacher segment.
+    assert teacher.queries == sel.seg_count + 9 * sel.seg_teacher
+    m = sel.metrics()
+    assert np.isfinite(m['exec/q_gap_mean']) and 0 <= m['exec/segment_teacher_fraction'] <= 1
+
+
+def test_segment_arguments_and_launcher_arms():
+    from repro.execution import ActionSelector
+    for kw in (dict(mode='random', segment=10), dict(mode='hard', segment=0), dict(mode='aeg', segment='mix')):
+        try:
+            ActionSelector(kw['mode'], _CountTeacher(), segment=kw['segment'], block_size=25)
+        except ValueError:
+            continue
+        raise AssertionError('accepted {}'.format(kw))
+    out = _run_exp2('--mode', 'random', '--no-fixed-demos', '--segment', '10')
+    assert out.returncode == 2 and '--segment belongs to' in out.stderr, out.stderr[-400:]
+    out = _run_exp2('--mode', 'hard', '--no-fixed-demos', '--segment', 'x')
+    assert out.returncode == 2 and 'positive integer or mix' in out.stderr, out.stderr[-400:]
+    out = _launcher('--teacher', 'teachers/medium.npz', '--batch', '7', '--seeds', '0', '--run-root', '/nonexistent')
+    info = json.loads(out.stdout)
+    assert info['arms'] == ['E1K10', 'E1MX', 'ISK10', 'ISMX']
+    assert info['commands']['E1MX'][-2:] == ['--segment', 'mix'] and info['commands']['ISK10'][-2:] == ['--segment', '10']
+    out = _launcher('--teacher', 'teachers/medium.npz', '--arms', 'E1K1,ISK1', '--seeds', '0', '--run-root', '/nonexistent')
+    cmd = json.loads(out.stdout)['commands']
+    assert cmd['E1K1'][:-2] == ['--ema-form', 'linear', '--p0', '0.6', '--probe-every', '5', '--ema-alpha', '0.02']
+
+
 if __name__ == '__main__':
     tests = [(k, v) for k, v in sorted(globals().items()) if k.startswith('test_') and callable(v)]
     failed = 0

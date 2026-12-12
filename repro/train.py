@@ -265,6 +265,15 @@ def run(config, config_path, method, stage, seed, directory, resume=None, stop_a
                 eval_steps += last_eval['eval/steps_this_evaluation']
                 values.update(last_eval)
                 reporter.update(eval_success_rate=last_eval['eval/success_rate'])
+                assist = getattr(selector, 'eval_assist_teacher', None) if selector else None
+                if assist is not None:  # student + teacher evaluation (fairness check D1); training unchanged
+                    from repro.evaluate import evaluate_assisted
+                    tick = time.monotonic()
+                    assisted, assisted_records = evaluate_assisted(agent, normalizer, eval_env, config, seed, step, assist)
+                    timings['evaluation_assisted'] = timings.get('evaluation_assisted', 0.0) + time.monotonic()-tick
+                    for record in assisted_records:
+                        append_json(directory/'evaluation-assisted.jsonl', record)
+                    values.update(assisted)
                 if capture:
                     from repro.runtime import isolated_rng
                     with isolated_rng():

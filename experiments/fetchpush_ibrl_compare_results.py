@@ -52,7 +52,8 @@ def extras(folder, steps):
             'boot_window': get('train/boot_teacher_fraction'),
             'boot_total': get('exec/boot_teacher_fraction_total'),
             'queries': get('exec/teacher_queries'), 'boot_queries': get('exec/teacher_boot_queries'),
-            'budget_remaining': get('exec/teacher_budget_remaining')}
+            'budget_remaining': get('exec/teacher_budget_remaining'),
+            'assisted': get('eval/assisted_success_rate'), 'assisted_teacher': get('eval/assisted_teacher_fraction')}
 
 
 def budget_spent_at(extra):
@@ -178,6 +179,35 @@ def main():
             md.append('| E1 − {} | {} | {} | {}/{} | {} | {}/{} |'.format(
                 label, len(common), ', '.join('{:+.0f}'.format(x) for x in d90), sum(x < 0 for x in d90), len(common),
                 ', '.join('{:+.1f}'.format(x) for x in dnt), sum(x < 0 for x in dnt), len(common)))
+    assisted_arms = [a for a, *_ in ARMS if a in runs and all(np.isfinite(runs[a][s]['extra']['assisted']).any()
+                                                              for s in runs[a])]
+    if assisted_arms:
+        md += ['', '## Student + teacher evaluation (fairness check D1)', '',
+               'Same 25 resets as the learner-only evaluation; at every step the arm\'s own online critic (min twin) '
+               'picks the student or the teacher action, whichever has the larger Q. Training is unchanged. '
+               'Thresholds on the trailing-5 curve, censored at the run length.', '',
+               '| Arm | n | Learner only: average | Student + teacher: average | Student + teacher: steps to 90% (k) | '
+               'Student + teacher: last 5 | Teacher share in this evaluation, last 5 |', '|---|---|---|---|---|---|---|']
+        summary['assisted'] = {}
+        for arm, label, _ in ARMS:
+            if arm not in assisted_arms:
+                continue
+            per = runs[arm]
+            avg, s90, last5, share = [], [], [], []
+            for s in sorted(per):
+                e = per[s]['extra']
+                y = np.nan_to_num(e['assisted'], nan=0.0)
+                avg.append(float(np.mean(y)))
+                t = trailing5(y)[:len(y)] if len(y) >= 5 else np.full(len(y), np.nan)
+                hit = np.flatnonzero(t >= 0.9)
+                s90.append(float(e['grid'][hit[0]]) if len(hit) else float(args.steps))
+                last5.append(float(np.mean(y[-5:])))
+                share.append(float(np.nanmean(e['assisted_teacher'][-5:])))
+            md.append('| {} | {} | {} | {} | {} | {} | {} |'.format(
+                label, len(per), fmt_ms([per[s]['metrics']['average'] for s in sorted(per)], 1, 3), fmt_ms(avg, 1, 3),
+                fmt_ms(s90, 1e3, 0), fmt_ms(last5, 1, 3), fmt_ms(np.array(share) * 100, 1, 1) + '%'))
+            summary['assisted'][arm] = {'average': avg, 'steps90': s90, 'last5': last5, 'teacher_share_last5': share}
+        md += ['', '![student + teacher](fig_assisted.png)']
     md += ['', 'Exp 3 seed SD of steps to 90% is about 8k.', '', '![curves](fig_compare.png)', '']
     (out / 'summary.md').write_text('\n'.join(md))
     (out / 'summary.json').write_text(json.dumps(summary, indent=2, default=float) + '\n')
@@ -225,6 +255,36 @@ def main():
     fig.suptitle(args.title, fontsize=12)
     fig.tight_layout()
     fig.savefig(out / 'fig_compare.png', dpi=130)
+    if assisted_arms:
+        fig, ax = plt.subplots(1, 2, figsize=(13, 4.8))
+        for arm, label, color in ARMS:
+            if arm not in assisted_arms:
+                continue
+            per = runs[arm]
+            grid = per[sorted(per)[0]]['extra']['grid'] / 1e3
+            for y_key, a, style in (('assisted', ax[0], '-'),):
+                ys = np.array([smooth(np.nan_to_num(per[s]['extra'][y_key], nan=0.0)) for s in sorted(per)])
+                mean = np.nanmean(ys, axis=0)
+                a.plot(grid, mean, color=color, lw=2, ls=style, label='{}: student + teacher'.format(label))
+                if len(per) > 1:
+                    sd = np.nanstd(ys, axis=0, ddof=1)
+                    a.fill_between(grid, mean - sd, mean + sd, color=color, alpha=0.15)
+            ys = np.array([smooth(per[s]['run']['y']) for s in sorted(per)])
+            ax[0].plot(per[sorted(per)[0]]['run']['grid'] / 1e3, np.nanmean(ys, axis=0), color=color, lw=1.2,
+                       ls='--', label='{}: learner only'.format(label))
+            for s in sorted(per):
+                ax[1].plot(grid, per[s]['extra']['assisted_teacher'], color=color, lw=1.0, alpha=0.7,
+                           label=label if s == sorted(per)[0] else None)
+        ax[0].set(xlabel='Training steps (k)', ylabel='Success (trailing-5)', ylim=(-0.02, 1.02),
+                  title='Student + teacher (solid) vs learner only (dashed), mean ± SD')
+        ax[1].set(xlabel='Training steps (k)', ylabel='Fraction of evaluation steps', ylim=(-0.02, 1.02),
+                  title='Teacher share in the student + teacher evaluation')
+        for a in ax:
+            a.grid(alpha=0.3)
+            a.legend(fontsize=8)
+        fig.suptitle(args.title + ': student + teacher evaluation', fontsize=12)
+        fig.tight_layout()
+        fig.savefig(out / 'fig_assisted.png', dpi=130)
     print('\n'.join(md))
     print('wrote', out / 'summary.md', out / 'summary.json', out / 'fig_compare.png')
 

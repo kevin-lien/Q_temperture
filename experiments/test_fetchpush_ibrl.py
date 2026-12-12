@@ -517,6 +517,104 @@ def test_wrappers_refuse_gpu0_and_unknown_teachers():
     assert out.returncode == 2 and 'Unknown teacher' in out.stderr, out.stderr
 
 
+
+# ----- Fairness check D1: student + teacher evaluation for every arm --------------------------------
+
+class _LineEnv:
+    """1-D stand-in for a goal env: success if the position reaches the goal within 50 steps."""
+    def __init__(self, dims):
+        self.obs_dim, self.goal_dim = dims
+        self.rng = np.random.default_rng(0)
+
+    def reset(self, seed=None):
+        if seed is not None:
+            self.rng = np.random.default_rng(seed)
+        self.t, self.pos = 0, 0.0
+        self.goal = self.rng.uniform(1, 2)
+        return self._obs(), {}
+
+    def _obs(self):
+        o = np.zeros(self.obs_dim)
+        o[0] = self.pos
+        g = np.zeros(self.goal_dim)
+        g[0] = self.goal
+        return {'observation': o, 'desired_goal': g, 'achieved_goal': o[:self.goal_dim]}
+
+    def step(self, action):
+        self.pos = min(self.pos + 0.1 * float(action[0]), self.goal)  # stops at the goal
+        self.t += 1
+        ok = abs(self.pos - self.goal) < 0.1
+        return self._obs(), 0.0, False, self.t >= 50, {'is_success': float(ok)}
+
+
+class _ScoreAgent:
+    """Student always outputs -1; the critic scores an action by its first component."""
+    def act(self, x):
+        return -np.ones(4)
+
+    def min_q(self, x, actions):
+        return np.asarray(actions)[:, 0].astype(float)
+
+
+class _ForwardTeacher:
+    def __init__(self):
+        self.calls = 0
+
+    def actions(self, states, goals):
+        self.calls += 1
+        return np.ones((len(states), 4))
+
+
+def test_assisted_evaluation_picks_the_larger_q_and_leaves_training_alone():
+    from repro.evaluate import evaluate_assisted
+    from repro.normalizer import Normalizer
+    config = _config()
+    env = config['environment']
+    normalizer = Normalizer(config)
+    teacher = _ForwardTeacher()
+    np.random.seed(123)
+    torch.manual_seed(123)
+    random.seed(123)
+    expect = (np.random.random(), torch.rand(1).item(), random.random())
+    np.random.seed(123)
+    torch.manual_seed(123)
+    random.seed(123)
+    before = normalizer.state_dict()
+    metrics, records = evaluate_assisted(_ScoreAgent(), normalizer, _LineEnv((env['observation_dim'], env['desired_goal_dim'])),
+                                         config, 0, 5000, teacher)
+    assert (np.random.random(), torch.rand(1).item(), random.random()) == expect  # training RNG untouched
+    assert normalizer.state_dict()['obs']['count'] == before['obs']['count']
+    # Teacher action (+1) has the larger Q at every step, so every episode is teacher-driven and succeeds.
+    assert metrics['eval/assisted_teacher_fraction'] == 1.0 and metrics['eval/assisted_success_rate'] == 1.0
+    assert len(records) == config['evaluation']['episodes'] and teacher.calls == metrics['eval/assisted_steps_this_evaluation']
+
+    class _StudentFirst(_ScoreAgent):
+        def min_q(self, x, actions):
+            return -np.asarray(actions)[:, 0].astype(float)
+    metrics, _ = evaluate_assisted(_StudentFirst(), normalizer, _LineEnv((env['observation_dim'], env['desired_goal_dim'])),
+                                   config, 0, 5000, teacher)
+    assert metrics['eval/assisted_teacher_fraction'] == 0.0 and metrics['eval/assisted_success_rate'] == 0.0
+
+
+def test_eval_assisted_flag_in_launcher_and_run_exp2():
+    out = _launcher('--teacher', 'teachers/medium.npz', '--arms', 'E1,IH,IS', '--seeds', '0', '--run-root',
+                    '/nonexistent', '--eval-assisted')
+    assert out.returncode == 0, out.stderr[-500:]
+    info = json.loads(out.stdout)
+    assert info['eval_assisted'] is True
+    assert all(cmd[-1] == '--eval-assisted' for cmd in info['commands'].values())
+    assert info['commands']['E1'][:-1] == ['--ema-form', 'linear', '--p0', '0.6', '--probe-every', '5', '--ema-alpha', '0.02']
+    out = _launcher('--teacher', 'teachers/medium.npz', '--arms', 'A0', '--seeds', '0', '--run-root', '/nonexistent',
+                    '--eval-assisted')
+    assert out.returncode == 2 and 'needs a teacher arm' in out.stderr
+    env = dict(os.environ, SPRED_REPO_ROOT=str(ROOT), CUDA_VISIBLE_DEVICES='')
+    with tempfile.TemporaryDirectory() as tmp:
+        out = subprocess.run([sys.executable, '-m', 'repro.run_exp2', '--config', str(CONFIG_PATH), '--mode', 'learner',
+                              '--seed', '0', '--share-gpu', '--no-fixed-demos', '--eval-assisted', '--directory', tmp + '/r'],
+                             cwd=ROOT, env=env, capture_output=True, text=True)
+    assert out.returncode == 2 and '--eval-assisted needs a teacher' in out.stderr, out.stderr[-500:]
+
+
 if __name__ == '__main__':
     tests = [(k, v) for k, v in sorted(globals().items()) if k.startswith('test_') and callable(v)]
     failed = 0

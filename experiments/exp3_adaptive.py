@@ -212,6 +212,9 @@ def main():
     parser.add_argument('--allow-busy-gpu', action='store_true')
     parser.add_argument('--run-root', help='Default: $SPRED_OUTPUT_ROOT/exp3-<teacher name>')
     parser.add_argument('--validate-only', action='store_true')
+    parser.add_argument('--eval-assisted', action='store_true',
+                        help='Every arm also evaluates student + teacher (own critic picks the larger-Q action; '
+                             'fairness check D1). Training is unchanged.')
     args = parser.parse_args()
 
     from repro.config import file_hash, load_config
@@ -257,6 +260,10 @@ def main():
             path, sha, budget = configs[rel]
             length = budget if (arm in FULL_BUDGET or args.stage == 'short') else min(STEPS[phase], budget)
             extra = list(extra)
+            if args.eval_assisted:
+                if mode == 'learner':
+                    parser.error('--eval-assisted needs a teacher arm (not {})'.format(arm))
+                extra.append('--eval-assisted')
             if arm == 'E2':
                 if teacher_success is None:
                     parser.error('E2 needs --teacher-success for the {} teacher'.format(phase))
@@ -282,6 +289,7 @@ def main():
             })
 
     summary_head = {'experiment': 'exp3_adaptive', 'use_fixed_demos': False, 'teacher': str(teacher_path),
+                    'eval_assisted': args.eval_assisted,
                     'phase': phase, 'stage': args.stage, 'arms': arms, 'seeds': seeds,
                     'teacher_success_for_E2': teacher_success, 'matched_schedules': derived,
                     'total_runs': len(schedule), 'total_train_env_steps': sum(r['max_env_steps'] for r in schedule),

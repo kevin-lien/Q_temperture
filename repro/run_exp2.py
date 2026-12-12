@@ -58,6 +58,9 @@ def main():
                         help='IBRL with a teacher-query budget (roadmap_ibrl_compare_harder.md C3): acting and '
                              'bootstrap answers share it; each answer is paid once per (state, goal) and cached '
                              'per replay row; after the budget the learner acts alone and new rows use the TD3 target')
+    parser.add_argument('--eval-assisted', action='store_true',
+                        help='Also evaluate student + teacher: the agent\'s online critic (min twin) picks the larger-Q '
+                             'action at every step (same rule for every arm; training unchanged)')
     parser.add_argument('--directory', required=True)
     args = parser.parse_args()
     config = validate_runtime(load_config(args.config))
@@ -113,6 +116,10 @@ def main():
                                    'temperature': args.boot_temperature or args.temperature,
                                    'cache': args.teacher_query_budget is not None,
                                    'budget': args.teacher_query_budget}
+    if args.eval_assisted:
+        if teacher is None:
+            parser.error('--eval-assisted needs a teacher')
+        selector.eval_assist_teacher = getattr(teacher, 'teacher', teacher)  # uncounted, outside any query budget
     from repro.train import run
     run(config, args.config, 'qfilter', args.stage, args.seed, args.directory,
         stop_after=args.stop_after_env_steps,

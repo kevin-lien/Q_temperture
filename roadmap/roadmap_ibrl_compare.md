@@ -5,6 +5,7 @@
 | 部分 | 任務 | 狀態 |
 |---|---|---|
 | **B（目前主線）** | FetchPush-v2：先重現 Exp 3 的 E1 曲線，再在同樣設定下和 IBRL 公平比較 | seed 0 跑完（§B8）；E1 幾乎重現，3 個指標略超出 ±2 SD |
+| C（計畫） | 更難的任務（FetchPickAndPlace、弱老師、同詢問預算）：見 [`roadmap_ibrl_compare_harder.md`](roadmap_ibrl_compare_harder.md) | 計畫 |
 | A | ManiSkill3 StackCube-v1，200 條 demo、BC 老師 | seed 0 的 IBRL-H / IBRL-S / E1 跑完；RLPD seed 0 跑完後暫停 |
 
 > **GPU 規則（見 `CLAUDE.md`）：只用 GPU 1（UUID `GPU-c8a07b96-f3f6-7cf0-a329-3ec69caa4a7e`）。GPU 0 是學長的，不碰；也不同時用兩張。**

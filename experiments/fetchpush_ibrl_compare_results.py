@@ -1,6 +1,6 @@
 """FetchPush: E1 reproduction check and E1 vs IBRL (roadmap/roadmap_ibrl_compare.md Part B §B5). Reads only.
 
-  scripts/run_fetchpush_ibrl_compare.sh results [--root <run root>] [--out <dir>] [--steps 500000]
+  scripts/run_fetchpush_ibrl_compare.sh results [--root <run root>] [--out <dir>] [--steps 500000] [--seeds 0,1,2]
 
 Writes summary.md, summary.json and fig_compare.png. Metrics are the Exp 3 ones
 (experiments/exp3_results.py: trailing-5 thresholds, censored at the run length / N^T_end).
@@ -57,81 +57,125 @@ def exp3_reference():
     return out
 
 
+def fmt_ms(values, scale=1.0, digits=1):
+    v = np.asarray(values, dtype=float) / scale
+    if len(v) == 1:
+        return '{:.{d}f}'.format(v[0], d=digits)
+    return '{:.{d}f} ± {:.{d}f}'.format(v.mean(), v.std(ddof=1), d=digits)
+
+
 def main():
     parser = argparse.ArgumentParser(description=__doc__, formatter_class=argparse.RawDescriptionHelpFormatter)
     parser.add_argument('--root', required=True)
     parser.add_argument('--out', default=str(ROOT / 'assets/ibrl_compare/fetchpush'))
     parser.add_argument('--steps', type=int, default=500000)
-    parser.add_argument('--seed', type=int, default=0)
+    parser.add_argument('--seeds', default='0,1,2', help='Comma-separated; seeds with a missing/incomplete run are skipped')
     args = parser.parse_args()
     root, out = Path(args.root), Path(args.out)
     out.mkdir(parents=True, exist_ok=True)
+    seeds = [int(x) for x in args.seeds.split(',') if x.strip()]
 
-    runs = {}
+    runs = {}  # arm -> seed -> dict
     for arm, label, color in ARMS:
-        folder = root / '{}-s{}'.format(arm, args.seed)
-        run = load_run(folder, args.steps) if folder.exists() else None
-        if run is None:
-            print('skip {} (missing or incomplete up to {} steps)'.format(arm, args.steps))
-            continue
-        runs[arm] = {'run': run, 'metrics': run_metrics(run, args.steps), 'extra': extras(folder, args.steps)}
-
-    md = ['# FetchPush: E1 reproduction and E1 vs IBRL (seed {})'.format(args.seed), '',
+        for seed in seeds:
+            folder = root / '{}-s{}'.format(arm, seed)
+            run = load_run(folder, args.steps) if folder.exists() else None
+            if run is None:
+                print('skip {} seed {} (missing or incomplete up to {} steps)'.format(arm, seed, args.steps))
+                continue
+            runs.setdefault(arm, {})[seed] = {'run': run, 'metrics': run_metrics(run, args.steps),
+                                              'extra': extras(folder, args.steps)}
+    used = sorted({s for per in runs.values() for s in per})
+    md = ['# FetchPush: E1 reproduction and E1 vs IBRL (seeds {})'.format(', '.join(map(str, used))), '',
           'Run root: `{}`. Length: {:,} steps. Metrics as in Exp 3 (trailing-5 thresholds; unreached = censored '
-          'at the run length / N^T_end). N^T = steps the teacher executed.'.format(root, args.steps), '']
-    summary = {'root': str(root), 'steps': args.steps, 'seed': args.seed, 'arms': {}}
+          'at the run length / N^T_end). N^T = steps the teacher executed. Mean ± sample SD over seeds.'.format(
+              root, args.steps), '']
+    summary = {'root': str(root), 'steps': args.steps, 'seeds': used, 'arms': {}}
 
     if 'E1' in runs and args.steps == 500000:
         ref = exp3_reference()
+        e1 = runs['E1']
         md += ['## Reproduction check: E1 here vs Exp 3 E1 (medium teacher, 5 seeds)', '',
-               '| Metric | Here (seed {}) | Exp 3 seed 0 | Exp 3 mean ± SD | Within mean ± 2 SD |'.format(args.seed),
-               '|---|---|---|---|---|']
-        passed = []
+               'Pre-registered rule: each value within the Exp 3 mean ± 2 SD.', '',
+               '| Metric | ' + ' | '.join('Here s{}'.format(s) for s in sorted(e1)) +
+               ' | Here mean ± SD | Exp 3 mean ± SD | Exp 3 range (mean ± 2 SD) |',
+               '|---|' + '---|' * len(e1) + '---|---|---|']
+        checks = []
         for key, name, scale in CHECK_KEYS:
-            v, r = runs['E1']['metrics'][key], ref[key]
-            ok = abs(v - r['mean']) <= 2 * r['sd']
-            passed.append(ok)
-            fmt = (lambda x: '{:.3f}'.format(x)) if scale == 1 else (lambda x: '{:.1f}'.format(x / scale))
-            md.append('| {} | {} | {} | {} ± {} | {} |'.format(name, fmt(v), fmt(r['seed0']), fmt(r['mean']),
-                                                                fmt(r['sd']), 'yes' if ok else '**no**'))
-        md += ['', 'Reproduced: **{}** ({}/{} metrics within mean ± 2 SD).'.format(
-            'yes' if all(passed) else 'no', sum(passed), len(passed)), '']
-        summary['reproduction'] = {'passed': all(passed), 'reference': ref}
+            r = ref[key]
+            lo, hi = r['mean'] - 2 * r['sd'], r['mean'] + 2 * r['sd']
+            digits = 3 if scale == 1 else 1
+            cells = []
+            for s in sorted(e1):
+                v = e1[s]['metrics'][key]
+                ok = lo <= v <= hi
+                checks.append(ok)
+                cells.append(('{:.{d}f}' if ok else '**{:.{d}f}**').format(v / scale, d=digits))
+            vals = [e1[s]['metrics'][key] for s in sorted(e1)]
+            md.append('| {} | {} | {} | {:.{d}f} ± {:.{d}f} | {:.{d}f}–{:.{d}f} |'.format(
+                name, ' | '.join(cells), fmt_ms(vals, scale, digits), r['mean'] / scale, r['sd'] / scale,
+                lo / scale, hi / scale, d=digits))
+        md += ['', 'Bold = outside the Exp 3 mean ± 2 SD. {}/{} values inside.'.format(sum(checks), len(checks)), '']
+        summary['reproduction'] = {'inside': int(sum(checks)), 'total': len(checks), 'reference': ref}
 
     md += ['## E1 vs IBRL', '',
-           '| Arm | Average | Last 5 | Steps to 50% (k) | Steps to 90% (k) | Reached 90% | N^T to 90% (k) | '
-           'N^T total (k) | Teacher share | Teacher queries, acting (k) | Teacher queries, TD target (k) | '
-           'TD target picks teacher |', '|---|---|---|---|---|---|---|---|---|---|---|---|']
+           '| Arm | n | Average | Last 5 | Steps to 50% (k) | Steps to 90% (k) | Reached 90% | N^T to 90% (k) | '
+           'N^T total (k) | Teacher share | Teacher queries, acting (k) | Teacher queries, TD target (M) | '
+           'TD target picks teacher |', '|---|---|---|---|---|---|---|---|---|---|---|---|---|']
     for arm, label, color in ARMS:
         if arm not in runs:
             continue
-        m, e = runs[arm]['metrics'], runs[arm]['extra']
-        q = e['queries'][-1] if len(e['queries']) else np.nan
-        bq = e['boot_queries'][-1] if np.isfinite(e['boot_queries']).any() else 0.0
-        bf = e['boot_total'][-1] if np.isfinite(e['boot_total']).any() else np.nan
-        md.append('| {} | {:.3f} | {:.3f} | {:.0f} | {:.0f} | {} | {:.1f} | {:.1f} | {:.1%} | {:.1f} | {:.1f} | {} |'.format(
-            label, m['average'], m['last5'], m['steps50'] / 1e3, m['steps90'] / 1e3, 'yes' if m['reached90'] else 'no',
-            m['nt90'] / 1e3, m['nt_end'] / 1e3, m['teacher_fraction'], q / 1e3, bq / 1e3,
-            '-' if not np.isfinite(bf) else '{:.1%}'.format(bf)))
-        summary['arms'][arm] = {**m, 'teacher_queries_acting': float(q), 'teacher_queries_td_target': float(bq),
-                                'td_target_teacher_fraction': None if not np.isfinite(bf) else float(bf)}
-    md += ['', 'One seed only: read as a trend. Exp 3 seed SD of steps to 90% is about 8k.', '',
-           '![curves](fig_compare.png)', '']
+        per = runs[arm]
+        col = lambda k: [per[s]['metrics'][k] for s in sorted(per)]
+        last = lambda k: [per[s]['extra'][k][-1] if np.isfinite(per[s]['extra'][k]).any() else 0.0 for s in sorted(per)]
+        bf = [per[s]['extra']['boot_total'][-1] for s in sorted(per) if np.isfinite(per[s]['extra']['boot_total']).any()]
+        md.append('| {} | {} | {} | {} | {} | {} | {}/{} | {} | {} | {} | {} | {} | {} |'.format(
+            label, len(per), fmt_ms(col('average'), 1, 3), fmt_ms(col('last5'), 1, 3), fmt_ms(col('steps50'), 1e3, 0),
+            fmt_ms(col('steps90'), 1e3, 0), sum(col('reached90')), len(per), fmt_ms(col('nt90'), 1e3, 1),
+            fmt_ms(col('nt_end'), 1e3, 1), fmt_ms(np.array(col('teacher_fraction')) * 100, 1, 1) + '%',
+            fmt_ms(last('queries'), 1e3, 1), fmt_ms(last('boot_queries'), 1e6, 2),
+            '-' if not bf else fmt_ms(np.array(bf) * 100, 1, 1) + '%'))
+        summary['arms'][arm] = {'per_seed': {s: per[s]['metrics'] for s in sorted(per)},
+                                'teacher_queries_acting': last('queries'), 'teacher_queries_td_target': last('boot_queries')}
+    if 'E1' in runs:
+        md += ['', '### Paired by seed (E1 − IBRL)', '',
+               '| Comparison | seeds | Steps to 90% (k), per seed | E1 faster in | N^T to 90% (k), per seed | E1 uses less teacher in |',
+               '|---|---|---|---|---|---|']
+        for arm, label, _ in ARMS[1:]:
+            if arm not in runs:
+                continue
+            common = sorted(set(runs['E1']) & set(runs[arm]))
+            d90 = [(runs['E1'][s]['metrics']['steps90'] - runs[arm][s]['metrics']['steps90']) / 1e3 for s in common]
+            dnt = [(runs['E1'][s]['metrics']['nt90'] - runs[arm][s]['metrics']['nt90']) / 1e3 for s in common]
+            md.append('| E1 − {} | {} | {} | {}/{} | {} | {}/{} |'.format(
+                label, len(common), ', '.join('{:+.0f}'.format(x) for x in d90), sum(x < 0 for x in d90), len(common),
+                ', '.join('{:+.1f}'.format(x) for x in dnt), sum(x < 0 for x in dnt), len(common)))
+    md += ['', 'Exp 3 seed SD of steps to 90% is about 8k.', '', '![curves](fig_compare.png)', '']
     (out / 'summary.md').write_text('\n'.join(md))
-    (out / 'summary.json').write_text(json.dumps(summary, indent=2) + '\n')
+    (out / 'summary.json').write_text(json.dumps(summary, indent=2, default=float) + '\n')
 
     fig, ax = plt.subplots(1, 4, figsize=(22, 4.8))
     for arm, label, color in ARMS:
         if arm not in runs:
             continue
-        run, e = runs[arm]['run'], runs[arm]['extra']
-        x = run['grid'] / 1e3
-        ax[0].plot(x, run['y'], color=color, alpha=0.25, lw=0.8)
-        ax[0].plot(x, smooth(run['y']), color=color, lw=2, label=label)
-        ax[1].plot(run['nt'] / 1e3, smooth(run['y']), color=color, lw=2, label=label)
-        ax[2].plot(e['grid'] / 1e3, e['teacher_fraction'], color=color, lw=1.6, label=label)
-        if np.isfinite(e['boot_window']).any():
-            ax[3].plot(e['grid'] / 1e3, e['boot_window'], color=color, lw=1.6, label=label)
+        per = runs[arm]
+        grid = per[sorted(per)[0]]['run']['grid'] / 1e3
+        ys = np.array([smooth(per[s]['run']['y']) for s in sorted(per)])
+        mean = np.nanmean(ys, axis=0)
+        ax[0].plot(grid, mean, color=color, lw=2, label='{} (n={})'.format(label, len(per)))
+        if len(per) > 1:
+            sd = np.nanstd(ys, axis=0, ddof=1)
+            ax[0].fill_between(grid, mean - sd, mean + sd, color=color, alpha=0.15)
+        for s in sorted(per):
+            run = per[s]['run']
+            ax[1].plot(run['nt'] / 1e3, smooth(run['y']), color=color, lw=1.4, alpha=0.8,
+                       label=label if s == sorted(per)[0] else None)
+            e = per[s]['extra']
+            ax[2].plot(e['grid'] / 1e3, e['teacher_fraction'], color=color, lw=1.0, alpha=0.7,
+                       label=label if s == sorted(per)[0] else None)
+            if np.isfinite(e['boot_window']).any():
+                ax[3].plot(e['grid'] / 1e3, e['boot_window'], color=color, lw=1.0, alpha=0.7,
+                           label=label if s == sorted(per)[0] else None)
     if args.steps == 500000:
         ref = exp3_reference()
         for key, y in (('steps50', 0.5), ('steps90', 0.9)):
@@ -139,14 +183,14 @@ def main():
                            label='Exp 3 E1 (5 seeds): steps to 50% / 90%, mean ± 2 SD' if y == 0.5 else None)
         ax[1].errorbar(ref['nt90']['mean'] / 1e3, 0.9, xerr=2 * ref['nt90']['sd'] / 1e3, fmt='kD', ms=5, capsize=4,
                        label='Exp 3 E1: N^T to 90%, mean ± 2 SD')
-    ax[0].set(xlabel='Training steps (k)', ylabel='Learner-only success (bold = trailing-5)', ylim=(-0.02, 1.02),
-              title='Success vs training steps (seed {})'.format(args.seed))
+    ax[0].set(xlabel='Training steps (k)', ylabel='Learner-only success (trailing-5)', ylim=(-0.02, 1.02),
+              title='Success vs training steps (mean ± SD over seeds)')
     ax[1].set(xlabel='Teacher-executed steps N^T (k)', ylabel='Success (trailing-5)', ylim=(-0.02, 1.02),
-              title='Success vs teacher budget')
+              title='Success vs teacher budget (one line per seed)')
     ax[2].set(xlabel='Training steps (k)', ylabel='Fraction of steps the teacher executed', ylim=(-0.02, 1.02),
-              title='Teacher execution fraction')
+              title='Teacher execution fraction (per seed)')
     ax[3].set(xlabel='Training steps (k)', ylabel='Fraction of TD targets using the teacher action',
-              ylim=(-0.02, 1.02), title='IBRL bootstrap: TD target picks teacher')
+              ylim=(-0.02, 1.02), title='IBRL bootstrap: TD target picks teacher (per seed)')
     for a in ax:
         a.grid(alpha=0.3)
         a.legend(fontsize=8)

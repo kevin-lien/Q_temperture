@@ -1,6 +1,6 @@
 # 更難的任務：E1（EMA 老師排程）vs IBRL
 
-> 狀態（2026-12-12 21:40）：**C2、C3 已完成**（結果在 §6）。**C1、C4 尚未完成**（見下面）。CPU 測試 31 個全過（`scripts/run_fetchpush_ibrl_compare.sh test`）。要跑的指令在 §7。接在 `roadmap_ibrl_compare.md` Part B（FetchPush）之後。
+> 狀態（2026-12-13 00:40）：**C2、C3、C5 已完成**（C2、C3 結果在 §6，C5 在 §9.6）。**C1、C4 尚未完成**（見下面）。CPU 測試 31 個全過（`scripts/run_fetchpush_ibrl_compare.sh test`）。要跑的指令在 §7。接在 `roadmap_ibrl_compare.md` Part B（FetchPush）之後。
 
 | 項目 | 狀態 |
 |---|---|
@@ -8,6 +8,7 @@
 | C2 弱老師 | ✅ 完成 |
 | C3 詢問預算 | ✅ 完成 |
 | C4 段落執行 | ⚠️ **尚未完成**：程式和 StackCube smoke 完成，正式實驗暫停 |
+| C5 IBRL soft vs Live BC vs E1（StackCube 弱老師） | ✅ 完成（§9.6） |
 >
 > **GPU 規則（見 `CLAUDE.md`）：只用 GPU 1（`GPU-c8a07b96-f3f6-7cf0-a329-3ec69caa4a7e`），不碰 GPU 0，不同時用兩張。**
 
@@ -297,7 +298,7 @@ FetchPush 上 Exp 3 已經比過段落長度（都是 5 個 seed）：固定 60%
 
 ## 9. C5：IBRL soft vs Live Q-filter BC vs E1（StackCube 弱老師，k = 1）
 
-> 狀態（2026-12-12 22:55）：**尚未完成**，正在 GPU 1 上跑（detached）。
+> 狀態（2026-12-13 00:35）：✅ **完成**，9 個 run 全部 completed。結果在 §9.6。
 >
 > **22:53 改版（使用者要求）**：純 Q-filter soft（`qs_k1`，不加 bootstrap）換成**完整的 IBRL soft**（`ibrl_soft`：Q-filter soft T = 0.2 執行 ＋ soft TD-target bootstrap，和 `roadmap_ibrl_compare.md` Part A/B 的 IBRL soft 相同的 arm）。`qs_k1` seed 0 跑到約 1.6M 就停掉，部分結果留在 `$MANISKILL_OUTPUT_ROOT/c5-qs_k1-partial-s0`（1.45M 時 0.61，只當參考）。`lqbc`、`e1_k1` 的 seed 0 沒有中斷。
 
@@ -352,3 +353,30 @@ scripts/run_maniskill_compare.sh results --root $MANISKILL_OUTPUT_ROOT/c5-weak -
 - 檢查：`lqbc` 應該接近隊友的結果（0.953 ± 0.016；隊友 5 seeds，這裡 3 seeds）。IBRL soft 沒有隊友的對照（隊友的 soft 沒有 bootstrap）。
 - 注意：Live BC 每一步都問老師（詢問次數 = 3M），E1 只在老師執行時問；比較時要並列「成功率」和「老師用量」。
 
+
+### 9.6 結果（2026-12-13 00:35，3 seeds × 3M，全部 completed）
+
+圖和表：`assets/ibrl_compare/stackcube_c5/fig_c5.png`、`results.md`。成功率是 trailing-5 平均。
+
+![C5](../assets/ibrl_compare/stackcube_c5/fig_c5.png)
+
+| 組 | 最後 5 次平均 | 曲線平均 | 到 0.6（s0／s1／s2） | 到 0.9（s0／s1／s2） | 最後老師執行比例 | 老師執行步數 N^T | 老師詢問次數 |
+|---|---|---|---|---|---|---|---|
+| E1（ours） | 0.922 ± 0.012 | 0.702 | **0.80／0.80／0.80M** | 2.40／1.45／1.40M | 0.18 | **0.81M** | **約 0.81M**（只在老師執行時問） |
+| Live Q-filter BC | **0.944 ± 0.002** | **0.712** | 0.75／0.90／0.95M | **1.10／1.20／1.40M** | 0 | 0 | 3.0M（每步問，當 BC 標籤） |
+| IBRL soft（Q-filter T=0.2 ＋ soft bootstrap） | 0.902 ± 0.027 | 0.630 | 0.90／0.85／0.90M | 2.90M／沒到／2.95M | 0.43 | 1.31M | 3.0M 執行 ＋ 約 98.5M（TD target） |
+
+**和隊友結果對照（`exp2_stackcube_weak.md`，5 seeds）**
+- `lqbc` 0.944 ± 0.002，隊友 0.949 ± 0.010：**一致**，代表環境、老師、學習器設定對得上。
+- IBRL soft 0.902 ± 0.027，隊友純 Q-filter soft（沒有 bootstrap）0.771 ± 0.067：加上 bootstrap 高約 0.13，和 `roadmap_ibrl_compare.md` §13 的診斷一致（IBRL 強主要靠 TD-target bootstrap）。不同程式、不同 seed 數，只當參考。
+- 老師執行比例：IBRL soft 0.43，隊友純 soft 0.40。
+
+**用 §9.5 的標準判讀**
+- **E1 vs Live Q-filter BC：E1 沒贏。** 最後 5 次平均低 0.01–0.03；到 0.6 的步數 E1 0.80M vs 0.75–0.95M，沒有少 20%。Live BC 到 0.9 也最快（平均 1.23M vs E1 1.75M）。
+- **E1 vs IBRL soft：照標準不算贏**（只有 seed 1 最後 5 次平均高 0.063，1/3 成立；到 0.6 的步數少 6–11%，沒到 20%）。但 E1 的曲線平均較高（0.702 vs 0.630），到 0.9 早很多（1.75M vs 2.93M，IBRL seed 1 沒到），老師執行步數少 38%（0.81M vs 1.31M），老師詢問少約 100 倍。
+- **老師用量**：在會讓老師執行的方法裡，E1 用老師最少；Live BC 老師從不執行，但每一步都要問老師（3M 次）。
+
+**觀察**
+- E1 的老師比例停在約 0.18，沒有降到 0（學生已經 0.92）。原因是已知的探測偏差：探測 episode 有探索雜訊，EMA 被壓低（`roadmap_ibrl_compare.md` §13），`--probe-noise-free` 可以修正，但 C5 沒有開（為了和 C4 的 `e1_k1` 相同）。
+- IBRL soft 在 1.3–2.3M 平台停在約 0.80，最後 0.5M 才爬到 0.90；老師一直執行約 43%。推測：13.9% 的老師動作佔了將近一半的執行，拖慢學生（沒有驗證）。
+- 限制：只有 3 seeds；E1 和 Live BC 的差距（0.02）在 2 個 SD 左右，不夠下強的結論。

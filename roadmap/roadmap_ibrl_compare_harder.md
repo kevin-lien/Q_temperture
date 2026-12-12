@@ -229,26 +229,43 @@ FetchPush 上 Exp 3 已經比過段落長度（都是 5 個 seed）：固定 60%
 
 4 組 × 3 seeds × 50 萬步，三組都加「學生＋老師」評估（`--eval-assisted`）。約 1.5 小時（最多同時 8 個）。
 
-**任務 2：ManiSkill StackCube（需要組合動作，Part A 的設定）**
+**任務 2：ManiSkill StackCube，弱老師 13.9%（和 `roadmap/exp2_stackcube_weak.md` 完全相同的設定）**
 
-和 Part A 完全相同：256 個平行環境、5M 步、BC 老師（45.9%）、200 條 demo 預放、TD3 γ 0.9、探索 0.15 + 20% 隨機動作。
+> 2026-12-12 21:30 使用者改成這個設定（原本是 Part A 的 BC 老師 45.9% ＋ 200 條 demo）。這個設定上 Q-filter hard/soft 會一直執行弱老師 32–40%、停在 0.65–0.77（隊友的 5-seed 結果），段落有沒有幫助比較看得出來。
 
-| 組 | 誰執行 | 段落 |
-|---|---|---|
-| E1-k1 | E1 | 1（對照組） |
-| IH-k1 | IBRL-hard（StackCube 上較好的 IBRL，0.98） | 1（對照組） |
-| E1-k10 | E1 | 10 |
-| E1-mix | E1 | 1–10 混合 |
-| IH-k10 | IBRL-hard | 10 |
-| IH-mix | IBRL-hard | 1–10 混合 |
+| 項目 | 設定（和 `exp2_stackcube_weak.md` / `scripts/queue_maniskill_weak_3m.sh` 相同） |
+|---|---|
+| 環境 | ManiSkill3 `StackCube-v1`、`pd_ee_delta_pos`、**sparse reward**、**不放 demo** |
+| 老師 | `teachers/stackcube_18pct.pt`（TD3 老師，驗證 512 episode：成功 13.9%、曾成功 47.3%） |
+| 長度 | **3M 步** |
+| 學習器 | TD3、256 個平行環境、UTD 0.125、batch 256、γ 0.9、lr 3e-4、LayerNorm critic、CUDAGraph |
+| 探索 | 高斯 0.15 ＋ 20% 隨機動作（`--random-eps 0.2`） |
+| 評估 | 每 50k 步、128 個 episode（64 個評估環境），只評估學生 |
+| 隨機性 | seeds 0–2（隊友用 0–4） |
 
-6 組 × 3 seeds。對照組**要重跑**：Part A 只有 seed 0，而且 GPU 模擬不一定能完全重現，所以 6 組用同一版程式一起跑。每個 run 約 64 分鐘、最多同時 3 個（4 個會 OOM），共 18 個 run，約 6.5 小時。
+| 組 | 誰執行 | 段落 | 角色 |
+|---|---|---|---|
+| `e1_k1` | E1（EMA linear，p0 0.6） | 1 | 對照組 |
+| `e1_k10` | E1 | 10 | 實驗組 |
+| `e1_mix` | E1 | 1–10 混合 | 實驗組 |
+| `qh_k1` | Q-filter hard（**不加** IBRL bootstrap，和隊友的 `hard` 相同） | 1 | 對照組 |
+| `qh_k10` | Q-filter hard | 10 | 實驗組 |
+| `qh_mix` | Q-filter hard | 1–10 混合 | 實驗組 |
+| `qs_k1` | Q-filter soft T=0.2（不加 bootstrap，和隊友的 `soft` 相同） | 1 | 對照組 |
+| `qs_k10` | Q-filter soft | 10 | 實驗組 |
+| `qs_mix` | Q-filter soft | 1–10 混合 | 實驗組 |
+
+- 對照組（k1）**要重跑**：隊友的 run 在另一台機器（`/tmp2/ronaldou`），這台讀不到，而且要用同一版程式。k1 的隨機數和每步決定的程式完全相同，所以 `qh_k1`、`qs_k1` 應該接近隊友的 `hard`（0.652 ± 0.096）、`soft`（0.770 ± 0.078），可以當檢查。
+- 隊友圖上的其他組（Random 30/50/70%、Live Q-filter BC）只當參考線，不重跑。
+- 9 組 × 3 seeds × 3M ＝ 27 個 run。實測速度：同時 3 個時每個約 1,300 steps/s（Part A：5M 跑 64 分鐘），一個 3M 的 run 約 38 分鐘，27 個約 **5.7 小時**（若改 5 seeds：45 個，約 9.5 小時）。VRAM 同時 3 個約 9.5 GB，不能和 C1 同時跑。
+- 指令（GPU 1）：`scripts/run_maniskill_compare.sh --arms e1_k1,e1_k10,e1_mix,qh_k1,qh_k10,qh_mix,qs_k1,qs_k10,qs_mix --seeds 0,1,2 --max-steps 3000000 --max-concurrent 3 --no-demos --teacher teachers/stackcube_18pct.pt --run-root $MANISKILL_OUTPUT_ROOT/c4-weak --wandb-group maniskill-c4-weak`
+- 判讀門檻改成 StackCube 0.6（弱老師下 hard 的最後成功率約 0.65）。
 
 **第二批（看第一批結果再決定）**：如果 `mix` 贏，再加 `k5`（固定 5 步，平均長度和 mix 差不多）。這樣才能分辨贏的原因是「混合」還是「平均長度剛好比較好」。
 
 ### 8.5 判讀標準（開跑前定好）
 
-- **主要指標**：只評估學生的成功率曲線、到門檻的步數（FetchPush 90%、StackCube 80%）、最後 5 次評估的平均、老師執行步數 N^T；另外列出「學生＋老師」評估（§B9 的作法）。
+- **主要指標**：只評估學生的成功率曲線、到門檻的步數（FetchPush 90%、StackCube 弱老師 60%）、最後 5 次評估的平均、老師執行步數 N^T；另外列出「學生＋老師」評估（§B9 的作法）。
 - **「混合贏很多」**：同一個規則（E1 或 IBRL）裡，`mix` 到門檻的步數比 `k1` 和 `k10` **都少 20% 以上**，或最後 5 次平均**都高 0.05 以上**，3 個 seed 裡至少 2 個成立。
 - **H1 成立**：StackCube 上 `k10` 或 `mix` 比 `k1` 好（同上標準）。
 - **程式檢查**：FetchPush 的 `k1` 走新程式和 Part B 完全相同；FetchPush 上段落越長越差（和 Exp 3 一致）。如果 FetchPush 上 `k10` 大贏 `k1`，和 Exp 3 矛盾，要先查程式。
@@ -258,12 +275,12 @@ FetchPush 上 Exp 3 已經比過段落長度（都是 5 個 seed）：固定 60%
 | 步驟 | 內容 | 用 GPU？ | 狀態 |
 |---|---|---|---|
 | C4-S0 | 寫這一節 | 否 | ✅ |
-| C4-S1 | FetchPush：`repro/execution.py` 加 `--segment {1,10,mix}`（E1、hard/soft），launcher 加 4 組，結果腳本加段落指標，CPU 測試（k1 隨機數和現在相同、段落長度分布、episode 結束切段、老師比例期望值） | 否 | 待做 |
+| C4-S1 | FetchPush：`repro/execution.py` 加 `--segment {1,10,mix}`（E1、hard/soft），launcher 加 4 組，結果腳本加段落指標，CPU 測試（k1 隨機數和現在相同、段落長度分布、episode 結束切段、老師比例期望值） | 否 | ✅ |
 | C4-S2 | FetchPush smoke（2 萬步）：`k1` 走新程式和 Part B smoke 每一列相同；k10、mix 能跑 | GPU 1 | 待做 |
 | C4-S3 | FetchPush 正式：4 組 × 3 seeds | GPU 1 | 待做 |
-| C4-S4 | StackCube：`experiments/maniskill_core.py` 的 `choose()` 加段落（每個環境自己的段落計數器，GPU 上向量化），launcher 加 6 組，CPU 測試 | 否 | 待做 |
-| C4-S5 | StackCube smoke（短跑，確認段落長度分布、老師比例、VRAM） | GPU 1 | 待做 |
-| C4-S6 | StackCube 正式：6 組 × 3 seeds（約 6.5 小時，同時 3 個） | GPU 1 | 待做 |
+| C4-S4 | StackCube：`experiments/maniskill_core.py` 的 `choose()` 加段落（每個環境自己的段落計數器，GPU 上向量化），launcher 加 6 組，CPU 測試 | 否 | ✅ |
+| C4-S5 | StackCube smoke（短跑，確認段落長度分布、老師比例、VRAM） | GPU 1 | ✅（Part A 設定 256k；弱老師設定的 9 組 `--no-demos` 已用 `--validate-only` 檢查） |
+| C4-S6 | StackCube 弱老師正式：9 組 × 3 seeds × 3M（約 5.7 小時，同時 3 個） | GPU 1 | 待做 |
 | C4-S7 | 結果與圖；決定要不要跑第二批（k5） | 否 | 待做 |
 
 ### 8.7 排程（只用 GPU 1）

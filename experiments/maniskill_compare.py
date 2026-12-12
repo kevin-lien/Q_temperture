@@ -63,6 +63,15 @@ ARMS = {
     "d_e1_hboot": ("EMA linear + IBRL hard bootstrap", "ema", ["--p0", "0.6", "--ema-form", "linear", "--bootstrap", "hard"]),
     "d_r80": ("Random 80% teacher (IBRL share, no Q)", "random", ["--probability", "0.8"]),
     "e1_k50": ("EMA linear, segment 50 (whole episode)", "ema", ["--p0", "0.6", "--ema-form", "linear", "--segment", "50"]),
+    # C4 on the weak-teacher StackCube setting of roadmap/exp2_stackcube_weak.md (teachers/stackcube_18pct.pt,
+    # no demos, 3M): Q-filter execution WITHOUT the IBRL bootstrap, as in that experiment's hard / soft arms.
+    "qh_k1": ("Q-filter (hard), segment 1", "hard", ["--bootstrap", "none", "--segment", "1"]),
+    "qh_k10": ("Q-filter (hard), segment 10", "hard", ["--bootstrap", "none", "--segment", "10"]),
+    "qh_mix": ("Q-filter (hard), segment mix 1-10", "hard", ["--bootstrap", "none", "--segment", "mix"]),
+    "qs_k1": ("Q-filter (soft, T=0.2), segment 1", "soft", ["--temperature", "0.2", "--bootstrap", "none", "--segment", "1"]),
+    "qs_k10": ("Q-filter (soft, T=0.2), segment 10", "soft", ["--temperature", "0.2", "--bootstrap", "none", "--segment", "10"]),
+    "qs_mix": ("Q-filter (soft, T=0.2), segment mix 1-10", "soft",
+               ["--temperature", "0.2", "--bootstrap", "none", "--segment", "mix"]),
     "d_e1_sboot": ("EMA linear + IBRL soft bootstrap", "ema", ["--p0", "0.6", "--ema-form", "linear", "--bootstrap", "soft", "--temperature", "0.2"]),
     "d_e1_lboot": ("EMA linear + lazy bootstrap (no extra query)", "ema", ["--p0", "0.6", "--ema-form", "linear", "--bootstrap", "lazy"]),
     "d_e1_hboot_nf": ("EMA linear + hard bootstrap, noise-free probes", "ema",
@@ -70,6 +79,7 @@ ARMS = {
     "d_e1_lboot_nf": ("EMA linear + lazy bootstrap, noise-free probes", "ema",
                       ["--p0", "0.6", "--ema-form", "linear", "--bootstrap", "lazy", "--probe-noise-free"]),
 }
+C4_WEAK_ARMS = ("e1_k1", "e1_k10", "e1_mix", "qh_k1", "qh_k10", "qh_mix", "qs_k1", "qs_k10", "qs_mix")
 C4_ARMS = ("e1_k1", "ibrl_hard_k1", "e1_k10", "e1_mix", "ibrl_hard_k10", "ibrl_hard_mix")
 DEFAULT_ARMS = ("ibrl_hard", "ibrl_soft", "e1", "rlpd")
 DEFAULT_SEEDS = (0, 1, 2)
@@ -118,6 +128,8 @@ def main() -> None:
     parser.add_argument("--teacher-success", type=float, default=None,
                         help="s_T for e2 (default: eval_success_rate stored in the teacher checkpoint's .json)")
     parser.add_argument("--demos", default=os.environ.get("MANISKILL_DEMOS"))
+    parser.add_argument("--no-demos", action="store_true",
+                        help="no demos in the replay buffer (roadmap/exp2_stackcube_weak.md setting); not for rlpd")
     parser.add_argument("--reward-mode", default="sparse")
     parser.add_argument("--max-steps", type=int, default=5_000_000)
     parser.add_argument("--eval-every", type=int, default=50_000)
@@ -150,9 +162,12 @@ def main() -> None:
     if not args.teacher or not Path(args.teacher).exists():
         parser.error(f"Teacher checkpoint not found: {args.teacher} (set MANISKILL_TEACHER in .env)")
     teacher_path = Path(args.teacher).resolve()
-    if not args.demos or not Path(args.demos).exists():
-        parser.error(f"Demos not found: {args.demos} (set MANISKILL_DEMOS in .env; see roadmap section 12)")
-    demos = str(Path(args.demos).resolve())
+    if args.no_demos:
+        demos = None
+    else:
+        if not args.demos or not Path(args.demos).exists():
+            parser.error(f"Demos not found: {args.demos} (set MANISKILL_DEMOS in .env; see roadmap section 12)")
+        demos = str(Path(args.demos).resolve())
     if args.teacher_success is None:
         meta_path = teacher_path.with_suffix(".json")
         args.teacher_success = json.loads(meta_path.read_text()).get("eval_success_rate") if meta_path.exists() else None
@@ -168,7 +183,10 @@ def main() -> None:
                 if not args.teacher_success:
                     parser.error("e2 needs --teacher-success (not found in the teacher's .json)")
                 extra += ["--teacher-success", str(args.teacher_success)]
-            extra += ["--offline-data", demos] if mode == "rlpd" else ["--demo-data", demos]
+            if mode == "rlpd" and demos is None:
+                parser.error("rlpd needs demos as offline data; drop --no-demos")
+            if demos is not None:
+                extra += ["--offline-data", demos] if mode == "rlpd" else ["--demo-data", demos]
             schedule.append({"arm": arm, "label": f"{label} (StackCube, {args.reward_mode})", "mode": mode,
                              "seed": seed, "max_steps": args.max_steps, "extra_args": extra,
                              "directory": str(out_root / f"s{seed}-{arm}")})

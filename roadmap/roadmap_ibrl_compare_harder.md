@@ -1,6 +1,13 @@
 # 更難的任務：E1（EMA 老師排程）vs IBRL
 
-> 狀態（2026-12-12）：C1、C2、C3 的程式都寫好了，CPU 測試 24 個全過（`scripts/run_fetchpush_ibrl_compare.sh test`），**還沒在 GPU 上跑**。要跑的指令在 §7。接在 `roadmap_ibrl_compare.md` Part B（FetchPush）之後。
+> 狀態（2026-12-12 21:40）：**C2、C3 已完成**（結果在 §6）。**C1、C4 尚未完成**（見下面）。CPU 測試 31 個全過（`scripts/run_fetchpush_ibrl_compare.sh test`）。要跑的指令在 §7。接在 `roadmap_ibrl_compare.md` Part B（FetchPush）之後。
+
+| 項目 | 狀態 |
+|---|---|
+| C1 PickAndPlace | ⚠️ **尚未完成**：21:37 暫停，seeds 0–1 跑到 400–530k／1M，seed 2 和 A0 沒跑 |
+| C2 弱老師 | ✅ 完成 |
+| C3 詢問預算 | ✅ 完成 |
+| C4 段落執行 | ⚠️ **尚未完成**：程式和 StackCube smoke 完成，正式實驗暫停 |
 >
 > **GPU 規則（見 `CLAUDE.md`）：只用 GPU 1（`GPU-c8a07b96-f3f6-7cf0-a329-3ec69caa4a7e`），不碰 GPU 0，不同時用兩張。**
 
@@ -112,6 +119,16 @@ C2 和 C3 **不能同時跑**：`exp3_adaptive.py` 每張 GPU 只允許一個 la
 
 ### C1：FetchPickAndPlace
 
+# ⚠️ 尚未完成（C1）
+
+> **2026-12-12 21:37 暫停**（要 merge 進 main）。seeds 0、1 跑到 E1 約 520–530k、IBRL 約 405–410k（目標 1M）；seed 2 和 A0 沒跑。Exp 2 的 run 不能續跑，下次要從頭重跑。中途結果（不是最終結果）：`assets/ibrl_compare/pickandplace_partial/`（`fig_partial.png`、`partial.md`）；中途 run 存在 `artifacts/pickandplace-ibrl-compare.paused-2137`。
+>
+> 中途看到的（2 seeds，未完成，只供參考）：E1 學生 0.87／0.96、老師使用率降到 4–7%；IBRL-soft 0.61／0.96；IBRL-hard 0.52／0.56。
+>
+> 已修好的問題：PickAndPlace 原本用 FetchPush 的評估 reset bank，第一次評估就失敗；改用 `repro/eval-bank-pickandplace.json`（commit 457012d）。
+>
+> **重跑指令**：`scripts/run_fetchpush_ibrl_compare.sh --teacher teachers/pickandplace_medium.npz --arms E1,IH,IS --seeds 0,1,2 --max-concurrent 6 --eval-assisted`，接著 `--arms A0 --seeds 0 --max-concurrent 1`；畫圖 `scripts/run_fetchpush_ibrl_compare.sh results --teacher teachers/pickandplace_medium.npz`。
+
 - `configs/fetchpickandplace.yaml`（老師訓練）＝ `configs/fetchpush.yaml` 只改任務、demo 檔與 hash、demo 成功率、實驗名稱。
 - `configs/exp2/serial-pickandplace.yaml`（學生）＝ `configs/exp2/serial.yaml` 只改同樣幾項；測試確認 methods、shared、evaluation、stages 等設定和 FetchPush 完全相同（γ 0.98）。
 - `exp3_adaptive.py`：老師檔名 `pickandplace_medium` → 用上面的學生 config、1M 步；batch 1 = E1、IH、IS，batch 2 = A0。
@@ -165,6 +182,12 @@ scripts/run_fetchpush_ibrl_compare.sh results --teacher teachers/pickandplace_me
 ```
 
 ## 8. C4：一次交給老師或學生「一段」（段落長度 1、10、1–10 混合）
+
+# ⚠️ 尚未完成（C4）
+
+> **正式實驗暫停**（使用者 2026-12-12 決定）。已完成：FetchPush 和 StackCube 的段落程式（commits bb7db92、2e119fd）、CPU 測試、StackCube 256k smoke（段落 1 和舊程式逐位元相同）。**沒跑**：FetchPush C4 smoke、兩個任務的正式 3-seed 實驗。
+>
+> 暫停原因：StackCube 上 IBRL 遠勝 E1，診斷後發現原因是 IBRL 的 TD-target bootstrap，不是執行方式；StackCube 診斷 smoke 裡段落 10、混合 1–10、整個 episode（50）都沒有幫助（512k 時 0.03、0.008、0.00）。接下來的方向是 E1-QB（E1 + Q-max 老師 bootstrap + 無雜訊探測），見 `roadmap_ibrl_compare.md` 的 StackCube 診斷與 E1-QB 計畫。
 
 > 狀態（2026-12-12）：設計，等使用者確認後再實作。
 

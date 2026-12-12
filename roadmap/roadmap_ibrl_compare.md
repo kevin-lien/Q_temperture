@@ -618,3 +618,39 @@ scripts/run_maniskill_compare.sh results --root /tmp2/kevinlien/Q_temperture/art
 - **W&B**：讀 `.env` 的 `WANDB_MODE`、`WANDB_PROJECT`、`WANDB_ENTITY`（不再寫死學弟妹的 entity）；沒設時是 offline。
 - **GPU 0 隔離**：SAPIEN 的 Vulkan 即使 `CUDA_VISIBLE_DEVICES` 只有 GPU 1，仍會在 GPU 0 開一個圖形 context。解法：`VK_ICD_FILENAMES=/usr/share/vulkan/icd.d/lvp_icd.json`（CPU 的 lavapipe）＋ `render_backend="cpu"`；物理模擬仍是 GPU 1 的 CUDA。腳本和啟動器都會設定。
 - **W&B**：腳本預設 `WANDB_MODE=offline`（`MANISKILL_WANDB_MODE` 可改），不受 `.env` 的 `WANDB_MODE=online` 影響。
+
+## 13. StackCube 診斷：為什麼 IBRL 遠勝 E1，以及 E1-QB（2026-12-12）
+
+512k 步的診斷 smoke（GPU 1；run root `artifacts/maniskill-stackcube/diag-smoke*`；程式 commit 2fc1276）。eval = 學生單獨評估。
+
+| 組別（arm） | seed | eval 250k | eval 500k | 老師執行比例（最後） | 老師執行次數 | bootstrap 問老師次數 |
+|---|---|---|---|---|---|---|
+| IBRL-hard（Part A） | 0 / 1 | 0.48 / 0.59 | 0.85 / 0.91 | 0.80 | 512k | 約 16.6M |
+| E1（Part A；s1 診斷） | 0 / 1 | 0.00 / 0.00 | 0.03 / 0.30 | 0.47 | 約 245k | 0 |
+| IBRL 執行規則、不加 bootstrap（`d_hard_noboot`） | 0 | 0.00 | 0.00 | 0.45 | 512k | 0 |
+| 隨機 80% 老師（`d_r80`） | 0 | 0.00 | 0.13 | 0.80 | 512k | 0 |
+| E1 + 隨機 bootstrap（`e1b`） | 0 | 0.02 | 0.28 | 0.47 | 245k | 9.9M |
+| E1 + IBRL hard bootstrap（`d_e1_hboot`） | 0 | 0.49 | 0.84 | 0.44 | 240k | 16.6M |
+| E1 + IBRL soft bootstrap（`d_e1_sboot`） | 0 | 0.29 | 0.84 | 0.45 | 238k | 16.6M |
+| **E1-QB**：hard bootstrap + 無雜訊探測（`d_e1_hboot_nf`） | 0 / 1 | **0.53 / 0.59** | **0.83 / 0.88** | **0.05 / 0.08** | **142k / 134k** | 16.6M |
+| E1 + lazy bootstrap（`d_e1_lboot`，不多問老師） | 0 / 1 | 0.05 / 0.09 | 0.43 / 0.54 | 0.44 / 0.42 | 241k / 237k | **0** |
+| E1 + lazy + 無雜訊探測（`d_e1_lboot_nf`） | 0 | 0.05 | 0.38 | 0.28 | 219k | 0 |
+| E1 段落 50（整個 episode，`e1_k50`） | 0 | 0.00 | 0.00 | 0.50 | 246k | 0 |
+
+**結論**
+1. 差距幾乎全部來自 IBRL 的 TD-target bootstrap：下一個狀態的動作取 {目標 actor, 老師} 裡 Q 比較大的那個。E1 加上它就和 IBRL 一樣快；IBRL 只用執行規則、不加 bootstrap 是 0.00。
+2. 原因：StackCube 是稀疏 reward 的多步驟任務。一般 TD3 的 target 用學生自己的下一個動作，學生一開始很差，所以 Q 學到「之後交給爛學生 → 不會成功」，E1 的 Q 在前 200k 步從 0.49 掉到 0.13，actor 沒有往成功方向的梯度。bootstrap 讓 critic 學「之後交給學生和老師中比較好的」，Q 至少是老師的價值（約 46% 成功），一開始就有訊號。
+3. 誰來執行（Q-filter、段落、老師比例）幾乎沒影響；段落 10、混合、整個 episode 都沒有幫助。
+4. E1 的探測有雜訊（高斯 + 20% 隨機動作），探測 EMA（0.08）遠低於評估（0.84），p 卡在 0.55；探測改用無雜訊 actor 後 EMA 0.90、p 降到 0.06。
+5. FetchPush 上 HER 已經給了成功訊號，所以 bootstrap 幫助不大（E1 ≈ IBRL-soft），弱老師時甚至可能拖慢（C2）。
+
+**E1-QB（提出的方法）**：老師有兩種用法——**執行**由 E1 的 EMA 排程決定（無雜訊探測，學生變好就退場）；**學習**用 IBRL 的 Q-max bootstrap。三種成本版本：
+- **full**：每個 critic 更新的列都問老師（和 IBRL 一樣，約 16.6M 次；老師是便宜的網路時可以）。
+- **cached**：老師固定且確定性，每個存進 replay 的狀態只問一次（最多約 522k 次）；訓練結果和 full 完全相同，不需要另外跑。
+- **lazy**：只用 E1 已經執行過的老師動作，不多問；比 E1 好很多但比 full 慢（512k 時約 0.5）。
+
+# ⚠️ 尚未完成（E1-QB 正式實驗）
+
+> 5M 步 × seeds 0–2，arms `d_e1_hboot_nf, ibrl_hard, d_e1_lboot, e1, ibrl_soft`（15 個 run，一次 3 個，約 5.3 小時）。使用者已同意，原本排在 C1 之後，**21:37 因為 merge 暫停，還沒開始**。指令：
+> `scripts/run_maniskill_compare.sh --arms d_e1_hboot_nf,ibrl_hard,d_e1_lboot,e1,ibrl_soft --seeds 0,1,2 --max-steps 5000000 --max-concurrent 3 --teacher $MANISKILL_OUTPUT_ROOT/teachers/bc_demos200.pt --demos $MANISKILL_OUTPUT_ROOT/demos/stackcube_rl_demos200.pt --run-root $MANISKILL_OUTPUT_ROOT/e1qb-compare --wandb-group maniskill-e1qb`
+> 畫圖：`scripts/run_maniskill_compare.sh results --root $MANISKILL_OUTPUT_ROOT/e1qb-compare --out assets/ibrl_compare/stackcube_e1qb`

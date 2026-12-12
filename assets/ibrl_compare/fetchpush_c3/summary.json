@@ -1,0 +1,387 @@
+{
+  "root": "/tmp2/kevinlien/Q_temperture/artifacts/fetchpush-ibrl-compare-assisted",
+  "title": "FetchPush, medium teacher (54%): C3 equal teacher-query budget",
+  "steps": 500000,
+  "seeds": [
+    0,
+    1,
+    2
+  ],
+  "arms": {
+    "E1": {
+      "per_seed": {
+        "0": {
+          "average": 0.7524000000000001,
+          "last5": 1.0,
+          "nt_end": 74057.0,
+          "teacher_fraction": 0.148114,
+          "reached50": true,
+          "steps50": 145000.0,
+          "nt50": 63116.0,
+          "reached90": true,
+          "steps90": 200000.0,
+          "nt90": 70888.0
+        },
+        "1": {
+          "average": 0.7332,
+          "last5": 0.992,
+          "nt_end": 68003.0,
+          "teacher_fraction": 0.136006,
+          "reached50": true,
+          "steps50": 145000.0,
+          "nt50": 60179.0,
+          "reached90": true,
+          "steps90": 190000.0,
+          "nt90": 64352.0
+        },
+        "2": {
+          "average": 0.7016,
+          "last5": 0.968,
+          "nt_end": 76530.0,
+          "teacher_fraction": 0.15306,
+          "reached50": true,
+          "steps50": 160000.0,
+          "nt50": 67193.0,
+          "reached90": true,
+          "steps90": 230000.0,
+          "nt90": 74386.0
+        }
+      },
+      "teacher_queries": [
+        74057.0,
+        68003.0,
+        76530.0
+      ],
+      "teacher_answers_td_target": [
+        0.0,
+        0.0,
+        0.0
+      ],
+      "budget_spent_at": null
+    },
+    "IH": {
+      "per_seed": {
+        "0": {
+          "average": 0.5748000000000001,
+          "last5": 0.984,
+          "nt_end": 141674.0,
+          "teacher_fraction": 0.283348,
+          "reached50": true,
+          "steps50": 245000.0,
+          "nt50": 65386.0,
+          "reached90": true,
+          "steps90": 340000.0,
+          "nt90": 95355.0
+        },
+        "1": {
+          "average": 0.4696,
+          "last5": 0.976,
+          "nt_end": 134172.0,
+          "teacher_fraction": 0.268344,
+          "reached50": true,
+          "steps50": 270000.0,
+          "nt50": 69401.0,
+          "reached90": true,
+          "steps90": 390000.0,
+          "nt90": 102519.0
+        },
+        "2": {
+          "average": 0.468,
+          "last5": 0.976,
+          "nt_end": 140143.0,
+          "teacher_fraction": 0.280286,
+          "reached50": true,
+          "steps50": 280000.0,
+          "nt50": 74346.0,
+          "reached90": true,
+          "steps90": 390000.0,
+          "nt90": 108316.0
+        }
+      },
+      "teacher_queries": [
+        500000.0,
+        500000.0,
+        500000.0
+      ],
+      "teacher_answers_td_target": [
+        20271104.0,
+        20271104.0,
+        20271104.0
+      ],
+      "budget_spent_at": null
+    },
+    "IS": {
+      "per_seed": {
+        "0": {
+          "average": 0.7116,
+          "last5": 1.0,
+          "nt_end": 185912.0,
+          "teacher_fraction": 0.371824,
+          "reached50": true,
+          "steps50": 170000.0,
+          "nt50": 68964.0,
+          "reached90": true,
+          "steps90": 230000.0,
+          "nt90": 89861.0
+        },
+        "1": {
+          "average": 0.7288,
+          "last5": 1.0,
+          "nt_end": 189278.0,
+          "teacher_fraction": 0.378556,
+          "reached50": true,
+          "steps50": 150000.0,
+          "nt50": 60485.0,
+          "reached90": true,
+          "steps90": 180000.0,
+          "nt90": 71563.0
+        },
+        "2": {
+          "average": 0.6788,
+          "last5": 1.0,
+          "nt_end": 186065.0,
+          "teacher_fraction": 0.37213,
+          "reached50": true,
+          "steps50": 175000.0,
+          "nt50": 69138.0,
+          "reached90": true,
+          "steps90": 215000.0,
+          "nt90": 83843.0
+        }
+      },
+      "teacher_queries": [
+        500000.0,
+        500000.0,
+        500000.0
+      ],
+      "teacher_answers_td_target": [
+        20271104.0,
+        20271104.0,
+        20271104.0
+      ],
+      "budget_spent_at": null
+    },
+    "IHB": {
+      "per_seed": {
+        "0": {
+          "average": 0.22399999999999998,
+          "last5": 0.512,
+          "nt_end": 6010.0,
+          "teacher_fraction": 0.01202,
+          "reached50": true,
+          "steps50": 495000.0,
+          "nt50": 6010.0,
+          "reached90": false,
+          "steps90": 500000.0,
+          "nt90": 6010.0
+        },
+        "1": {
+          "average": 0.0512,
+          "last5": 0.08800000000000001,
+          "nt_end": 4834.0,
+          "teacher_fraction": 0.009668,
+          "reached50": false,
+          "steps50": 500000.0,
+          "nt50": 4834.0,
+          "reached90": false,
+          "steps90": 500000.0,
+          "nt90": 4834.0
+        },
+        "2": {
+          "average": 0.0784,
+          "last5": 0.11200000000000002,
+          "nt_end": 4928.0,
+          "teacher_fraction": 0.009856,
+          "reached50": false,
+          "steps50": 500000.0,
+          "nt50": 4928.0,
+          "reached90": false,
+          "steps90": 500000.0,
+          "nt90": 4928.0
+        }
+      },
+      "teacher_queries": [
+        72863.0,
+        72863.0,
+        72863.0
+      ],
+      "teacher_answers_td_target": [
+        72141.0,
+        72141.0,
+        72141.0
+      ],
+      "budget_spent_at": [
+        40000.0,
+        40000.0,
+        40000.0
+      ]
+    },
+    "ISB": {
+      "per_seed": {
+        "0": {
+          "average": 0.48440000000000005,
+          "last5": 0.976,
+          "nt_end": 13976.0,
+          "teacher_fraction": 0.027952,
+          "reached50": true,
+          "steps50": 300000.0,
+          "nt50": 13976.0,
+          "reached90": true,
+          "steps90": 380000.0,
+          "nt90": 13976.0
+        },
+        "1": {
+          "average": 0.504,
+          "last5": 0.96,
+          "nt_end": 14316.0,
+          "teacher_fraction": 0.028632,
+          "reached50": true,
+          "steps50": 250000.0,
+          "nt50": 14316.0,
+          "reached90": true,
+          "steps90": 360000.0,
+          "nt90": 14316.0
+        },
+        "2": {
+          "average": 0.3612,
+          "last5": 0.952,
+          "nt_end": 13505.0,
+          "teacher_fraction": 0.02701,
+          "reached50": true,
+          "steps50": 340000.0,
+          "nt50": 13505.0,
+          "reached90": true,
+          "steps90": 480000.0,
+          "nt90": 13505.0
+        }
+      },
+      "teacher_queries": [
+        72863.0,
+        72863.0,
+        72863.0
+      ],
+      "teacher_answers_td_target": [
+        72141.0,
+        72141.0,
+        72141.0
+      ],
+      "budget_spent_at": [
+        40000.0,
+        40000.0,
+        40000.0
+      ]
+    }
+  },
+  "assisted": {
+    "E1": {
+      "average": [
+        0.7704,
+        0.748,
+        0.722
+      ],
+      "steps90": [
+        180000.0,
+        195000.0,
+        230000.0
+      ],
+      "last5": [
+        0.992,
+        1.0,
+        0.992
+      ],
+      "teacher_share_last5": [
+        0.26976,
+        0.25008,
+        0.27088
+      ]
+    },
+    "IH": {
+      "average": [
+        0.6256,
+        0.5112000000000001,
+        0.5156000000000001
+      ],
+      "steps90": [
+        305000.0,
+        365000.0,
+        390000.0
+      ],
+      "last5": [
+        0.96,
+        0.96,
+        0.976
+      ],
+      "teacher_share_last5": [
+        0.21056,
+        0.27824,
+        0.29904
+      ]
+    },
+    "IS": {
+      "average": [
+        0.728,
+        0.7424,
+        0.7148
+      ],
+      "steps90": [
+        235000.0,
+        210000.0,
+        195000.0
+      ],
+      "last5": [
+        1.0,
+        1.0,
+        1.0
+      ],
+      "teacher_share_last5": [
+        0.2584,
+        0.2632,
+        0.23904
+      ]
+    },
+    "IHB": {
+      "average": [
+        0.30879999999999996,
+        0.1128,
+        0.1508
+      ],
+      "steps90": [
+        500000.0,
+        500000.0,
+        500000.0
+      ],
+      "last5": [
+        0.5920000000000001,
+        0.22400000000000003,
+        0.23199999999999998
+      ],
+      "teacher_share_last5": [
+        0.35488,
+        0.32592,
+        0.37215999999999994
+      ]
+    },
+    "ISB": {
+      "average": [
+        0.5256,
+        0.534,
+        0.4212
+      ],
+      "steps90": [
+        400000.0,
+        385000.0,
+        445000.0
+      ],
+      "last5": [
+        0.992,
+        0.984,
+        0.96
+      ],
+      "teacher_share_last5": [
+        0.30672,
+        0.28992,
+        0.30448000000000003
+      ]
+    }
+  }
+}

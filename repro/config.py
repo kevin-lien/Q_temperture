@@ -52,6 +52,11 @@ TASK_DEMOS = {
     "FetchPickAndPlace-v2": ("Main/FetchPickAndPlace-v2.pkl",
                              "8bc4bc600770eb6243ade5dfebb1e41e43dff4ad3000ecd7ec1e31c3e6334535"),
 }
+# Evaluation reset bank per task (repro.checks eval-bank; same reset rule, zero-action probe, no training).
+TASK_EVAL_BANKS = {
+    "FetchPush-v2": "repro/eval-bank.json",
+    "FetchPickAndPlace-v2": "repro/eval-bank-pickandplace.json",
+}
 
 
 def require(condition, message):
@@ -82,6 +87,8 @@ def validate_config(config):
     demo_path, demo_hash = TASK_DEMOS[env["id"]]
     require(config["demonstrations"]["relative_to_data_root"] == demo_path, "Must use Main demonstrations")
     require(config["demonstrations"]["sha256"] == demo_hash, "Unexpected demonstration hash")
+    require(config["evaluation"]["formal_bank_record"] == TASK_EVAL_BANKS[env["id"]],
+            "Evaluation bank must be the one generated for this task")
     require(not config["demonstrations"]["additional_demo_her"], "Author code does not add HER to demos")
     require(config["demonstrations"]["pretraining_updates"] == 0, "No demonstration pretraining")
     require(config["shared"]["replay"]["her"]["strategy"] == "final" and

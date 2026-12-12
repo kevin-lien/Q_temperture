@@ -428,8 +428,17 @@ def test_pickandplace_configs_validate_and_match_the_demo_file():
         assert hashlib.sha256((data_root / demos['relative_to_data_root']).read_bytes()).hexdigest() == demos['sha256']
     # Every learner setting of the student config equals the FetchPush one (only task fields differ).
     push, pnp = load_config(CONFIG_PATH), load_config(PNP_CONFIGS[1])
-    for key in ('methods', 'shared', 'evaluation', 'stages', 'execution', 'recording', 'statistics'):
+    for key in ('methods', 'shared', 'stages', 'execution', 'recording', 'statistics'):
         assert push[key] == pnp[key], key
+    # Evaluation: identical except the reset bank, which must be generated for PickAndPlace.
+    ev_push, ev_pnp = dict(push['evaluation']), dict(pnp['evaluation'])
+    assert ev_pnp.pop('formal_bank_record') == 'repro/eval-bank-pickandplace.json'
+    ev_push.pop('formal_bank_record')
+    assert ev_push == ev_pnp
+    bank = json.loads((ROOT / 'repro/eval-bank-pickandplace.json').read_text())
+    assert bank['status'] == 'PASS' and bank['environment'] == 'FetchPickAndPlace-v2'
+    assert [b['training_seed'] for b in bank['banks']] == pnp['stages']['formal']['seeds']
+    assert all(len(b['episodes']) == pnp['evaluation']['episodes'] for b in bank['banks'])
     assert push['methods']['qfilter']['target']['gamma'] == 0.98
 
 

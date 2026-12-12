@@ -39,7 +39,7 @@ stages:
 evaluation: {every_env_steps: 5000, episodes: 25, seed_offset: 100, reset_rule: seed_then_discard_one_reset_then_sequential_resets,
   bank_scope: per_training_seed_shared_across_methods, score_rule: final_info_is_success, exploration_noise: false,
   update_normalizer: false, update_training_rng: false, at_step_zero: false, force_at_final_step: true, endpoint: exact_final_step_after_scheduled_updates,
-  best_checkpoint_selection: false, formal_bank_record: repro/eval-bank.json}
+  best_checkpoint_selection: false, formal_bank_record: repro/eval-bank-pickandplace.json}
 shared:
   tensor_dtype: float32
   normalizer: {accumulator_dtype: float64, algorithm: welford, variance: population, stats_input_clip: none, observation_clip: 200.0,

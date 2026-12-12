@@ -77,7 +77,7 @@ evaluation:
   force_at_final_step: true
   endpoint: exact_final_step_after_scheduled_updates
   best_checkpoint_selection: false
-  formal_bank_record: repro/eval-bank.json
+  formal_bank_record: repro/eval-bank-pickandplace.json
 shared:
   tensor_dtype: float32
   normalizer:

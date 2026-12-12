@@ -59,6 +59,13 @@ class DeterministicAgent(Agent):
         tensor=lambda v:torch.as_tensor(v,dtype=torch.float32,device=self.device)
         return self.critic(tensor(inputs),tensor(actions)).min(0).values.cpu().numpy().astype('float64')
 
+    def value(self,inputs):
+        """V(x) = min(Q1,Q2)(x, pi(x)) without exploration noise (Experiment 3, AEG block advantage)."""
+        tensor=lambda v:torch.as_tensor(v,dtype=torch.float32,device=self.device)
+        with torch.no_grad():
+            x=tensor(inputs)
+            return self.critic(x,self.actor(x)).min(0).values.cpu().numpy().astype('float64')
+
     def imitation_batch(self,demo,normalizer):
         """BC states/targets: the fixed demos, or live-teacher answers when a LabelBuffer is attached."""
         if self.live_labels is None:return demo['state'],demo['action']
@@ -97,8 +104,9 @@ class DeterministicAgent(Agent):
                 q=self.critic(online['state'],self.actor(online['state']))
                 value=q.mean(0) if self.method=='sprede' else q[0]
                 if self.method=='td3':actor_loss=-self.p['loss']['actor_scale']*value.mean()
-                elif self.method=='qfilter' and demo is None and self.live_labels is None:
-                    if self.p['loss']['lambda2']!=0:
+                elif self.method=='qfilter' and demo is None and (self.live_labels is None or not len(self.live_labels)):
+                    # No BC targets: no fixed demos and no (recent) teacher labels yet.
+                    if self.p['loss']['lambda2']!=0 and self.live_labels is None:
                         raise ValueError('Q-filter with lambda2 > 0 requires fixed demos or live_labels')
                     rl_term=-self.p['loss']['lambda1']*value.mean()
                     actor_loss=rl_term
@@ -127,7 +135,9 @@ class DeterministicAgent(Agent):
                             q_demo,q_policy=((q_demo[0],q_policy[0]) if self.live_labels is None
                                              else (q_demo.min(0).values,q_policy.min(0).values))
                             raw_mask=q_demo>q_policy
-                            mask=raw_mask if filter_active else torch.ones_like(raw_mask)
+                            # Experiment 3 A5 (RecentLabels.q_filter = False) imitates every recent teacher step.
+                            use_filter=filter_active and getattr(self.live_labels,'q_filter',True)
+                            mask=raw_mask if use_filter else torch.ones_like(raw_mask)
                             q_gap=q_demo-q_policy
                         bc=hard_bc(predicted,bc_action,mask)
                         accepted=mask.float().mean().item()

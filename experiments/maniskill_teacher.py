@@ -72,7 +72,7 @@ def main() -> None:
     parser.add_argument("--max-candidate-success", type=float, default=None)
     parser.add_argument(
         "--out-dir",
-        default="/tmp2/ronaldou/Q_temperture/artifacts/maniskill-stackcube/teachers",
+        default=str(Path(os.environ.get("SPRED_OUTPUT_ROOT", str(ROOT / "artifacts"))) / "maniskill-stackcube" / "teachers"),
     )
     parser.add_argument("--tag", default="teacher_40pct")
     args = parser.parse_args()
@@ -127,7 +127,7 @@ def main() -> None:
         project=os.environ.get("WANDB_PROJECT", "RL-finalproject"),
         entity=os.environ.get("WANDB_ENTITY", "Brasil_volleyball"),
         mode=os.environ.get("WANDB_MODE", "online"),
-        dir=os.environ.get("WANDB_DIR", "/tmp2/ronaldou/Q_temperture/artifacts/wandb"),
+        dir=os.environ.get("WANDB_DIR", str(Path(os.environ.get("SPRED_OUTPUT_ROOT", str(ROOT / "artifacts"))) / "wandb")),
         group="maniskill-stackcube-teacher",
         job_type="teacher-training",
         name=f"stackcube-{args.tag}-s{args.seed}",

@@ -22,7 +22,8 @@ import time
 import numpy as np
 
 ROOT = Path(__file__).resolve().parents[1]
-PYTHON = "/tmp2/ronaldou/Q_temperture/environments/maniskill3/bin/python"
+PYTHON = os.environ.get("MANISKILL_PYTHON", sys.executable)
+OUTPUT_ROOT = Path(os.environ.get("SPRED_OUTPUT_ROOT", str(ROOT / "artifacts")))
 WORKER = str(ROOT / "experiments" / "maniskill_exp2_run.py")
 
 ARMS = (
@@ -203,7 +204,7 @@ def main() -> None:
     parser.add_argument("--seeds", default=",".join(str(s) for s in DEFAULT_SEEDS))
     parser.add_argument(
         "--teacher",
-        default="/tmp2/ronaldou/Q_temperture/artifacts/maniskill-stackcube/teachers/teacher_40pct.pt",
+        default=str(OUTPUT_ROOT / "maniskill-stackcube" / "teachers" / "teacher_40pct.pt"),
     )
     parser.add_argument("--max-steps", type=int, default=5_000_000)
     parser.add_argument("--num-envs", type=int, default=256)
@@ -228,7 +229,7 @@ def main() -> None:
     parser.add_argument("--wandb-group", default="maniskill-stackcube-exp2-nodemo-5m")
     parser.add_argument(
         "--run-root",
-        default="/tmp2/ronaldou/Q_temperture/artifacts/maniskill-stackcube/exp2-nodemo-5m",
+        default=str(OUTPUT_ROOT / "maniskill-stackcube" / "exp2-nodemo-5m"),
     )
     parser.add_argument("--validate-only", action="store_true")
     args = parser.parse_args()
@@ -297,7 +298,7 @@ def main() -> None:
         parser.error(f"Selected GPU already runs compute processes ({'; '.join(busy)}); pass --allow-busy-gpu")
 
     out_root.mkdir(parents=True, exist_ok=True)
-    lock_path = Path(os.environ.get("SPRED_OUTPUT_ROOT", "/tmp2/ronaldou/Q_temperture/artifacts")) / "selected-gpu.lock"
+    lock_path = OUTPUT_ROOT / "selected-gpu.lock"
     lock_path.parent.mkdir(parents=True, exist_ok=True)
     with lock_path.open("a") as lock:
         try:

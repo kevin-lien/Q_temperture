@@ -152,6 +152,7 @@ def run(config, config_path, method, stage, seed, directory, resume=None, stop_a
             normalizer.update(obs['observation'], obs['desired_goal'])
             timings['reset'] += time.monotonic()-tick
             episode = []
+            episode_rewards = []
             done = False
             while not done:
                 tick = time.monotonic()
@@ -180,10 +181,18 @@ def run(config, config_path, method, stage, seed, directory, resume=None, stop_a
                 replay.add(obs['observation'], action, reward, next_obs['observation'], obs['desired_goal'],
                            terminated, truncated=truncated, episode=episode_id)
                 episode.append((obs, action.copy(), next_obs, info, terminated, truncated))
+                episode_rewards.append(float(reward))
                 normalizer.update(next_obs['observation'], obs['desired_goal'])
                 done = bool(terminated or truncated)
                 if done:
                     add_final_her(config, env, episode, replay, normalizer, episode_id)
+                    if selector:
+                        # Before this episode's update, so V in the AEG block advantage comes from
+                        # the same networks that acted during the episode (Experiment 3).
+                        selector.end_episode(agent, normalizer,
+                                             np.asarray([o['observation'] for o, *_ in episode]
+                                                        + [next_obs['observation']]),
+                                             obs['desired_goal'], episode_rewards, bool(info['is_success']))
                 timings['replay_normalization_her'] += time.monotonic()-tick
                 if ready_for_update(config, method, step, replay, done):
                     reporter.update(phase='update')

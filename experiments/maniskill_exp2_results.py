@@ -11,18 +11,18 @@ import matplotlib.pyplot as plt
 import numpy as np
 
 ARMS = [
-    ("rand30", "Random 30%", "#8c564b", "--"),
-    ("rand40", "Random 40%", "#2ca02c", "--"),
-    ("rand50", "Random 50%", "#d62728", "--"),
-    ("rand60", "Random 60%", "#17becf", "--"),
-    ("rand70", "Random 70%", "#e377c2", "--"),
-    ("soft", "Soft Q-filter (T=0.2)", "#1f77b4", "-"),
-    ("hard", "Hard Q-filter", "#9467bd", "-"),
-    ("bc", "Live Q-filter BC", "#ff7f0e", "-."),
+    ("bc", "Live Q-filter BC", "#9467bd", "-"),
+    ("rand50", "Random 50%", "#1f77b4", "-"),
+    ("soft", "Q-filter (soft, T=0.2)", "#2ca02c", "-"),
+    ("rand30", "Random 30%", "#ff7f0e", "-"),
+    ("rand70", "Random 70%", "#8c564b", "-"),
+    ("hard", "Q-filter (hard)", "#d62728", "-"),
+    ("rand40", "Random 40%", "#17becf", "-"),
+    ("rand60", "Random 60%", "#e377c2", "-"),
 ]
 
 
-def load_arm_curves(run_root: Path, arm: str, seeds: list[int], metric: str, max_steps: int | None):
+def load_arm_curves(run_root: Path, arm: str, seeds: list[int], metric: str, max_steps: int | None, ma_window: int = 1):
     seed_series = {}
     for seed in seeds:
         mp = run_root / f"s{seed}-{arm}" / "metrics.jsonl"
@@ -46,8 +46,13 @@ def load_arm_curves(run_root: Path, arm: str, seeds: list[int], metric: str, max
     if not common_steps:
         return None
     arr = np.asarray([[seed_series[s][st] for st in common_steps] for s in sorted(seed_series)], dtype=np.float64)
+    steps = np.asarray(common_steps, dtype=np.float64)
+    if ma_window > 1 and arr.shape[1] >= ma_window:
+        kernel = np.ones(ma_window, dtype=np.float64) / ma_window
+        arr = np.asarray([np.convolve(row, kernel, mode="valid") for row in arr], dtype=np.float64)
+        steps = steps[ma_window - 1:]
     return {
-        "steps": np.asarray(common_steps, dtype=np.float64),
+        "steps": steps,
         "mean": arr.mean(axis=0),
         "sd": arr.std(axis=0, ddof=1) if arr.shape[0] > 1 else np.zeros(arr.shape[1]),
         "n_seeds": arr.shape[0],
@@ -65,42 +70,69 @@ def main() -> None:
     parser.add_argument("--seeds", default="0,1,2")
     parser.add_argument("--max-steps", type=int, default=None)
     parser.add_argument("--teacher-sr", type=float, default=None)
+    parser.add_argument("--ma-window", type=int, default=5)
     parser.add_argument("--out-fig", required=True)
-    parser.add_argument("--title", default="ManiSkill3 StackCube-v1 Experiment 2 (No Fixed Demo)")
+    parser.add_argument("--title", default="Sparse StackCube-v1 Exp 2")
     args = parser.parse_args()
 
     run_root = Path(args.run_root).resolve()
     seeds = [int(s.strip()) for s in args.seeds.split(",") if s.strip()]
 
-    fig, axes = plt.subplots(1, 2, figsize=(13, 5.2), dpi=160)
-    for ax, metric, ylabel in (
-        (axes[0], "eval/success_rate", "Standalone eval success_at_end"),
-        (axes[1], "exec/teacher_fraction", "Teacher execution fraction"),
-    ):
-        for arm, label, color, ls in ARMS:
-            data = load_arm_curves(run_root, arm, seeds, metric, args.max_steps)
-            if data is None:
-                continue
-            x = data["steps"] / 1e6
-            lw = 2.2 if arm in ("soft", "hard", "bc") else 1.5
-            ax.plot(x, data["mean"], label=f"{label} (n={data['n_seeds']})", color=color, linestyle=ls, linewidth=lw)
-            if data["n_seeds"] > 1:
-                ax.fill_between(
-                    x,
-                    np.clip(data["mean"] - data["sd"], 0.0, 1.0),
-                    np.clip(data["mean"] + data["sd"], 0.0, 1.0),
-                    color=color,
-                    alpha=0.14,
-                )
-        if metric == "eval/success_rate" and args.teacher_sr is not None:
-            ax.axhline(args.teacher_sr, color="black", linestyle=":", linewidth=1.4, label=f"Teacher ({args.teacher_sr:.1%})")
-        ax.set_xlabel("Train env steps (millions)")
-        ax.set_ylabel(ylabel)
-        ax.set_ylim(-0.02, 1.04)
-        ax.grid(True, alpha=0.3)
+    fig, axes = plt.subplots(1, 2, figsize=(13.5, 5.2), dpi=160)
+    # Left panel: Eval success rate (trailing-5 MA)
+    ax = axes[0]
+    for arm, label, color, ls in ARMS:
+        data = load_arm_curves(run_root, arm, seeds, "eval/success_rate", args.max_steps, ma_window=args.ma_window)
+        if data is None:
+            continue
+        x = data["steps"] / 1e6
+        ax.plot(x, data["mean"], label=f"{label} (n={data['n_seeds']})", color=color, linestyle=ls, linewidth=2.0)
+        if data["n_seeds"] > 1:
+            ax.fill_between(
+                x,
+                np.clip(data["mean"] - data["sd"], 0.0, 1.0),
+                np.clip(data["mean"] + data["sd"], 0.0, 1.0),
+                color=color,
+                alpha=0.16,
+                linewidth=0,
+            )
+    if args.teacher_sr is not None:
+        ax.axhline(args.teacher_sr, color="#555555", linestyle=":", linewidth=1.4, label=f"Teacher ({args.teacher_sr:.1%})")
+    ax.set_title(args.title, fontsize=11.5)
+    ax.set_xlabel("Train env steps (M)")
+    ax.set_ylabel(f"Eval success rate (trailing-{args.ma_window} MA)" if args.ma_window > 1 else "Eval success rate")
+    ax.set_xlim(left=0.0)
+    ax.set_ylim(-0.03, 1.05)
+    ax.grid(True, alpha=0.25)
+    ax.legend(loc="lower right", fontsize=8.8, frameon=False)
 
-    axes[0].legend(loc="lower right", fontsize=8.5, frameon=True)
-    fig.suptitle(args.title, fontsize=12)
+    # Right panel: Teacher execution fraction
+    ax = axes[1]
+    n_ref = len(seeds)
+    for arm, label, color, ls in ARMS:
+        data = load_arm_curves(run_root, arm, seeds, "exec/teacher_fraction", args.max_steps, ma_window=1)
+        if data is None:
+            continue
+        n_ref = data["n_seeds"]
+        x = data["steps"] / 1e6
+        ax.plot(x, data["mean"], label=label, color=color, linestyle=ls, linewidth=2.0)
+        if data["n_seeds"] > 1:
+            ax.fill_between(
+                x,
+                np.clip(data["mean"] - data["sd"], 0.0, 1.0),
+                np.clip(data["mean"] + data["sd"], 0.0, 1.0),
+                color=color,
+                alpha=0.16,
+                linewidth=0,
+            )
+    ax.set_title(f"Teacher Execution Fraction ({n_ref} seeds, mean ± sample SD)", fontsize=11.5)
+    ax.set_xlabel("Train env steps (M)")
+    ax.set_ylabel("Teacher execution fraction")
+    ax.set_xlim(left=0.0)
+    ax.set_ylim(-0.03, 0.80)
+    ax.grid(True, alpha=0.25)
+    ax.legend(loc="upper right", fontsize=8.8, frameon=False)
+
     fig.tight_layout()
     out_path = Path(args.out_fig).resolve()
     out_path.parent.mkdir(parents=True, exist_ok=True)

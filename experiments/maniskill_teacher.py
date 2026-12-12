@@ -68,6 +68,8 @@ def main() -> None:
     parser.add_argument("--reward-mode", default=DEFAULT_REWARD_MODE)
     parser.add_argument("--target-success", type=float, default=0.40)
     parser.add_argument("--stop-after-success", type=float, default=0.45)
+    parser.add_argument("--min-candidate-success", type=float, default=None)
+    parser.add_argument("--max-candidate-success", type=float, default=None)
     parser.add_argument(
         "--out-dir",
         default="/tmp2/ronaldou/Q_temperture/artifacts/maniskill-stackcube/teachers",
@@ -222,7 +224,9 @@ def main() -> None:
                 "wandb_url": run.url,
                 "saved_at_taipei": taipei_now(),
             }
-            if 0.25 <= sr <= 0.60:
+            min_cand = args.min_candidate_success if args.min_candidate_success is not None else max(0.05, args.target_success - 0.10)
+            max_cand = args.max_candidate_success if args.max_candidate_success is not None else min(0.95, args.target_success + 0.15)
+            if min_cand <= sr <= max_cand:
                 snap_path = snap_dir / f"step_{env_steps:07d}_sr_{sr:.3f}.pt"
                 save_teacher_checkpoint(snap_path, agent.actor, meta)
                 candidates.append((abs(sr - args.target_success), sr, env_steps, snap_path))

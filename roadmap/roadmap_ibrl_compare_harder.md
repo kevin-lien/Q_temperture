@@ -356,7 +356,7 @@ scripts/run_maniskill_compare.sh results --root $MANISKILL_OUTPUT_ROOT/c5-weak -
 
 ### 9.6 結果（2026-12-13 00:35，3 seeds × 3M，全部 completed）
 
-圖和表：`assets/ibrl_compare/stackcube_c5/fig_c5.png`、`results.md`。成功率是 trailing-5 平均。
+完整整理：`assets/ibrl_compare/stackcube_c5/summary.md`。圖和表：`assets/ibrl_compare/stackcube_c5/fig_c5.png`、`results.md`（`experiments/maniskill_c5_plot.py` 產生）。成功率是 trailing-5 平均。
 
 ![C5](../assets/ibrl_compare/stackcube_c5/fig_c5.png)
 

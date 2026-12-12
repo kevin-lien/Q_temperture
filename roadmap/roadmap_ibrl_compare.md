@@ -195,6 +195,28 @@ scripts/run_fetchpush_ibrl_compare.sh results                                # B
 - seed 0 看到的「比 IBRL-soft 早 30k 步」沒有在 seeds 1–2 出現，所以不能說 E1 比 IBRL-soft 快。
 - 這是在 E1 原本的設定下的比較（Exp 3：沒有 demo、每個 episode 只更新 2 次、只評估學生、老師詢問不限）。和官方 IBRL 的差別，以及要補的檢查（IBRL 評估「RL＋老師」、三組都給 demo、三組都提高更新頻率），見 `roadmap_ibrl_compare_harder.md`。
 
+## B9. 公平性檢查 D1：三組都評估「學生＋老師」（3 seeds，2026-12-12）
+
+![D1](../assets/ibrl_compare/fetchpush_assisted/fig_assisted.png)
+
+- 做法：每 5k 步除了原本「只評估學生」的 25 個 episode，再用**同樣的 25 個起始狀態**評估「學生＋老師」：每一步由該組自己的 online critic（兩個 Q 取小）比較學生和老師的動作，選 Q 大的。三組（E1、IBRL-hard、IBRL-soft）用同一條規則。只改評估，不改訓練：評估時問老師不計入詢問次數、隨機數和 normalizer 都隔離。
+- 驗證：這批 run 的訓練記錄（critic loss、只評估學生的成功率、老師步數）和 Part B 的 run 每一列都完全相同，所以訓練是可重現的，加評估沒有影響訓練。
+- 數字：`assets/ibrl_compare/fetchpush_assisted/summary.md`。
+
+| 組 | 只評估學生：曲線平均 | 學生＋老師：曲線平均 | 學生＋老師：到 90%（s0, s1, s2） | 學生＋老師：到 90% 平均 | 最後 5 次評估中老師的比例 |
+|---|---|---|---|---|---|
+| **E1** | 0.729 | **0.747 ± 0.024** | 180k, 195k, 230k | **202k ± 26k** | 26% |
+| IBRL-soft | 0.706 | 0.728 ± 0.014 | 235k, 210k, 195k | 213k ± 20k | 25% |
+| IBRL-hard | 0.504 | 0.551 ± 0.065 | 305k, 365k, 390k | 353k ± 44k | 26% |
+
+依 seed 配對（學生＋老師，到 90% 的步數，E1 − IBRL）：對 IBRL-hard −125k、−170k、−160k（3/3 E1 較快）；對 IBRL-soft −55k、−15k、+35k（2/3 E1 較快）。
+
+讀法：
+- 加上老師評估，**IBRL-hard 受益最多**（曲線中段早 20–40k 步），但仍比 E1 慢約 150k 步。
+- E1 也會受益（它的 critic 一樣可以選老師）。在三組都用「學生＋老師」評估時，E1 和 IBRL-soft 還是打平（202k vs 213k，差距在一個 SD 內）。
+- 所以「只評估學生」不是 E1 看起來好的原因；B8 的結論不變：E1 和 IBRL-soft 一樣快、比 IBRL-hard 快很多，而且用的老師少很多。
+- 學生已經接近 100% 成功時，三組的評估中仍有約 26% 的步選老師，應該是兩個動作 Q 差不多的步（例如物體已經在目標上）。
+
 ## B7. 限制（事先寫下）
 
 - 只有 seed 0，結論只是趨勢。

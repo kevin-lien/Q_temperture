@@ -4,6 +4,7 @@ from __future__ import annotations
 import copy
 import json
 import math
+import os
 from pathlib import Path
 from typing import Dict, Optional, Sequence, Tuple
 
@@ -51,13 +52,20 @@ def make_stackcube_env(
     reward_mode: str = DEFAULT_REWARD_MODE,
     ignore_terminations: bool = True,
     reconfiguration_freq: Optional[int] = None,
+    render_backend: Optional[str] = None,
 ) -> ManiSkillVectorEnv:
+    # State observations never render. "cpu" (with VK_ICD_FILENAMES pointing at the CPU Vulkan
+    # driver, set by run_maniskill_compare.sh) keeps SAPIEN's Vulkan off every GPU, so only the CUDA
+    # physics touches the selected GPU. Rendering does not change state obs, rewards or physics.
+    if render_backend is None:
+        render_backend = os.environ.get("MANISKILL_RENDER_BACKEND", "cpu")
     kwargs = dict(
         num_envs=num_envs,
         obs_mode="state",
         control_mode=control_mode,
         reward_mode=reward_mode,
         sim_backend="gpu",
+        render_backend=render_backend,
     )
     if reconfiguration_freq is not None:
         kwargs["reconfiguration_freq"] = reconfiguration_freq
@@ -77,6 +85,7 @@ def _build_mlp(
     hidden_dims: Sequence[int],
     out_dim: int,
     layer_norm: bool = False,
+    dropout: float = 0.0,
 ) -> nn.Sequential:
     layers = []
     prev = in_dim
@@ -85,6 +94,8 @@ def _build_mlp(
         if layer_norm:
             layers.append(nn.LayerNorm(h))
         layers.append(nn.ReLU())
+        if dropout > 0.0:  # IBRL's BC policy (dropout 0.5); 0 keeps the Exp 2 layout unchanged
+            layers.append(nn.Dropout(dropout))
         prev = h
     layers.append(nn.Linear(prev, out_dim))
     return nn.Sequential(*layers)
@@ -97,13 +108,15 @@ class Actor(nn.Module):
         act_dim: int,
         hidden_dims: Sequence[int] = (256, 256),
         action_high: float = 1.0,
+        dropout: float = 0.0,
     ) -> None:
         super().__init__()
         self.obs_dim = int(obs_dim)
         self.act_dim = int(act_dim)
         self.hidden_dims = tuple(int(h) for h in hidden_dims)
         self.action_high = float(action_high)
-        self.net = _build_mlp(obs_dim, hidden_dims, act_dim, layer_norm=False)
+        self.dropout = float(dropout)
+        self.net = _build_mlp(obs_dim, hidden_dims, act_dim, layer_norm=False, dropout=self.dropout)
 
     def forward(self, obs: torch.Tensor) -> torch.Tensor:
         return torch.tanh(self.net(obs)) * self.action_high
@@ -254,7 +267,8 @@ class FrozenTeacher:
         act_dim = int(payload["act_dim"])
         hidden_dims = tuple(payload["hidden_dims"])
         action_high = float(payload.get("action_high", 1.0))
-        self.actor = Actor(obs_dim, act_dim, hidden_dims, action_high=action_high).to(device)
+        dropout = float(payload.get("dropout", 0.0))
+        self.actor = Actor(obs_dim, act_dim, hidden_dims, action_high=action_high, dropout=dropout).to(device)
         self.actor.load_state_dict(payload["actor_state_dict"])
         self.actor.eval()
         for p in self.actor.parameters():
@@ -1068,6 +1082,7 @@ def save_teacher_checkpoint(
             "act_dim": actor.act_dim,
             "hidden_dims": list(actor.hidden_dims),
             "action_high": actor.action_high,
+            "dropout": getattr(actor, "dropout", 0.0),
             "actor_state_dict": {k: v.detach().cpu() for k, v in actor.state_dict().items()},
             "meta": meta,
         },

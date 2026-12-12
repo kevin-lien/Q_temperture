@@ -109,6 +109,8 @@ def main() -> None:
     parser.add_argument("--ema-form", choices=EMA_FORMS, default="linear")
     parser.add_argument("--teacher-success", type=float, default=None)
     # RLPD
+    parser.add_argument("--demo-data", default=None,
+                        help="demos .pt (maniskill_demos.py) preloaded into the replay buffer, as IBRL does")
     parser.add_argument("--offline-data", default=None)
     parser.add_argument("--offline-steps", type=int, default=0, help="0 = all rows of --offline-data")
     parser.add_argument("--rlpd-critics", type=int, default=10)
@@ -230,6 +232,15 @@ def main() -> None:
     if args.bootstrap == "bernoulli":
         agent.set_boot_p(selector.p)
     replay = GPUReplayBuffer(args.buffer_size, obs_dim, act_dim, device=device)
+    demo_rows = 0
+    if args.demo_data:
+        if args.mode == "rlpd":
+            raise ValueError("RLPD gets the demos through --offline-data, not --demo-data")
+        demos = torch.load(args.demo_data, map_location="cpu", weights_only=False)
+        if demos["obs"].shape[-1] != obs_dim or demos.get("meta", {}).get("reward_mode") not in (None, args.reward_mode):
+            raise ValueError("demo data does not match this env (obs_dim / reward_mode)")
+        replay.add_batch(*(demos[k].to(device).float() for k in ("obs", "act", "rew", "next_obs", "mask")))
+        demo_rows = int(demos["obs"].shape[0])
 
     commit = git_commit()
     started_at = taipei_now()
@@ -274,6 +285,8 @@ def main() -> None:
         "bootstrap": args.bootstrap,
         "offline_data": args.offline_data,
         "offline_rows": offline.size if offline is not None else 0,
+        "demo_data": args.demo_data,
+        "demo_rows": demo_rows,
         "gamma": args.gamma,
         "utd": args.utd,
         "num_envs": args.num_envs,

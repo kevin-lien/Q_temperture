@@ -1,12 +1,12 @@
 # IBRL / RLPD / 我們的方法（EMA 老師排程）比較：ManiSkill3 StackCube-v1
 
-> 狀態（2026-12-11）：**程式與環境已完成，CPU 測試全部通過；尚未用 GPU 跑過任何東西。** 下一步是 §12 的 S4（需要老師 checkpoint），由使用者在 GPU 1 上執行。
+> 狀態（2026-12-12）：**老師與資料改成 IBRL 的作法（官方 demo → BC 老師），smoke 通過，正式 12 個 run 在 GPU 1 上跑。** 設計改動見 §4.1、§4.2；進度與指令見 §12。
 >
-> **GPU 規則（見 `CLAUDE.md`）：只用 GPU 1（UUID `GPU-c8a07b96-f3f6-7cf0-a329-3ec69caa4a7e`）。GPU 0 是學長的，不碰；也不同時用兩張。Claude 不自己啟動 GPU 工作，只給指令。** 啟動器和 `scripts/run_maniskill_compare.sh` 遇到 GPU 0 直接報錯。
+> **GPU 規則（見 `CLAUDE.md`）：只用 GPU 1（UUID `GPU-c8a07b96-f3f6-7cf0-a329-3ec69caa4a7e`）。GPU 0 是學長的，不碰；也不同時用兩張。Claude 不自己啟動 GPU 工作，只給指令（使用者 2026-12-12 明確允許 Claude 在 GPU 1 上跑這個比較的 smoke 和 3 seeds）。** 啟動器和 `scripts/run_maniskill_compare.sh` 遇到 GPU 0 直接報錯。
 >
 > 環境、超參數、老師、seed **全部照 StackCube Exp 2**（分支 `origin/exp2-execution-nodemo`，commit `128d99b`，`experiments/maniskill_*.py`）。新的組只改「誰執行動作」和「TD target 用誰的動作」，其他一行都不動。
 
-> **一句話目標**：在 StackCube（無 demo、47.3% 老師）上，比較 IBRL、RLPD 和 Exp 3 的 EMA 老師排程（E1），看 E1 能不能**用比 IBRL 少很多的老師步數，學得一樣好或更好**，並且比 RLPD 好。
+> **一句話目標**：在 StackCube（同一份 200 條官方 demo、從它訓練的 45.9% BC 老師）上，比較 IBRL、RLPD 和 Exp 3 的 EMA 老師排程（E1），看 E1 能不能**用比 IBRL 少很多的老師步數，學得一樣好或更好**，並且比 RLPD 好。
 
 ---
 
@@ -64,8 +64,8 @@ R30、R50、R70、soft、hard、Live Q-filter BC。需要 Exp 2 每個 run 的 `
 | **R50a** | Random 50%（錨點） | $`\mathrm{Bernoulli}(0.5)`$ | 學生 | **確認這台機器重跑和 Exp 2 一致**，沿用的組才能放在一起比 |
 | **IBRL-H** | IBRL（hard，論文主版本） | $`\arg\max_{a\in\{a^L,a^T\}} Q(s,a)`$ | $`\arg\max_{a\in\{\tilde a^L,a^T\}} \bar Q(s',a)`$ | IBRL |
 | **IBRL-S** | IBRL（soft，$`T = 0.2`$） | $`\sigma\big((Q(s,a^T)-Q(s,a^L))/T\big)`$ 的機率選老師 | 同左規則，用 $`\bar Q`$ | IBRL |
-| **RLPD-1M** | RLPD，離線資料 100 萬步老師 rollout | 沒有老師執行 | 學生 | RLPD（資料給得很多） |
-| **RLPD-M** | RLPD，離線資料量 ＝ E1 的老師總步數 | 沒有老師執行 | 學生 | RLPD（和 E1 同樣的老師預算） |
+| **RLPD** | RLPD，離線資料 ＝ 同一份 200 條 demo（§4.1） | 沒有老師執行 | 學生 | RLPD |
+| ~~RLPD-1M / RLPD-M~~ | 取消（改用 demo，§4.1） | | | |
 | **E1** | **我們的方法**：EMA 線性 $`p_0 = 0.6`$ | $`\mathrm{Bernoulli}(p_e)`$，§3 | 學生 | 主要版，和 Exp 3 完全相同 |
 | **E1-B** | EMA ＋ 老師 bootstrap | $`\mathrm{Bernoulli}(p_e)`$ | $`\mathrm{Bernoulli}(p_e)`$ 選老師或學生 | 探索性：IBRL 的 bootstrap 這一招對我們的方法有沒有幫助 |
 
@@ -142,21 +142,23 @@ TD target 的每一筆各自抽 $`\mathrm{Bernoulli}(p_r)`$，抽到 1 用 $`a^T
 
 ## 4. IBRL、RLPD 在這個設定下怎麼做
 
-### 4.1 為什麼要調整
+### 4.1 老師與資料（2026-12-12 改成 IBRL 的作法）
 
-IBRL 和 RLPD 原本都需要 demo（IBRL 用 demo 訓練 BC 老師；RLPD 把 demo 當離線資料）。Exp 2 沒有 demo，只有一個凍結的老師策略，所以：
+原本打算用 Exp 2 的 RL 老師（47.3%）並讓老師跑 rollout 當 RLPD 的離線資料。拿不到那個 checkpoint，自己用 TD3 從頭訓練 2M 步成功率約 0，所以改成 IBRL repo 的作法：**demo → BC 老師**，三個方法用同一份 demo、IBRL 和 E1 用同一個老師。
 
-| 方法 | 原本 | 這裡 |
-|---|---|---|
-| IBRL | BC 策略（從 demo 訓練）當老師，執行和 TD target 都用 Q 選 | **Exp 2 的老師**直接當 IBRL 的「BC 策略」。規則照 IBRL：執行和 TD target 都選 |
-| RLPD | demo 當離線資料，每個 batch 一半線上、一半離線 | **讓老師跑 rollout 產生離線資料**（§4.2），其他照 RLPD |
+| | 內容 |
+|---|---|
+| demo | ManiSkill 官方 StackCube-v1 demo 的 `rl` 組（PPO 產生、902 條都成功、`pd_ee_delta_pos`、≤ 50 步）。取前 **200 條**（9,897 步），在我們的環境用 `set_state_dict` 逐步重建 48 維 obs；reward ＝ 下一個狀態是否成功（sparse），mask ＝ 1。重播檢查：從記錄的狀態執行動作，obs 誤差平均 0.0029。`experiments/maniskill_demos.py` |
+| BC 老師 | IBRL 的 BC 配方：MLP 3×1024、dropout 0.5、tanh 輸出、Adam 1e-4、batch 256、梯度裁切 100、200k 步，每 10k 步用 128 個 episode 評估取最好的（150k 步）。最後用 512 個 episode（seed 90000）評估：**success_at_end 45.9%**（success_once 54.9%），和 Exp 2 老師的 47.3% 相近。`experiments/maniskill_bc.py` |
+| 為什麼 200 條 | IBRL 在 Square 用 50 條；這裡 50 條的 BC 只有 4.1%，太弱，200 條才到 Exp 2 老師的水準 |
+| IBRL、E1 | 同一個 BC 老師（`teachers/bc_demos200.pt`）；**demo 預先放進 replay**（IBRL 原版也這樣做），之後照常加入線上資料 |
+| RLPD | 同一份 demo 當離線資料（每個 batch 128 線上 ＋ 128 離線），沒有老師 |
 
-### 4.2 RLPD 的離線資料
+所以 $`N^T_{\text{offline}} = 0`$（§5 的 RLPD 欄不再有老師 rollout）；RLPD-M 不需要了。
 
-- 老師確定性地在 256 個環境上跑（環境 seed 和訓練、評估都不同），**成功和失敗的 episode 都保留**，reward 用同一個 reward mode。成功率約 47%。
-- RLPD-1M：100 萬步（2 萬個 episode）。比任何執行類方法到 90% 前用掉的老師都多，給 RLPD 最好的條件。
-- RLPD-M：步數 ＝ E1 三個 seed 平均的老師總步數 $`\bar N^T_{E1}`$（同 Exp 3 C2 的作法），回答「**同樣的老師預算，邊學邊給，還是開頭一次給**」。
-- 這些老師步數都算進 $`N^T`$（§5）。
+### 4.2 （已取消）老師 rollout 當 RLPD 的離線資料
+
+`experiments/maniskill_teacher_rollout.py` 還在，但正式比較不用。
 
 ### 4.3 RLPD 的網路與更新
 
@@ -177,7 +179,7 @@ IBRL 和 RLPD 原本都需要 demo（IBRL 用 demo 訓練 BC 老師；RLPD 把 d
 | 量 | 定義 | R50 | IBRL-H/S | RLPD | E1 | E1-B | Live BC |
 |---|---|---|---|---|---|---|---|
 | $`N^T_{\text{exec}}`$ | 老師在訓練中實際執行的步數 | 0.5 × 5M | 依 Q | 0 | 依 $`p_r`$ | 依 $`p_r`$ | 0 |
-| $`N^T_{\text{offline}}`$ | 為離線資料跑的老師步數 | 0 | 0 | 1M 或 $`\bar N^T_{E1}`$ | 0 | 0 | 0 |
+| $`N^T_{\text{offline}}`$ | 為離線資料跑的老師步數 | 0 | 0 | 0（用 demo） | 0 | 0 | 0 |
 | $`N^T_{\text{query}}`$ | 在環境狀態上詢問老師的次數 | 每一步 * | 每一步 | 0 | 只在 $`z=1`$ 時 | 只在 $`z=1`$ 時 | 每一步 |
 | $`N^T_{\text{boot}}`$ | TD target 中詢問老師的次數 | 0 | 每次更新 256 | 0 | 0 | 到 $`p=0`$ 為止 | 0 |
 
@@ -210,7 +212,7 @@ IBRL 和 RLPD 原本都需要 demo（IBRL 用 demo 訓練 BC 老師；RLPD 把 d
 | # | 問題 | 比較 | 判讀 |
 |---|---|---|---|
 | **Q1（主要）** | 用少很多的老師，能不能和 IBRL 一樣好？ | E1 vs IBRL（H、S 較好的那個） | **成立**：曲線平均差 ≥ −0.03 且 3/3 seed 的 $`N^T`$ ≤ IBRL 的 50%。曲線平均差 > 0 且 3/3 seed 較好，稱「比 IBRL 好」 |
-| **Q2（主要）** | 比 RLPD 好嗎？ | E1 vs RLPD-M（同預算）、E1 vs RLPD-1M | 曲線平均差 > 0 且 3/3 seed 較好 |
+| **Q2（主要）** | 比 RLPD 好嗎？ | E1 vs RLPD（同一份 demo） | 曲線平均差 > 0 且 3/3 seed 較好 |
 | Q3 | IBRL 的 bootstrap 選擇有沒有用？ | IBRL-H − hard、IBRL-S − soft | 探索性 |
 | Q4 | 撤掉老師有沒有用？ | E1 − R50a | 探索性 |
 | Q5 | 我們的方法加上老師 bootstrap？ | E1-B − E1 | 探索性 |
@@ -222,6 +224,8 @@ IBRL 和 RLPD 原本都需要 demo（IBRL 用 demo 訓練 BC 老師；RLPD 把 d
 ---
 
 ## 8. 實作（在 Q_temperture）
+
+> §8、§9 是最初的計畫（RL 老師、RLPD-1M/RLPD-M）；實際做法以 §4.1 和 §12 為準。
 
 ### 8.1 程式放哪裡
 
@@ -323,54 +327,56 @@ python experiments/maniskill_compare_results.py --exp2-root <Exp 2 結果> \
 
 ## 12. 進度與執行步驟（照順序做）
 
-程式在分支 `ibrl_compare`。§8.2 表中的檔名有兩處和實作不同：啟動器是 `experiments/maniskill_compare.py`，worker 沿用 `experiments/maniskill_exp2_run.py`（加了 `--mode ema|rlpd`、`--bootstrap`）。
+程式在分支 `ibrl_compare`。啟動器是 `experiments/maniskill_compare.py`，worker 沿用 `experiments/maniskill_exp2_run.py`（加了 `--mode ema|rlpd`、`--bootstrap`、`--demo-data`、`--offline-data`）。
 
 | 步驟 | 內容 | 用 GPU？ | 狀態 |
 |---|---|---|---|
 | S0 | 從 `origin/exp2-execution-nodemo` 拿 Exp 2 的 ManiSkill 程式 | 否 | ✅ |
-| S1 | 實作：`ema` 模式（§3）、IBRL bootstrap（`--bootstrap hard/soft/bernoulli`，eager 和 CUDAGraph 兩條路徑）、RLPD（`maniskill_rlpd.py`）、老師 rollout、啟動器（只接受 GPU 1）、結果與圖（`maniskill_compare_results.py`） | 否 | ✅ |
-| S2 | 環境：`scripts/setup_maniskill.sh` → `/tmp2/kevinlien/Q_temperture/environments/maniskill3`（Python 3.11、torch 2.5.1+cu124、mani_skill 3.0.0b21、sapien 3.0.3、gymnasium 0.29.1；完整版本在 `../maniskill3-freeze.txt`）；`.env` 已加 `MANISKILL_*` | 否 | ✅ |
-| S3 | CPU 單元測試 7 個（Exp 2 原有 3 個 ＋ 新增 4 個：EMA 探測與公式、bootstrap 三種規則、RLPD 與離線 buffer、啟動器 GPU 0 防呆與 RLPD-M 預算）；`--validate-only` 參數檢查 | 否（GPU 隱藏） | ✅ 7 passed |
-| **S4** | **拿到 Exp 2 的老師 checkpoint**，放到 `.env` 的 `MANISKILL_TEACHER`（`.pt` 和 `.json`）；確認 Exp 2 的 reward mode（§10.1） | 否 | ⏸ **停在這裡** |
-| S5 | smoke：4 組 × 1 seed × 200k 步，看 `worker.log` 沒有錯、SPS、GPU 1 記憶體 | **GPU 1** | 待做（使用者執行） |
-| S6 | RLPD 離線資料：老師 rollout 100 萬步 | **GPU 1** | 待做 |
-| S7 | 第一批：IBRL-H、IBRL-S、E1、RLPD × seeds 0–2 × 5M（12 個 run） | **GPU 1** | 待做 |
-| S8 | 結果與圖（CPU） | 否 | 待做 |
-| S9 | 視結果：R50a、E1-B、RLPD-M、E2/E3（§2.3） | **GPU 1** | 待做 |
+| S1 | 實作：`ema` 模式、IBRL bootstrap、RLPD、啟動器（只接受 GPU 1）、結果與圖 | 否 | ✅ |
+| S2 | 環境 `scripts/setup_maniskill.sh` → `/tmp2/kevinlien/Q_temperture/environments/maniskill3` | 否 | ✅ |
+| S3 | CPU 單元測試 7 個 | 否 | ✅ 7 passed |
+| S4 | demo（200 條）與 BC 老師（45.9%），§4.1 | GPU 1 | ✅ |
+| S5 | smoke：4 組 × seed 0 × 200k 步 | GPU 1 | ✅（結果見下） |
+| S7 | 正式：IBRL-H、IBRL-S、E1、RLPD × seeds 0–2 × 5M（12 個 run，同時 3 個） | GPU 1 | ▶ 2026-12-12 01:30 開始 |
+| S8 | 結果與圖 | 否 | 待做 |
+| S9 | 視結果：R50、E1-B、E2/E3 | GPU 1 | 待定 |
+
+### Smoke 結果（2026-12-12，seed 0，200k 步，GPU 1）
+
+| 組 | SPS（3 個同時跑） | 200k 步成功率 | 老師執行比例 | bootstrap 選老師的比例 |
+|---|---|---|---|---|
+| IBRL-H | ≈ 1,400 | 0.38 | 0.64 | 0.45 |
+| IBRL-S | ≈ 1,400 | 0.27 | 0.59 | 0.53 |
+| E1 | ≈ 1,400 | 0.00 | 0.48（＝ 0.6 × 80% 非探測環境，學生還沒成功所以 $`p`$ 沒降） | — |
+| RLPD | ≈ 800（單獨跑；eager 的 10-critic 更新，GPU 只用 8%） | 0.00 | 0 | — |
+
+- 每個 worker 約 3 GB；4 個同時跑在 12 GB 的 GPU 1 上會 OOM，所以 `--max-concurrent 3`。
+- 估計時間：TD3 組 5M 步約 1 小時，RLPD 約 1.7 小時；12 個 run 約 5–6 小時。
 
 ### 指令（全部在 GPU 1；腳本會檢查 `.env` 的 `SPRED_GPU_UUID` 是 GPU 1，否則拒絕執行）
 
 ```bash
 cd ~/Q_temperture && git switch ibrl_compare
 
-# S3（可重跑，CPU）
+# S3（CPU）
 scripts/run_maniskill_compare.sh test
 
-# S4：把老師放好（路徑 = .env 的 MANISKILL_TEACHER），例如：
-#   scp <labmate>:/tmp2/ronaldou/Q_temperture/artifacts/maniskill-stackcube/teachers/teacher_40pct.{pt,json} \
-#       /tmp2/kevinlien/Q_temperture/artifacts/maniskill-stackcube/teachers/
+# S4（已做；重做的話）
+scripts/run_maniskill_compare.sh demos 200     # → demos/stackcube_rl_demos200.pt
+scripts/run_maniskill_compare.sh bc 200        # → teachers/bc_demos200.pt
 
-# S5 smoke（GPU 1，200k 步；RLPD 要先做 S6，所以 smoke 先跑 3 組）
-scripts/run_maniskill_compare.sh --arms ibrl_hard,ibrl_soft,e1 --seeds 0 --max-steps 200000 \
+# S5 smoke
+scripts/run_maniskill_compare.sh --seeds 0 --max-steps 200000 \
     --run-root /tmp2/kevinlien/Q_temperture/artifacts/maniskill-stackcube/smoke --max-concurrent 3
-#   看：smoke/s0-*/worker.log、terminal-progress.jsonl（SPS）、nvidia-smi 的 GPU 1 記憶體
 
-# S6 RLPD 離線資料（GPU 1，一次就好）
-scripts/run_maniskill_compare.sh rollout
+# S7 正式（預設 seeds 0,1,2、5M 步、4 組）；中斷後重下同一個指令，已完成的 run 會跳過
+scripts/run_maniskill_compare.sh --validate-only --max-concurrent 3
+nohup scripts/run_maniskill_compare.sh --max-concurrent 3 --status-interval 300 \
+    > /tmp2/kevinlien/Q_temperture/artifacts/maniskill-stackcube/ibrl_compare_full.log 2>&1 &
 
-# S7 第一批（GPU 1）：先列出參數，再開跑；長時間的用 nohup
-scripts/run_maniskill_compare.sh --validate-only
-nohup scripts/run_maniskill_compare.sh --max-concurrent 2 > ~/ibrl_compare_batch1.log 2>&1 &
-#   GPU 1 上已經有別的工作（例如 Exp 3）時，加 --allow-busy-gpu
-#   中斷後重下同一個指令，已完成的 run 會跳過（沒完成的會從頭跑）
-
-# S8 結果（CPU）；有 Exp 2 的結果目錄時加 --exp2-root <路徑>
+# S8 結果與圖（CPU）
 scripts/run_maniskill_compare.sh results --root /tmp2/kevinlien/Q_temperture/artifacts/maniskill-stackcube/ibrl-compare \
     --out assets/ibrl_compare
-
-# S9 例：錨點與 E1-B；RLPD-M 要等 e1 三個 seed 都完成
-scripts/run_maniskill_compare.sh --arms r50,e1b --max-concurrent 2
-scripts/run_maniskill_compare.sh --arms rlpd_m
 ```
 
 ### 實作時的決定（補充 §3、§4）
@@ -379,4 +385,5 @@ scripts/run_maniskill_compare.sh --arms rlpd_m
 - **IBRL 的 TD target**：兩個 critic 時，選中動作的 min-twin $`\bar Q`$ 就是 $`\bar Q(a^T)`$ 或 $`\bar Q(\tilde a)`$ 其中之一，所以直接 `where(use, Q_T, Q_L)`。soft 的溫度和執行時相同（`--temperature`）。
 - **RLPD**：SAC、10 critics 取 2、LayerNorm、自動溫度；每次 critic 更新 128 線上 ＋ 128 離線；每 2 次 critic 更新做 1 次 actor ＋ 溫度更新（和 TD3 的 policy delay 一樣，所以 actor 更新次數也和其他組相同）。不用 CUDAGraph（eager），速度要在 smoke 量。
 - **W&B**：讀 `.env` 的 `WANDB_MODE`、`WANDB_PROJECT`、`WANDB_ENTITY`（不再寫死學弟妹的 entity）；沒設時是 offline。
-- **未驗證**：所有 GPU 路徑（ManiSkill 環境、CUDAGraph capture 加上老師候選動作、RLPD 在 GPU 上的速度）都還沒跑過，S5 smoke 就是用來抓這些問題。
+- **GPU 0 隔離**：SAPIEN 的 Vulkan 即使 `CUDA_VISIBLE_DEVICES` 只有 GPU 1，仍會在 GPU 0 開一個圖形 context。解法：`VK_ICD_FILENAMES=/usr/share/vulkan/icd.d/lvp_icd.json`（CPU 的 lavapipe）＋ `render_backend="cpu"`；物理模擬仍是 GPU 1 的 CUDA。腳本和啟動器都會設定。
+- **W&B**：腳本預設 `WANDB_MODE=offline`（`MANISKILL_WANDB_MODE` 可改），不受 `.env` 的 `WANDB_MODE=online` 影響。

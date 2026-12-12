@@ -25,8 +25,7 @@ NEW_ARMS = [
     ("e1b", "EMA + teacher bootstrap", "#98df8a", "-"),
     ("e2", "EMA teacher-relative", "#17becf", "-"),
     ("e3", "EMA square", "#bcbd22", "-"),
-    ("rlpd", "RLPD (1M teacher steps)", "#1f77b4", "-"),
-    ("rlpd_m", "RLPD (E1 budget)", "#aec7e8", "-"),
+    ("rlpd", "RLPD (demos offline)", "#1f77b4", "-"),
     ("r50", "Random 50% (anchor)", "#7f7f7f", "-"),
 ]
 EXP2_ARMS = [
@@ -51,7 +50,10 @@ def load_run(d: Path):
         return None
     steps = np.asarray([int(r["train_env_steps"]) for r in rows])
     sr = np.asarray([float(r["eval/success_rate"]) for r in rows])
-    offline = float(st.get("teacher_offline_steps", 0) or 0)
+    # The 200 demos are shared by every arm (replay preload for IBRL/E1, offline data for RLPD),
+    # so they are not teacher steps. Only teacher rollouts used as offline data would count.
+    offline_path = str(st.get("offline_data") or "")
+    offline = 0.0 if (not offline_path or "demos" in Path(offline_path).name) else float(st.get("teacher_offline_steps", 0) or 0)
     if rows[0].get("exec/teacher_steps_total") is not None:
         exec_steps = np.asarray([float(r.get("exec/teacher_steps_total", 0.0)) for r in rows])
     else:  # Exp 2 rows: fraction of all executed steps so far
@@ -138,18 +140,21 @@ def main() -> None:
         if not common:
             return None
         d = np.asarray([summary[x]["per_seed"][s]["average"] - summary[y]["per_seed"][s]["average"] for s in common])
-        t = np.asarray([summary[x]["per_seed"][s]["teacher_total"] / max(summary[y]["per_seed"][s]["teacher_total"], 1.0) for s in common])
-        return f"| {styles[x][0]} − {styles[y][0]} | {len(common)} | {d.mean():+.3f} | {int((d > 0).sum())}/{len(common)} | {np.round(t, 2).tolist()} |"
+        den = [summary[y]["per_seed"][s]["teacher_total"] for s in common]
+        ratio = ("n/a (no teacher)" if min(den) <= 0 else
+                 str(np.round([summary[x]["per_seed"][s]["teacher_total"] / v for s, v in zip(common, den)], 2).tolist()))
+        return f"| {styles[x][0]} − {styles[y][0]} | {len(common)} | {d.mean():+.3f} | {int((d > 0).sum())}/{len(common)} | {ratio} |"
 
     best_ibrl = max((a_ for a_ in ("ibrl_hard", "ibrl_soft") if a_ in summary),
                     key=lambda k: np.mean([v["average"] for v in summary[k]["per_seed"].values()]), default=None)
-    pairs = [("e1", best_ibrl), ("e1", "rlpd"), ("e1", "rlpd_m"), ("ibrl_hard", "x2_hard"), ("ibrl_soft", "x2_soft"),
+    pairs = [("e1", best_ibrl), ("e1", "rlpd"), ("ibrl_hard", "x2_hard"), ("ibrl_soft", "x2_soft"),
              ("e1", "r50"), ("e1b", "e1"), ("r50", "x2_rand50")]
     plines = ["| Comparison | seeds | Mean curve-average diff | Seeds better | Teacher steps ratio per seed |", "|---|---|---|---|---|"]
     plines += [r for r in (paired(x, y) for x, y in pairs if y) if r]
 
     md = ["# StackCube: IBRL vs RLPD vs EMA (ours)", "", f"Seeds: {seeds}. Mean ± sample SD over seeds. "
-          "Teacher steps = executed + offline (RLPD).", f"Best IBRL (pre-registered comparator for Q1): {best_ibrl}", "",
+          "Teacher steps = steps the teacher executed. The 200 demos are shared by all arms and not counted. "
+          "Steps to x: first eval where the trailing-5 success >= x; runs that never reach x are counted at the last step (see the Reached column).", f"Best IBRL (pre-registered comparator for Q1): {best_ibrl}", "",
           *lines, "", "## Paired comparisons (roadmap section 7)", "", *plines, ""]
     (out / "summary.md").write_text("\n".join(md))
     (out / "summary.json").write_text(json.dumps(summary, indent=2) + "\n")
@@ -170,7 +175,7 @@ def main() -> None:
         if np.isfinite(frac).any():
             axes[2].plot(steps, np.nanmean(frac, 0), color=color, ls=ls, label=label)
     axes[0].set(xlabel="Train env steps (M)", ylabel="Eval success (trailing-5)", title="Learning curves")
-    axes[1].set(xlabel="Teacher steps used (M, executed + offline)", ylabel="Eval success (trailing-5)", title="Success vs teacher budget")
+    axes[1].set(xlabel="Teacher steps executed (M)", ylabel="Eval success (trailing-5)", title="Success vs teacher budget")
     axes[2].set(xlabel="Train env steps (M)", ylabel="Teacher execution fraction", title="Teacher execution fraction")
     for ax in axes:
         ax.grid(alpha=0.3)

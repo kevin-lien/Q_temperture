@@ -7,11 +7,12 @@ Arms (default: ibrl_hard, ibrl_soft, e1, rlpd):
   ibrl_hard  IBRL greedy: act = argmax_Q{a^L, a^T}, TD target = argmax_Qtarget{a~, a^T}
   ibrl_soft  IBRL soft T=0.2: same with sigmoid((Q_T - Q_L)/T)
   e1         ours: EMA schedule, p = 0.6 * (1 - EMA probe success), TD target = student only
-  rlpd       RLPD, offline data = 1M steps of teacher rollouts (128 online + 128 offline)
+  rlpd       RLPD, offline data = the demos (128 online + 128 offline)
+Shared by every arm: the same demos (MANISKILL_DEMOS) and the BC teacher trained on them
+(MANISKILL_TEACHER, maniskill_bc.py). IBRL / EMA arms preload the demos into replay (as IBRL does).
   r50        Random 50% (anchor: checks this machine reproduces Exp 2)
   e1b        e1 + TD target uses a^T with prob p
   e2 / e3    EMA teacher-relative (s_T) / square
-  rlpd_m     RLPD with offline steps = mean E1 teacher steps (needs finished e1 runs)
 """
 from __future__ import annotations
 
@@ -44,12 +45,11 @@ ARMS = {
     "ibrl_hard": ("IBRL (hard)", "hard", ["--bootstrap", "hard"]),
     "ibrl_soft": ("IBRL (soft, T=0.2)", "soft", ["--temperature", "0.2", "--bootstrap", "soft"]),
     "e1": ("EMA linear p0=0.6 (ours)", "ema", ["--p0", "0.6", "--ema-form", "linear"]),
-    "rlpd": ("RLPD (1M teacher-rollout steps)", "rlpd", []),
+    "rlpd": ("RLPD", "rlpd", []),
     "r50": ("Random 50% (anchor)", "random", ["--probability", "0.5"]),
     "e1b": ("EMA linear + teacher bootstrap", "ema", ["--p0", "0.6", "--ema-form", "linear", "--bootstrap", "bernoulli"]),
     "e2": ("EMA teacher-relative", "ema", ["--p0", "0.6", "--ema-form", "teacher"]),
     "e3": ("EMA square", "ema", ["--p0", "0.6", "--ema-form", "square"]),
-    "rlpd_m": ("RLPD (offline = E1 teacher steps)", "rlpd", []),
 }
 DEFAULT_ARMS = ("ibrl_hard", "ibrl_soft", "e1", "rlpd")
 DEFAULT_SEEDS = (0, 1, 2)
@@ -95,8 +95,9 @@ def main() -> None:
     parser.add_argument("--arms", default=",".join(DEFAULT_ARMS))
     parser.add_argument("--seeds", default=",".join(str(s) for s in DEFAULT_SEEDS))
     parser.add_argument("--teacher", default=os.environ.get("MANISKILL_TEACHER"))
-    parser.add_argument("--teacher-success", type=float, default=0.473, help="s_T for e2 (Exp 2 teacher, 512 eps)")
-    parser.add_argument("--offline-data", default=os.environ.get("MANISKILL_OFFLINE_DATA"))
+    parser.add_argument("--teacher-success", type=float, default=None,
+                        help="s_T for e2 (default: eval_success_rate stored in the teacher checkpoint's .json)")
+    parser.add_argument("--demos", default=os.environ.get("MANISKILL_DEMOS"))
     parser.add_argument("--reward-mode", default="sparse")
     parser.add_argument("--max-steps", type=int, default=5_000_000)
     parser.add_argument("--eval-every", type=int, default=50_000)
@@ -129,12 +130,14 @@ def main() -> None:
     if not args.teacher or not Path(args.teacher).exists():
         parser.error(f"Teacher checkpoint not found: {args.teacher} (set MANISKILL_TEACHER in .env)")
     teacher_path = Path(args.teacher).resolve()
-    if any(ARMS[a][1] == "rlpd" for a in arms) and (not args.offline_data or not Path(args.offline_data).exists()):
-        parser.error(f"RLPD offline data not found: {args.offline_data}. Make it first: "
-                     "scripts/run_maniskill_compare.sh rollout")
+    if not args.demos or not Path(args.demos).exists():
+        parser.error(f"Demos not found: {args.demos} (set MANISKILL_DEMOS in .env; see roadmap section 12)")
+    demos = str(Path(args.demos).resolve())
+    if args.teacher_success is None:
+        meta_path = teacher_path.with_suffix(".json")
+        args.teacher_success = json.loads(meta_path.read_text()).get("eval_success_rate") if meta_path.exists() else None
 
     out_root = Path(args.run_root or Path(os.environ.get("MANISKILL_OUTPUT_ROOT", ROOT / "artifacts")) / "ibrl-compare").resolve()
-    rlpd_m_steps = e1_budget(out_root, seeds) if "rlpd_m" in arms else None
 
     schedule = []
     for seed in seeds:  # seed-major, as in Exp 2
@@ -142,19 +145,18 @@ def main() -> None:
             label, mode, extra = ARMS[arm]
             extra = list(extra)
             if arm == "e2":
+                if not args.teacher_success:
+                    parser.error("e2 needs --teacher-success (not found in the teacher's .json)")
                 extra += ["--teacher-success", str(args.teacher_success)]
-            if mode == "rlpd":
-                extra += ["--offline-data", str(Path(args.offline_data).resolve())]
-            if arm == "rlpd_m":
-                extra += ["--offline-steps", str(rlpd_m_steps)]
+            extra += ["--offline-data", demos] if mode == "rlpd" else ["--demo-data", demos]
             schedule.append({"arm": arm, "label": f"{label} (StackCube, {args.reward_mode})", "mode": mode,
                              "seed": seed, "max_steps": args.max_steps, "extra_args": extra,
                              "directory": str(out_root / f"s{seed}-{arm}")})
 
     summary = {"status": "VALIDATED_NO_TRAINING", "gpu": f"GPU 1 ({GPU1_UUID})", "teacher": str(teacher_path),
-               "offline_data": args.offline_data, "reward_mode": args.reward_mode, "arms": arms, "seeds": seeds,
+               "demos": demos, "teacher_success": args.teacher_success, "reward_mode": args.reward_mode, "arms": arms, "seeds": seeds,
                "max_steps": args.max_steps, "max_concurrent": args.max_concurrent, "total_runs": len(schedule),
-               "rlpd_m_offline_steps": rlpd_m_steps, "run_root": str(out_root),
+               "run_root": str(out_root),
                "runs": [{"arm": r["arm"], "seed": r["seed"], "mode": r["mode"], "args": r["extra_args"]} for r in schedule]}
     if args.validate_only:
         print(json.dumps(summary, indent=2))
@@ -198,7 +200,9 @@ def main() -> None:
 
         env = os.environ.copy()
         env.update({"CUDA_VISIBLE_DEVICES": GPU1_UUID, "OMP_NUM_THREADS": "1", "MKL_NUM_THREADS": "1",
-                    "OPENBLAS_NUM_THREADS": "1"})
+                    "OPENBLAS_NUM_THREADS": "1",
+                    # keep SAPIEN's Vulkan off all GPUs (it would open GPU 0 too); physics stays CUDA on GPU 1
+                    "VK_ICD_FILENAMES": "/usr/share/vulkan/icd.d/lvp_icd.json", "MANISKILL_RENDER_BACKEND": "cpu"})
         last = 0.0
         while (pending or any(p.poll() is None for p in children.values())) and not stop:
             for key, proc in list(children.items()):

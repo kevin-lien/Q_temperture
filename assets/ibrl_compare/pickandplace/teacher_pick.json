@@ -1,0 +1,27 @@
+{
+  "evaluation": "/tmp2/kevinlien/Q_temperture/artifacts/pickandplace-teacher-01/teacher-eval.json",
+  "picks": [
+    {
+      "name": "pickandplace_medium",
+      "target": 0.5,
+      "snapshot": "/tmp2/kevinlien/Q_temperture/artifacts/pickandplace-teacher-01/snapshots/step0250000.npz",
+      "sha256": "bf41789f1c34fda3ab965a49ac650fef4023a52b9f9fcc58daeb2b3338eabad7",
+      "train_env_steps": 250000,
+      "success_rate": 0.53,
+      "success_rate_when_push_needed": 0.5252525252525253,
+      "episodes": 100,
+      "teacher": "/home/kevinlien/Q_temperture/teachers/pickandplace_medium.npz"
+    },
+    {
+      "name": "pickandplace_weak",
+      "target": 0.2,
+      "snapshot": "/tmp2/kevinlien/Q_temperture/artifacts/pickandplace-teacher-01/snapshots/step0150000.npz",
+      "sha256": "1a00536ab1bc2ce6b70ae623693217d161d15ff37c553e5cc1d767241a1e5bec",
+      "train_env_steps": 150000,
+      "success_rate": 0.15,
+      "success_rate_when_push_needed": 0.1414141414141414,
+      "episodes": 100,
+      "teacher": "/home/kevinlien/Q_temperture/teachers/pickandplace_weak.npz"
+    }
+  ]
+}

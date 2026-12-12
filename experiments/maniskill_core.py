@@ -9,6 +9,7 @@ from typing import Dict, Optional, Sequence, Tuple
 
 import gymnasium as gym
 import mani_skill.envs  # noqa: F401
+import experiments.maniskill_stack3cubes  # noqa: F401
 from mani_skill.vector.wrappers.gymnasium import ManiSkillVectorEnv
 import numpy as np
 import torch
@@ -53,6 +54,9 @@ def make_stackcube_env(
         ignore_terminations=ignore_terminations,
         record_metrics=True,
     )
+    from mani_skill.utils.registration import REGISTERED_ENVS
+    reg_steps = getattr(REGISTERED_ENVS.get(env_id), "max_episode_steps", None)
+    env._max_episode_steps = int(reg_steps) if reg_steps is not None else 50
     env.reset(seed=seed)
     return env
 
@@ -836,9 +840,11 @@ def evaluate_policy(
     eval_env: ManiSkillVectorEnv,
     eval_episodes: int,
     eval_seed: int,
-    horizon: int = 50,
+    horizon: Optional[int] = None,
 ) -> Dict[str, float]:
     """Strictly standalone deterministic learner evaluation (never uses teacher/noise)."""
+    if horizon is None:
+        horizon = int(getattr(eval_env, "_max_episode_steps", 50))
     was_training = actor.training
     actor.eval()
     num_envs = eval_env.num_envs
@@ -846,12 +852,22 @@ def evaluate_policy(
     success_at_end = []
     success_once = []
     returns = []
+    stage1_once = []
+    graspC_once = []
     for r in range(rounds):
         obs, _ = eval_env.reset(seed=int(eval_seed) + r * 1000)
         final_info = None
+        s1_seen = None
+        gc_seen = None
         for _ in range(horizon):
             act = actor(obs).clamp(-actor.action_high, actor.action_high)
             obs, _, _, _, infos = eval_env.step(act)
+            if "stage1_success" in infos:
+                v = infos["stage1_success"].bool()
+                s1_seen = v if s1_seen is None else (s1_seen | v)
+            if "is_cubeC_grasped" in infos:
+                v = infos["is_cubeC_grasped"].bool()
+                gc_seen = v if gc_seen is None else (gc_seen | v)
             if "final_info" in infos:
                 final_info = infos["final_info"]
         assert final_info is not None and "episode" in final_info, "Expected episode metrics at horizon end"
@@ -859,18 +875,27 @@ def evaluate_policy(
         success_at_end.append(ep["success_at_end"].float().cpu().numpy())
         success_once.append(ep["success_once"].float().cpu().numpy())
         returns.append(ep["return"].float().cpu().numpy())
+        if s1_seen is not None:
+            stage1_once.append(s1_seen.float().cpu().numpy())
+        if gc_seen is not None:
+            graspC_once.append(gc_seen.float().cpu().numpy())
 
     if was_training:
         actor.train()
     s_end = np.concatenate(success_at_end)[:eval_episodes]
     s_once = np.concatenate(success_once)[:eval_episodes]
     ret = np.concatenate(returns)[:eval_episodes]
-    return {
+    out = {
         "eval/success_rate": float(s_end.mean()),
         "eval/success_once": float(s_once.mean()),
         "eval/mean_return": float(ret.mean()),
         "eval/episodes": int(len(s_end)),
     }
+    if stage1_once:
+        out["eval/stage1_once"] = float(np.concatenate(stage1_once)[:eval_episodes].mean())
+    if graspC_once:
+        out["eval/graspC_once"] = float(np.concatenate(graspC_once)[:eval_episodes].mean())
+    return out
 
 
 def save_teacher_checkpoint(

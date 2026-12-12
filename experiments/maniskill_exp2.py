@@ -220,6 +220,7 @@ def main() -> None:
     parser.add_argument("--no-cudagraph", action="store_true")
     parser.add_argument("--lambda1", type=float, default=1.0)
     parser.add_argument("--lambda2", type=float, default=1.0)
+    parser.add_argument("--env-id", default="StackCube-v1")
     parser.add_argument("--reward-mode", default="normalized_dense")
     parser.add_argument("--no-layer-norm", action="store_true")
     parser.add_argument("--max-concurrent", type=int, default=2)
@@ -401,6 +402,7 @@ def main() -> None:
                     "--random-eps", str(args.random_eps),
                     "--lambda1", str(args.lambda1),
                     "--lambda2", str(args.lambda2),
+                    "--env-id", args.env_id,
                     "--reward-mode", args.reward_mode,
                     *row["extra_args"],
                 ]

@@ -91,6 +91,7 @@ def main() -> None:
     parser.add_argument("--no-layer-norm", action="store_true")
     parser.add_argument("--lambda1", type=float, default=1.0)
     parser.add_argument("--lambda2", type=float, default=1.0)
+    parser.add_argument("--env-id", default=DEFAULT_ENV_ID)
     parser.add_argument("--control-mode", default=DEFAULT_CONTROL_MODE)
     parser.add_argument("--reward-mode", default=DEFAULT_REWARD_MODE)
     args = parser.parse_args()
@@ -111,7 +112,7 @@ def main() -> None:
     train_env = make_stackcube_env(
         num_envs=args.num_envs,
         seed=args.seed,
-        env_id=DEFAULT_ENV_ID,
+        env_id=args.env_id,
         control_mode=args.control_mode,
         reward_mode=args.reward_mode,
         ignore_terminations=True,
@@ -119,7 +120,7 @@ def main() -> None:
     eval_env = make_stackcube_env(
         num_envs=args.eval_envs,
         seed=10_000 + args.seed * 100,
-        env_id=DEFAULT_ENV_ID,
+        env_id=args.env_id,
         control_mode=args.control_mode,
         reward_mode=args.reward_mode,
         ignore_terminations=True,
@@ -188,7 +189,7 @@ def main() -> None:
             **vars(args),
             "lambda2_effective": lambda2,
             "use_fixed_demos": False,
-            "env_id": DEFAULT_ENV_ID,
+            "env_id": args.env_id,
             "obs_dim": obs_dim,
             "act_dim": act_dim,
             "execution_selection": selector.describe(),
@@ -203,7 +204,7 @@ def main() -> None:
         "arm": args.arm,
         "label": args.label,
         "seed": args.seed,
-        "env_id": DEFAULT_ENV_ID,
+        "env_id": args.env_id,
         "control_mode": args.control_mode,
         "reward_mode": args.reward_mode,
         "use_fixed_demos": False,
@@ -319,7 +320,7 @@ def main() -> None:
                 "seed": args.seed,
                 "train_env_steps": env_steps,
                 "final_eval_success_rate": last_eval_sr,
-                "env_id": DEFAULT_ENV_ID,
+                "env_id": args.env_id,
                 "control_mode": args.control_mode,
                 "reward_mode": args.reward_mode,
                 "wandb_url": run.url,

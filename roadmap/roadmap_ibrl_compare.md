@@ -4,7 +4,7 @@
 
 | 部分 | 任務 | 狀態 |
 |---|---|---|
-| **B（目前主線）** | FetchPush-v2：先重現 Exp 3 的 E1 曲線，再在同樣設定下和 IBRL 公平比較 | smoke 通過，seed 0 正式 run 在 GPU 1 上跑（§B6） |
+| **B（目前主線）** | FetchPush-v2：先重現 Exp 3 的 E1 曲線，再在同樣設定下和 IBRL 公平比較 | seed 0 跑完（§B8）；E1 幾乎重現，3 個指標略超出 ±2 SD |
 | A | ManiSkill3 StackCube-v1，200 條 demo、BC 老師 | seed 0 的 IBRL-H / IBRL-S / E1 跑完；RLPD seed 0 跑完後暫停 |
 
 > **GPU 規則（見 `CLAUDE.md`）：只用 GPU 1（UUID `GPU-c8a07b96-f3f6-7cf0-a329-3ec69caa4a7e`）。GPU 0 是學長的，不碰；也不同時用兩張。**
@@ -126,8 +126,8 @@ E1 不用重寫：Exp 3 的程式（`repro/execution.py` 的 `ema` 模式、`exp
 | B-S1 | 實作 §B4：`--bootstrap`（`deterministic.py`、`run_exp2.py`）、啟動器、wrapper | 否 | ✅ |
 | B-S2 | CPU 測試：bootstrap 的 hard/soft 規則；不加 `--bootstrap` 時 TD target 和原本完全相同；老師在原始 $`s'`$ 和 HER 目標上的動作正確；啟動器拒絕 GPU 0 | 否（GPU 隱藏） | ✅ 9 passed |
 | B-S3 | smoke：3 組 × seed 0 × 2 萬步，看 log 沒錯、速度、`exec/boot_teacher_fraction` 合理 | **GPU 1** | ✅（結果見下） |
-| B-S4 | 正式：E1、IBRL-H、IBRL-S × seed 0 × 50 萬步，3 個同時跑 | **GPU 1** | ▶ 2026-12-12 11:09 開始 |
-| B-S5 | 重現檢查（§B5 表）＋ 圖：成功率 vs 步數、成功率 vs 老師步數、老師執行比例、TD target 選老師的比例 | 否 | 待做 |
+| B-S4 | 正式：E1、IBRL-H、IBRL-S × seed 0 × 50 萬步，3 個同時跑 | **GPU 1** | ✅ 11:09–11:58 |
+| B-S5 | 重現檢查（§B5 表）＋ 圖：成功率 vs 步數、成功率 vs 老師步數、老師執行比例、TD target 選老師的比例 | 否 | ✅ `assets/ibrl_compare/fetchpush/` |
 | B-S6 | 看結果決定：seeds 1–4、不加 bootstrap 的 hard/soft、R60、提高 UTD | **GPU 1** | 待定 |
 
 **smoke 結果（2026-12-12，seed 0，2 萬步，GPU 1，每個 worker 約 276 MB）**：
@@ -154,6 +154,38 @@ scripts/run_fetchpush_ibrl_compare.sh --max-steps 20000 --run-root /tmp2/kevinli
 nohup scripts/run_fetchpush_ibrl_compare.sh > /tmp2/kevinlien/Q_temperture/artifacts/fetchpush-ibrl-compare.log 2>&1 &              # B-S4
 scripts/run_fetchpush_ibrl_compare.sh results                                # B-S5
 ```
+
+## B8. 結果（seed 0，2026-12-12）
+
+![FetchPush](../assets/ibrl_compare/fetchpush/fig_compare.png)
+
+**重現檢查**（事先定的標準：Exp 3 E1 五個 seed 的平均 ± 2 SD）：
+
+| 指標 | 這次 | Exp 3 seed 0 | Exp 3 平均 ± SD | 範圍內？ |
+|---|---|---|---|---|
+| 整條曲線平均成功率 | 0.752 | 0.767 | 0.739 ± 0.020 | 是 |
+| 到 50% 的步數 | 145k | 140k | 146k ± 6.5k | 是 |
+| 到 90% 的步數 | 200k | 175k | 183k ± 8.4k | 否（上限 199.7k，差不到一個評估間隔 5k） |
+| 到 90% 時的老師步數 | 70.9k | 67.5k | 67.8k ± 1.2k | 否（上限 70.1k） |
+| 老師總步數 | 74.1k | 71.3k | 71.8k ± 1.0k | 否（上限 73.8k） |
+
+- 曲線前半段（平均、到 50%）完全吻合；到 90% 晚了一個評估點，所以老師多執行了約 3k 步。後三個指標是連動的（晚到 90% → p 晚降 → 老師步數多）。
+- 程式和 seed 相同，但 GPU 上的運算不保證每次相同，RL 的軌跡很快就會分岔，所以同一個 seed 重跑等於多抽一個 seed。200k 剛好在 Exp 3 五個 seed（175k–195k）之外一格。
+- 依事先的標準算「未通過」，但差距都很小。要確認，最便宜的是再跑 E1 seeds 1–2（約 35 分鐘）。
+
+**E1 vs IBRL（seed 0）**：
+
+| 組 | 曲線平均 | 到 50% | 到 90% | 到 90% 時的老師步數 | 老師總步數 | 老師執行比例 | 問老師：執行時 / TD target |
+|---|---|---|---|---|---|---|---|
+| **E1** | **0.752** | **145k** | **200k** | **70.9k** | **74.1k** | 14.8% | 74k / 0 |
+| IBRL-soft | 0.712 | 170k | 230k | 89.9k | 185.9k | 37.2% | 500k / 20.3M |
+| IBRL-hard | 0.575 | 245k | 340k | 95.4k | 141.7k | 28.3% | 500k / 20.3M |
+
+- 在 FetchPush 上 E1 比兩種 IBRL 都快，用的老師也少：到 90% 比 IBRL-soft 早 30k 步（Exp 3 的 seed SD 約 8k），老師步數少約 20%；老師總用量只有 IBRL-soft 的 40%。
+- 原因在中間兩張圖：E1 學生學會後（約 200k 步）p 降到 0，老師不再執行；IBRL 在學生已經 100% 成功後，仍有 30–40% 的步選老師執行、TD target 也有 35–40% 選老師。
+- IBRL-hard 前期很少選老師（10–25%），起步最慢；和 Exp 2 FetchPush 的 Q-filter hard 一樣。
+- 和 Part A（StackCube）相反：那裡 IBRL 贏 E1。差別在任務難度和設定（見 §B0）。
+- 只有 1 個 seed，結論只是趨勢。
 
 ## B7. 限制（事先寫下）
 

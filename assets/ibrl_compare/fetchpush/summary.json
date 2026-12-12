@@ -1,0 +1,82 @@
+{
+  "root": "/tmp2/kevinlien/Q_temperture/artifacts/fetchpush-ibrl-compare",
+  "steps": 500000,
+  "seed": 0,
+  "arms": {
+    "E1": {
+      "average": 0.7524000000000001,
+      "last5": 1.0,
+      "nt_end": 74057.0,
+      "teacher_fraction": 0.148114,
+      "reached50": true,
+      "steps50": 145000.0,
+      "nt50": 63116.0,
+      "reached90": true,
+      "steps90": 200000.0,
+      "nt90": 70888.0,
+      "teacher_queries_acting": 74057.0,
+      "teacher_queries_td_target": 0.0,
+      "td_target_teacher_fraction": null
+    },
+    "IH": {
+      "average": 0.5748000000000001,
+      "last5": 0.984,
+      "nt_end": 141674.0,
+      "teacher_fraction": 0.283348,
+      "reached50": true,
+      "steps50": 245000.0,
+      "nt50": 65386.0,
+      "reached90": true,
+      "steps90": 340000.0,
+      "nt90": 95355.0,
+      "teacher_queries_acting": 500000.0,
+      "teacher_queries_td_target": 20271104.0,
+      "td_target_teacher_fraction": 0.3014442133985401
+    },
+    "IS": {
+      "average": 0.7116,
+      "last5": 1.0,
+      "nt_end": 185912.0,
+      "teacher_fraction": 0.371824,
+      "reached50": true,
+      "steps50": 170000.0,
+      "nt50": 68964.0,
+      "reached90": true,
+      "steps90": 230000.0,
+      "nt90": 89861.0,
+      "teacher_queries_acting": 500000.0,
+      "teacher_queries_td_target": 20271104.0,
+      "td_target_teacher_fraction": 0.4003438095922156
+    }
+  },
+  "reproduction": {
+    "passed": false,
+    "reference": {
+      "average": {
+        "seed0": 0.7671999999999999,
+        "mean": 0.73896,
+        "sd": 0.01951942622107523
+      },
+      "steps50": {
+        "seed0": 140000.0,
+        "mean": 146000.0,
+        "sd": 6519.202405202649
+      },
+      "steps90": {
+        "seed0": 175000.0,
+        "mean": 183000.0,
+        "sd": 8366.600265340756
+      },
+      "nt90": {
+        "seed0": 67499.0,
+        "mean": 67777.6,
+        "sd": 1156.3984175015114
+      },
+      "nt_end": {
+        "seed0": 71283.0,
+        "mean": 71840.2,
+        "sd": 994.2080768128973
+      }
+    }
+  }
+}

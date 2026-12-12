@@ -25,7 +25,7 @@ E1 在 StackCube 輸的原因（Part A 的分析）：
 | **C1（主要的「更難任務」）** | **FetchPickAndPlace-v2**，SPReD-E 訓練的老師（取成功率約 50% 的快照），其他設定和 Part B 完全相同 | 比 FetchPush 難很多（SPReD 論文 1M 步：TD3 0.08、Q-filter 0.61、SPReD-E 0.89），學生一開始一定要靠老師；學會後老師就沒用了，E1 會撤掉，IBRL 會一直用 | 需要抓起來再移動，和 StackCube 一樣怕「每步擲硬幣」打斷動作。E1 可能反而輸 | config、訓練老師、挑快照 | 老師約 1.5 小時；9 個 run × 1M 步約 1.5–2 小時 |
 | **C2（便宜，馬上能跑）** | FetchPush ＋ **弱老師**（`teachers/weak.npz`，18%） | 老師很差時，IBRL 前期 Q 還不準就照 Q 選、TD target 也會用到老師的爛動作；E1 用學生自己的成功率決定，學生一超過老師就撤掉 | Q-filter 也可能把爛的老師動作擋掉，差距不一定大 | 無（老師已有） | 9 個 run × 50 萬步約 1 小時 |
 | **C3（老師很貴時的公平比較）** | FetchPush，**IBRL 和 E1 給同樣的老師詢問預算**（例如 E1 實際用的 74k 次）；IBRL 用完預算後只剩學生 | 實際上老師常常很貴（人、大型 VLA/LLM 策略、遠端 API）。IBRL 每一步都問、每次更新又問 2,048 次；E1 只在老師執行時才問。同預算下 IBRL 很快就用完 | 這個比較本來就對 E1 有利，報告時要寫明是「以老師詢問次數為成本」的比較 | IBRL 加詢問預算（約 20 行）；預算用完時 bootstrap 和執行都退回學生 | 6 個 run × 50 萬步約 1 小時 |
-| C4（之後再考慮） | 老師和環境不一致：老師在預設的 FetchPush 訓練，學生的環境物體較重或摩擦力不同 | 老師前期有用、後期是錯的；IBRL 一直用老師（執行 30–40%，TD target 也用），可能卡住；E1 會撤掉 | 要改 MuJoCo 的物理參數；Q-filter 可能擋掉 | 中 | 中 |
+| C5（之後再考慮；原本叫 C4，2026-12-12 改名） | 老師和環境不一致：老師在預設的 FetchPush 訓練，學生的環境物體較重或摩擦力不同 | 老師前期有用、後期是錯的；IBRL 一直用老師（執行 30–40%，TD target 也用），可能卡住；E1 會撤掉 | 要改 MuJoCo 的物理參數；Q-filter 可能擋掉 | 中 | 中 |
 
 不建議現在做的：
 - **FetchSlide**：最好的方法也只有 0.24，老師會很弱，訊號太少。
@@ -137,3 +137,94 @@ scripts/run_fetchpush_ibrl_compare.sh --teacher teachers/pickandplace_medium.npz
 scripts/run_fetchpush_ibrl_compare.sh --teacher teachers/pickandplace_medium.npz --arms A0 --seeds 0 --max-concurrent 1
 scripts/run_fetchpush_ibrl_compare.sh results --teacher teachers/pickandplace_medium.npz
 ```
+
+## 8. C4：一次交給老師或學生「一段」（段落長度 1、10、1–10 混合）
+
+> 狀態（2026-12-12）：設計，等使用者確認後再實作。
+
+### 8.1 假設
+
+- **H1**：每一步都重新決定誰執行（現在的 E1 和 IBRL），老師和學生換來換去，**需要連續好幾步正確的動作（抓取、疊放）學不起來**。Part A（StackCube）E1 輸給 IBRL，原因之一就是每步擲硬幣（§0）。
+- **H2**：一次固定交 10 步，老師有時做太多、學生自己做的機會變少。
+- **H3（使用者的主要問題）**：段落長度在 1–10 之間**隨機混合**，會不會比只用 1 步或只用 10 步好很多。
+
+### 8.2 已經知道的事（FetchPush，Exp 3）
+
+FetchPush 上 Exp 3 已經比過段落長度（都是 5 個 seed）：固定 60% 機率時，**25 步一段比每步決定差**（曲線平均低 0.09，到 90% 慢 66k 步）；AEG 裡 **10 步比 25 步好、25 步比 50 步好**。所以 FetchPush 上預期「段落越長越差」，混合大概在 1 步和 10 步之間。FetchPush 的用途是**驗證程式**（結果應該和 Exp 3 的方向一致），真正要看 H1、H3 的是 StackCube。
+
+### 8.3 段落怎麼定義（兩個任務共用）
+
+- **段落**：在段落開始時決定這一段由老師還是學生執行，接下來 L 步都由同一方執行；episode 結束時段落也結束（不跨 episode）。
+- **段落長度 L**（三種）：
+  - `k1`：L = 1（就是現在的作法，對照組）
+  - `k10`：L = 10
+  - `mix`：每一段開始時從 {1, 2, …, 10} 均勻抽 L（平均 5.5）
+- **誰執行（兩種規則，和現在一樣，只是改成每段決定一次）**：
+  - **E1**：用目前的 p（EMA 規則不變），每段擲一次硬幣，機率 p 給老師。每段擲硬幣和段落長度無關，所以老師執行的步數比例期望值還是 p，和 k1 一樣。探測 episode（每 5 個一個）整個 episode 都是學生，不變。
+  - **IBRL**：段落開始時用 online critic（兩個 Q 取小）比較老師和學生的動作，hard 選 Q 大的、soft 用 sigmoid 機率。決定後整段由同一方執行。TD target 的 bootstrap 不變（每一列各自比較）。
+- **段落長度用獨立的隨機數產生器**，所以 `k1` 走新程式時，所有隨機數和現在完全一樣。FetchPush 的訓練已確認可以完全重現（§B9），所以「`k1` 走新程式的結果和 Part B 的 run 每一列都相同」可以當作程式正確的檢查。
+- 記錄：老師執行比例、平均段落長度、段落長度分布、IBRL 段落中給老師的比例、老師詢問次數。
+
+### 8.4 任務與組別
+
+**任務 1：FetchPush（驗證用，和 Part B 完全相同的設定）**
+
+| 組 | 誰執行 | 段落 | 說明 |
+|---|---|---|---|
+| E1-k1 | E1 | 1 | 對照組：**直接用 Part B 的 E1 seeds 0–2**（訓練可以完全重現，不用重跑） |
+| IS-k1 | IBRL-soft | 1 | 對照組：直接用 Part B 的 IBRL-soft（FetchPush 上較好的 IBRL） |
+| E1-k10 | E1 | 10 | 新跑 |
+| E1-mix | E1 | 1–10 混合 | 新跑 |
+| IS-k10 | IBRL-soft | 10 | 新跑 |
+| IS-mix | IBRL-soft | 1–10 混合 | 新跑 |
+
+4 組 × 3 seeds × 50 萬步，三組都加「學生＋老師」評估（`--eval-assisted`）。約 1.5 小時（最多同時 8 個）。
+
+**任務 2：ManiSkill StackCube（需要組合動作，Part A 的設定）**
+
+和 Part A 完全相同：256 個平行環境、5M 步、BC 老師（45.9%）、200 條 demo 預放、TD3 γ 0.9、探索 0.15 + 20% 隨機動作。
+
+| 組 | 誰執行 | 段落 |
+|---|---|---|
+| E1-k1 | E1 | 1（對照組） |
+| IH-k1 | IBRL-hard（StackCube 上較好的 IBRL，0.98） | 1（對照組） |
+| E1-k10 | E1 | 10 |
+| E1-mix | E1 | 1–10 混合 |
+| IH-k10 | IBRL-hard | 10 |
+| IH-mix | IBRL-hard | 1–10 混合 |
+
+6 組 × 3 seeds。對照組**要重跑**：Part A 只有 seed 0，而且 GPU 模擬不一定能完全重現，所以 6 組用同一版程式一起跑。每個 run 約 64 分鐘、最多同時 3 個（4 個會 OOM），共 18 個 run，約 6.5 小時。
+
+**第二批（看第一批結果再決定）**：如果 `mix` 贏，再加 `k5`（固定 5 步，平均長度和 mix 差不多）。這樣才能分辨贏的原因是「混合」還是「平均長度剛好比較好」。
+
+### 8.5 判讀標準（開跑前定好）
+
+- **主要指標**：只評估學生的成功率曲線、到門檻的步數（FetchPush 90%、StackCube 80%）、最後 5 次評估的平均、老師執行步數 N^T；另外列出「學生＋老師」評估（§B9 的作法）。
+- **「混合贏很多」**：同一個規則（E1 或 IBRL）裡，`mix` 到門檻的步數比 `k1` 和 `k10` **都少 20% 以上**，或最後 5 次平均**都高 0.05 以上**，3 個 seed 裡至少 2 個成立。
+- **H1 成立**：StackCube 上 `k10` 或 `mix` 比 `k1` 好（同上標準）。
+- **程式檢查**：FetchPush 的 `k1` 走新程式和 Part B 完全相同；FetchPush 上段落越長越差（和 Exp 3 一致）。如果 FetchPush 上 `k10` 大贏 `k1`，和 Exp 3 矛盾，要先查程式。
+
+### 8.6 步驟
+
+| 步驟 | 內容 | 用 GPU？ | 狀態 |
+|---|---|---|---|
+| C4-S0 | 寫這一節 | 否 | ✅ |
+| C4-S1 | FetchPush：`repro/execution.py` 加 `--segment {1,10,mix}`（E1、hard/soft），launcher 加 4 組，結果腳本加段落指標，CPU 測試（k1 隨機數和現在相同、段落長度分布、episode 結束切段、老師比例期望值） | 否 | 待做 |
+| C4-S2 | FetchPush smoke（2 萬步）：`k1` 走新程式和 Part B smoke 每一列相同；k10、mix 能跑 | GPU 1 | 待做 |
+| C4-S3 | FetchPush 正式：4 組 × 3 seeds | GPU 1 | 待做 |
+| C4-S4 | StackCube：`experiments/maniskill_core.py` 的 `choose()` 加段落（每個環境自己的段落計數器，GPU 上向量化），launcher 加 6 組，CPU 測試 | 否 | 待做 |
+| C4-S5 | StackCube smoke（短跑，確認段落長度分布、老師比例、VRAM） | GPU 1 | 待做 |
+| C4-S6 | StackCube 正式：6 組 × 3 seeds（約 6.5 小時，同時 3 個） | GPU 1 | 待做 |
+| C4-S7 | 結果與圖；決定要不要跑第二批（k5） | 否 | 待做 |
+
+### 8.7 排程（只用 GPU 1）
+
+- FetchPush 的 launcher 每張 GPU 只能跑一個，所以 C4 FetchPush 排在 C3、C1 學生之後。
+- StackCube 用另一個 launcher，可以和 FetchPush 的 run 同時跑，但 VRAM 會很緊（3 個 StackCube 約 9 GB ＋ 8 個 FetchPush 約 2.5 GB，12 GB 的卡）。建議 StackCube 在 FetchPush 都跑完之後（例如晚上）再跑；或同時跑時 StackCube 只開 2 個。
+- CPU：StackCube 的模擬在 GPU 上，CPU 負擔小；照樣每 5 分鐘回報，不超過 65%。
+
+### 8.8 限制
+
+- StackCube 的 E1 探測 episode 帶 20% 隨機動作（Part A 的已知問題），這次不改，才能和 Part A 比；所以 StackCube 的 E1 p 可能降不下去，段落的效果要在同一個 E1 規則裡比（k1 vs k10 vs mix），不要只看 E1 對 IBRL。
+- 段落只改「誰執行」，不改學習（TD target、更新頻率都相同）。
+- 每個任務 3 個 seed。

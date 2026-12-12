@@ -45,6 +45,15 @@ def leaves(value, prefix=""):
         yield prefix, value
 
 
+# Task -> its fixed Main demonstrations (path under the data root, sha256 of the file bytes).
+# FetchPickAndPlace-v2: roadmap/roadmap_ibrl_compare_harder.md C1 (same 25/3/4 dimensions and 50-step horizon).
+TASK_DEMOS = {
+    "FetchPush-v2": ("Main/FetchPush-v2.pkl", "ee5639bfd22a6530684f11dfc73dfc60539ec98fe7f0773fe81895da89deb15e"),
+    "FetchPickAndPlace-v2": ("Main/FetchPickAndPlace-v2.pkl",
+                             "8bc4bc600770eb6243ade5dfebb1e41e43dff4ad3000ecd7ec1e31c3e6334535"),
+}
+
+
 def require(condition, message):
     if not condition:
         raise ConfigError(message)
@@ -67,11 +76,12 @@ def validate_config(config):
             'environment.num_envs must be a positive integer')
     require(type(env.get('seed_stride',10000)) is int and env.get('seed_stride',10000)>0,
             'environment.seed_stride must be a positive integer')
-    require(env["id"] == "FetchPush-v2" and env["horizon"] == 50, "FetchPush-v2 / 50-step protocol required")
+    require(env["id"] in TASK_DEMOS and env["horizon"] == 50, "Fetch task with fixed Main demos / 50-step protocol required")
     require(env["reward_type"] == "sparse", "Sparse reward required")
     require(env["bootstrap_mask"] == "one_minus_terminated", "TimeLimit must preserve bootstrap")
-    require(config["demonstrations"]["relative_to_data_root"] == "Main/FetchPush-v2.pkl", "Must use Main demonstrations")
-    require(config["demonstrations"]["sha256"] == "ee5639bfd22a6530684f11dfc73dfc60539ec98fe7f0773fe81895da89deb15e", "Unexpected demonstration hash")
+    demo_path, demo_hash = TASK_DEMOS[env["id"]]
+    require(config["demonstrations"]["relative_to_data_root"] == demo_path, "Must use Main demonstrations")
+    require(config["demonstrations"]["sha256"] == demo_hash, "Unexpected demonstration hash")
     require(not config["demonstrations"]["additional_demo_her"], "Author code does not add HER to demos")
     require(config["demonstrations"]["pretraining_updates"] == 0, "No demonstration pretraining")
     require(config["shared"]["replay"]["her"]["strategy"] == "final" and

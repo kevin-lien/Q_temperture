@@ -54,6 +54,10 @@ def main():
                         help='IBRL bootstrap: TD target picks the teacher or target-actor action by min-twin target Q')
     parser.add_argument('--boot-temperature', type=float,
                         help='Temperature of --bootstrap soft (default: --temperature)')
+    parser.add_argument('--teacher-query-budget', type=int,
+                        help='IBRL with a teacher-query budget (roadmap_ibrl_compare_harder.md C3): acting and '
+                             'bootstrap answers share it; each answer is paid once per (state, goal) and cached '
+                             'per replay row; after the budget the learner acts alone and new rows use the TD3 target')
     parser.add_argument('--directory', required=True)
     args = parser.parse_args()
     config = validate_runtime(load_config(args.config))
@@ -77,6 +81,15 @@ def main():
     if args.block_size and config['environment']['horizon'] % args.block_size:
         parser.error('--block-size must divide the episode length')
     teacher = Teacher(args.teacher, config) if needs_teacher else None
+    if args.teacher_query_budget is not None:
+        if args.teacher_query_budget < 0:
+            parser.error('--teacher-query-budget must be nonnegative')
+        if args.bootstrap == 'none' or args.mode not in ('hard', 'soft') or args.imitate:
+            parser.error('--teacher-query-budget belongs to the IBRL arms (--mode hard/soft with --bootstrap)')
+        if not args.no_fixed_demos:
+            parser.error('--teacher-query-budget is defined without fixed demonstrations (--no-fixed-demos)')
+        from repro.teacher import BudgetedTeacher
+        teacher = BudgetedTeacher(teacher, args.teacher_query_budget)
     if args.imitate:
         labels = RecentLabels(args.seed, args.imitation_window) if adaptive else LabelBuffer(args.seed)
     else:
@@ -97,7 +110,9 @@ def main():
         if config['environment']['num_envs'] != 1:
             parser.error('--bootstrap supports the serial collector only')
         selector.bootstrap_spec = {'rule': args.bootstrap, 'teacher': teacher,
-                                   'temperature': args.boot_temperature or args.temperature}
+                                   'temperature': args.boot_temperature or args.temperature,
+                                   'cache': args.teacher_query_budget is not None,
+                                   'budget': args.teacher_query_budget}
     from repro.train import run
     run(config, args.config, 'qfilter', args.stage, args.seed, args.directory,
         stop_after=args.stop_after_env_steps,

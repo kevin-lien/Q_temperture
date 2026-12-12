@@ -109,8 +109,13 @@ def run(config, config_path, method, stage, seed, directory, resume=None, stop_a
         agent.live_labels = selector.labels
         boot = getattr(selector, 'bootstrap_spec', None)
         if boot:  # IBRL bootstrap proposal in the TD target (roadmap_ibrl_compare.md Part B)
-            agent.set_bootstrap(boot['rule'], boot['teacher'], boot['temperature'], seed)
-            metadata['bootstrap'] = {'rule': boot['rule'], 'temperature': boot['temperature']}
+            agent.set_bootstrap(boot['rule'], boot['teacher'], boot['temperature'], seed, cache=boot.get('cache', False))
+            metadata['bootstrap'] = {'rule': boot['rule'], 'temperature': boot['temperature'],
+                                     'teacher_query_budget': boot.get('budget')}
+            if boot.get('cache'):  # teacher-query budget (roadmap_ibrl_compare_harder.md C3)
+                from repro.teacher import BootCache
+                replay.enable_boot_cache(config['environment']['action_dim'])
+                agent.boot_cache = BootCache(boot['teacher'])
     manifest = {**metadata, 'method': method, 'stage': stage, 'training_seed': seed,
                 'budget': budget, 'status': 'running', 'demo_initial_normalizer_count': demo_initial_count,
                 'demo_rows': len(demos) if demos is not None else 0,
@@ -184,12 +189,16 @@ def run(config, config_path, method, stage, seed, directory, resume=None, stop_a
                 reporter.update(train_env_steps=step)
                 replay.add(obs['observation'], action, reward, next_obs['observation'], obs['desired_goal'],
                            terminated, truncated=truncated, episode=episode_id)
+                if getattr(agent, 'boot_cache', None) is not None:
+                    agent.boot_cache.fill(replay)  # before the next acting query at the same (state, goal)
                 episode.append((obs, action.copy(), next_obs, info, terminated, truncated))
                 episode_rewards.append(float(reward))
                 normalizer.update(next_obs['observation'], obs['desired_goal'])
                 done = bool(terminated or truncated)
                 if done:
                     add_final_her(config, env, episode, replay, normalizer, episode_id)
+                    if getattr(agent, 'boot_cache', None) is not None:
+                        agent.boot_cache.fill(replay)
                     if selector:
                         # Before this episode's update, so V in the AEG block advantage comes from
                         # the same networks that acted during the episode (Experiment 3).
@@ -215,7 +224,7 @@ def run(config, config_path, method, stage, seed, directory, resume=None, stop_a
                     reporter.update(**agent.counters)
                 obs = next_obs
             if len(episode) != horizon:
-                raise ValueError('Unexpected early termination: fixed FetchPush horizon protocol changed')
+                raise ValueError('Unexpected early termination: fixed Fetch horizon protocol changed')
             episode_id += 1
             evaluate_now = step % config['evaluation']['every_env_steps'] == 0 or (
                 step == budget and config['evaluation']['force_at_final_step'])

@@ -18,9 +18,11 @@ def main():
     parser.add_argument('--config', required=True)
     parser.add_argument('--stage', choices=['short', 'pilot'], required=True)
     parser.add_argument('--directory', required=True)
+    parser.add_argument('--share-gpu', action='store_true',
+                        help='Allow other compute processes on the selected GPU (your own runs on GPU 1)')
     args = parser.parse_args()
     config = validate_runtime(load_config(args.config))
-    busy = compute_processes(os.environ['SPRED_GPU_UUID'])
+    busy = [] if args.share_gpu else compute_processes(os.environ['SPRED_GPU_UUID'])
     if busy:
         parser.error('This GPU is in use; pick another one or ask first: ' + '; '.join(busy))
     from repro.train import run

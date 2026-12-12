@@ -15,6 +15,23 @@ class Replay:
                  'episode':(0,np.int64), 'row_id':(0,np.int64)}
         self.arrays = {k:np.empty((self.capacity,n) if n else (self.capacity,),dtype=d)
                        for k,(n,d) in specs.items()}
+        self.last_index = -1
+        self.boot_cache = False
+
+    def enable_boot_cache(self, action_dim):
+        """IBRL with a teacher-query budget: one paid teacher answer at (next_state, goal) per row.
+        Rows start invalid; repro.teacher.BootCache fills them right after insertion."""
+        if self.size:
+            raise ValueError('Enable the bootstrap cache before the first insert')
+        self.arrays['boot_action'] = np.zeros((self.capacity, action_dim), dtype=np.float32)
+        self.arrays['boot_valid'] = np.zeros((self.capacity,), dtype=np.bool_)
+        self.boot_cache = True
+
+    def recent_indices(self, count):
+        """Storage indices of the last `count` inserted rows, oldest first (inserts are consecutive mod capacity)."""
+        if count > min(self.size, self.capacity):
+            raise ValueError('Fewer stored rows than requested')
+        return (self.last_index - np.arange(count)[::-1]) % self.capacity
 
     def __len__(self):
         return self.size
@@ -30,6 +47,9 @@ class Replay:
         values = [state,action,reward,next_state,goal,terminated,truncated,her,episode,self.next_id]
         for key,value in zip(self.arrays,values):
             self.arrays[key][i] = value
+        if self.boot_cache:
+            self.arrays['boot_valid'][i] = False
+        self.last_index = i
         self.next_id += 1
 
     def sample(self, count, replacement):
@@ -50,6 +70,7 @@ class Replay:
         self.size,self.start,self.next_id = state['size'],state['start'],state['next_id']
         for k,v in state['arrays'].items():
             self.arrays[k][:self.size] = v
+        self.last_index = (self.start+self.size-1) % self.capacity if self.size else -1
 
     def digest(self):
         h=hashlib.sha256()

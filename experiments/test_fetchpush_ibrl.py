@@ -1,4 +1,5 @@
-"""CPU tests for the FetchPush IBRL comparison (roadmap/roadmap_ibrl_compare.md Part B).
+"""CPU tests for the FetchPush IBRL comparison (roadmap/roadmap_ibrl_compare.md Part B, and
+roadmap/roadmap_ibrl_compare_harder.md C1-C3).
 
 Run through the wrapper (GPU hidden): scripts/run_fetchpush_ibrl_compare.sh test
 Plain asserts, so it runs without pytest (the spred-fetchpush env has none); pytest also collects it.
@@ -192,6 +193,328 @@ def test_run_exp2_bootstrap_needs_teacher():
                               '--seed', '0', '--share-gpu', '--no-fixed-demos', '--bootstrap', 'hard',
                               '--directory', tmp], cwd=ROOT, env=env, capture_output=True, text=True)
     assert out.returncode == 2 and '--bootstrap needs a teacher' in out.stderr, out.stderr[-500:]
+
+
+# ----- roadmap_ibrl_compare_harder.md C3: IBRL with a teacher-query budget -------------------------
+
+class _FakeAgent:
+    """min_q stand-in for the selector (a fixed linear score; no networks)."""
+    def min_q(self, inputs, actions):
+        return np.asarray(actions).sum(axis=1)
+
+
+def _states(config, n, seed):
+    rng = np.random.default_rng(seed)
+    env = config['environment']
+    return rng.normal(size=(n, env['observation_dim'])), rng.normal(size=(n, env['desired_goal_dim']))
+
+
+def test_budgeted_teacher_caches_and_stops_at_the_budget():
+    from repro.teacher import BudgetedTeacher, QueryBudgetExceeded
+    config = _config()
+    base = Teacher(TEACHER_PATH, config)
+    teacher = BudgetedTeacher(base, 5)
+    states, goals = _states(config, 7, seed=2)
+    a, ok = teacher.answer(states[:3], goals[:3])
+    assert ok.all() and teacher.queries == 3 and np.allclose(a, base.actions(states[:3], goals[:3]))
+    a2, ok = teacher.answer(states[:3], goals[:3])          # cached: free
+    assert ok.all() and teacher.queries == 3 and np.array_equal(a, a2)
+    assert teacher.can_answer(states[3:5], goals[3:5]) and not teacher.can_answer(states[3:6], goals[3:6])
+    a3, ok = teacher.answer(states[3:7], goals[3:7])        # only 2 affordable
+    assert ok.tolist() == [True, True, False, False] and teacher.queries == 5 and teacher.remaining == 0
+    assert teacher.exhausted_at_query == 5 and np.all(a3[2:] == 0)
+    assert teacher.can_answer(states[:1], goals[:1]) and not teacher.can_answer(states[6:], goals[6:])
+    for call in (lambda: teacher.query(states[6:], goals[6:]), lambda: teacher.actions(states[:1], goals[:1])):
+        try:
+            call()
+        except (QueryBudgetExceeded, RuntimeError):
+            continue
+        raise AssertionError('budget not enforced')
+    assert base.queries == 0  # every paid answer goes through the wrapper's own count
+
+
+def test_replay_recent_indices_and_boot_cache_columns():
+    from repro.replay import Replay
+    config = _config()
+    env = config['environment']
+    replay = Replay(5, env['observation_dim'], env['action_dim'], env['desired_goal_dim'])
+    replay.enable_boot_cache(env['action_dim'])
+    states, goals = _states(config, 8, seed=3)
+    for i in range(7):  # wraps the ring
+        replay.add(states[i], np.zeros(env['action_dim']), -1.0, states[i + 1], goals[i], False, episode=0)
+    assert replay.arrays['row_id'][replay.recent_indices(3)].tolist() == [4, 5, 6]
+    assert not replay.arrays['boot_valid'].any()
+    try:
+        replay.enable_boot_cache(env['action_dim'])
+    except ValueError:
+        pass
+    else:
+        raise AssertionError('enable_boot_cache accepted a non-empty replay')
+    copy = Replay(5, env['observation_dim'], env['action_dim'], env['desired_goal_dim'])
+    copy.enable_boot_cache(env['action_dim'])
+    copy.load_state_dict(replay.state_dict())
+    assert copy.last_index == replay.last_index
+    plain = Replay(5, env['observation_dim'], env['action_dim'], env['desired_goal_dim'])
+    assert 'boot_action' not in plain.arrays  # without a budget the replay is unchanged
+
+
+def _budget_episode(config, budget, horizon=50):
+    """One serial episode as repro/train.py runs it: act, add the row, fill; then HER rows, fill."""
+    from repro.execution import ActionSelector
+    from repro.replay import Replay
+    from repro.teacher import BootCache, BudgetedTeacher
+    env = config['environment']
+    base = Teacher(TEACHER_PATH, config)
+    teacher = BudgetedTeacher(base, budget)
+    selector = ActionSelector('hard', teacher, seed=0)
+    replay = Replay(1000, env['observation_dim'], env['action_dim'], env['desired_goal_dim'])
+    replay.enable_boot_cache(env['action_dim'])
+    cache = BootCache(teacher)
+    states, goals = _states(config, horizon + 1, seed=4)
+    goal, her_goal = goals[0], goals[1]
+    learner = np.zeros((1, env['action_dim']))
+    for t in range(horizon):
+        action = selector.choose(_FakeAgent(), None, states[t][None], goal[None], learner)[0]
+        replay.add(states[t], action, -1.0, states[t + 1], goal, False, truncated=t == horizon - 1, episode=0)
+        cache.fill(replay)
+    for t in range(horizon):
+        replay.add(states[t], np.zeros(env['action_dim']), -1.0, states[t + 1], her_goal, False, her=True, episode=0)
+    cache.fill(replay)
+    return base, teacher, selector, replay, cache
+
+
+def test_boot_cache_pays_each_answer_once():
+    config = _config()
+    base, teacher, selector, replay, cache = _budget_episode(config, budget=10 ** 6)
+    # 1 acting answer at s_0 + 50 bootstrap answers (real rows) + 50 (HER rows); acting at s_1..s_49 reuses
+    # the bootstrap answer cached for the previous row.
+    assert teacher.queries == 101 and cache.queries_paid == 100 and selector.budget_skipped == 0
+    assert replay.arrays['boot_valid'][:100].all() and cache.rows_answered == 100
+    expected = base.actions(replay.arrays['next_state'][:100], replay.arrays['goal'][:100])
+    assert np.allclose(replay.arrays['boot_action'][:100], expected, atol=1e-5)  # float32, other batch sizes
+    m = selector.metrics()
+    assert m['exec/teacher_queries'] == 101 and m['exec/teacher_budget_skipped_steps'] == 0
+    assert np.isfinite(m['exec/q_gap_mean'])
+
+
+def test_boot_cache_spent_budget_leaves_the_learner_alone():
+    config = _config()
+    _, teacher, selector, replay, cache = _budget_episode(config, budget=40)
+    # s_0 (1) + rows 0..38 (39) = 40; acting at s_39 is the cached answer of row 38; s_40..s_49 are skipped.
+    assert teacher.queries == 40 and teacher.remaining == 0
+    assert selector.budget_skipped == 10 and selector.total == 50
+    valid = replay.arrays['boot_valid'][:100]
+    assert valid[:39].all() and not valid[39:].any()
+    assert cache.rows_answered == 39 and cache.rows_unanswered == 61
+    m = selector.metrics()
+    assert m['exec/teacher_budget_remaining'] == 0 and m['exec/teacher_budget_skipped_steps'] == 10
+    assert 0 <= m['exec/teacher_fraction'] <= 1 and np.isfinite(m['exec/q_gap_mean'])
+
+
+def test_cached_target_masks_unanswered_rows():
+    config = _config()
+    agent = _agent(config)
+    agent.set_bootstrap('hard', Teacher(TEACHER_PATH, config), 0.2, seed=0, cache=True)
+    batch = _batch(config)
+    valid = torch.arange(len(batch['reward'])) % 3 != 0
+    batch['teacher_valid'] = valid
+    q_rl, q_t, gamma = _reference_parts(agent, batch, seed=9)
+    torch.manual_seed(9)
+    target = agent.target_values(batch)
+    best = torch.where(valid, torch.maximum(q_rl, q_t), q_rl)
+    assert torch.allclose(target, batch['reward'] + batch['mask'] * gamma * best)
+    assert agent.boot_teacher_rows == int((valid & (q_t > q_rl)).sum())
+
+
+def test_draw_cache_mode_reads_stored_answers_only():
+    from repro.normalizer import Normalizer
+    from repro.replay import Replay
+    from repro.teacher import BudgetedTeacher
+    config = _config()
+    env = config['environment']
+    agent = _agent(config)
+    teacher = BudgetedTeacher(Teacher(TEACHER_PATH, config), 0)  # actions() raises: no unpaid answers
+    agent.set_bootstrap('hard', teacher, 0.2, cache=True)
+    rng = np.random.default_rng(5)
+    n = config['methods']['qfilter']['sampling']['online'] + 50
+    replay = Replay(2 * n, env['observation_dim'], env['action_dim'], env['desired_goal_dim'])
+    replay.enable_boot_cache(env['action_dim'])
+    normalizer = Normalizer(config)
+    for i in range(n):
+        s, s2 = rng.normal(size=env['observation_dim']), rng.normal(size=env['observation_dim'])
+        g = rng.normal(size=env['desired_goal_dim'])
+        replay.add(s, rng.uniform(-1, 1, env['action_dim']), -1.0, s2, g, False, episode=i // 50)
+        normalizer.update(s2, g)
+    replay.arrays['boot_action'][:n] = rng.uniform(-1, 1, (n, env['action_dim']))
+    replay.arrays['boot_valid'][:n] = rng.random(n) < 0.5
+    random.seed(13)
+    online, _ = agent.draw(replay, None, normalizer)
+    random.seed(13)
+    raw = replay.sample(config['methods']['qfilter']['sampling']['online'], False)
+    assert np.allclose(online['teacher_next_action'].numpy(), raw['boot_action'], atol=1e-6)
+    assert np.array_equal(online['teacher_valid'].numpy(), raw['boot_valid'])
+
+
+def _run_exp2(*extra):
+    env = dict(os.environ, SPRED_REPO_ROOT=str(ROOT), CUDA_VISIBLE_DEVICES='')
+    with tempfile.TemporaryDirectory() as tmp:
+        return subprocess.run([sys.executable, '-m', 'repro.run_exp2', '--config', str(CONFIG_PATH), '--seed', '0',
+                               '--share-gpu', '--teacher', str(TEACHER_PATH), '--directory', tmp + '/run', *extra],
+                              cwd=ROOT, env=env, capture_output=True, text=True)
+
+
+def test_run_exp2_query_budget_arguments():
+    cases = [(['--mode', 'hard', '--no-fixed-demos', '--teacher-query-budget', '100'], 'belongs to the IBRL arms'),
+             (['--mode', 'random', '--no-fixed-demos', '--bootstrap', 'hard', '--teacher-query-budget', '100'],
+              'belongs to the IBRL arms'),
+             (['--mode', 'hard', '--bootstrap', 'hard', '--teacher-query-budget', '100'], '--no-fixed-demos'),
+             (['--mode', 'hard', '--no-fixed-demos', '--bootstrap', 'hard', '--teacher-query-budget', '-1'],
+              'nonnegative')]
+    for extra, message in cases:
+        out = _run_exp2(*extra)
+        assert out.returncode == 2 and message in out.stderr, (extra, out.stderr[-500:])
+
+
+def _launcher(*extra):
+    env = dict(os.environ, SPRED_REPO_ROOT=str(ROOT))
+    return subprocess.run([sys.executable, str(ROOT / 'experiments/exp3_adaptive.py'), *extra, '--validate-only'],
+                          cwd=ROOT, env=env, capture_output=True, text=True)
+
+
+def test_launcher_query_budget_from_e1():
+    with tempfile.TemporaryDirectory() as tmp:
+        out = _launcher('--teacher', 'teachers/medium.npz', '--batch', '6', '--seeds', '0,1', '--run-root', tmp)
+        assert out.returncode != 0 and 'needs the finished E1 run' in out.stderr, out.stderr[-500:]
+        for seed, queries in ((0, 70000), (1, 80001)):
+            run = Path(tmp) / 'E1-s{}'.format(seed)
+            run.mkdir()
+            rows = [{'train_env_steps': 495000, 'exec/teacher_queries': 1.0},
+                    {'train_env_steps': 500000, 'exec/teacher_queries': float(queries)}]
+            (run / 'metrics.jsonl').write_text(''.join(json.dumps(r) + '\n' for r in rows))
+        out = _launcher('--teacher', 'teachers/medium.npz', '--batch', '6', '--seeds', '0,1', '--run-root', tmp)
+    assert out.returncode == 0, out.stderr[-500:]
+    info = json.loads(out.stdout)
+    assert info['arms'] == ['IHB', 'ISB']
+    assert info['matched_schedules']['IHB']['teacher_query_budget'] == 75000  # round(mean(70000, 80001))
+    assert info['commands']['IHB'] == ['--bootstrap', 'hard', '--teacher-query-budget', '75000']
+    assert info['commands']['ISB'] == ['--temperature', '0.2', '--bootstrap', 'soft', '--teacher-query-budget', '75000']
+
+
+def test_launcher_weak_teacher_batch():
+    with tempfile.TemporaryDirectory() as tmp:
+        out = _launcher('--teacher', 'teachers/weak.npz', '--batch', '3', '--seeds', '0', '--run-root', tmp)
+    assert out.returncode == 0, out.stderr[-500:]
+    info = json.loads(out.stdout)
+    assert info['arms'] == ['E1', 'IH', 'IS'] and info['phase'] == 'weak'
+    assert info['total_train_env_steps'] == 3 * 500000
+
+
+
+# ----- roadmap_ibrl_compare_harder.md C1: FetchPickAndPlace ------------------------------------------
+
+PNP_CONFIGS = (ROOT / 'configs/fetchpickandplace.yaml', ROOT / 'configs/exp2/serial-pickandplace.yaml')
+
+
+def test_pickandplace_configs_validate_and_match_the_demo_file():
+    import hashlib
+    from repro.config import TASK_DEMOS
+    data_root = Path(os.environ.get('SPRED_DATA_ROOT', ROOT / 'Demonstrations'))
+    for path in PNP_CONFIGS:
+        config = validate_runtime(load_config(path))
+        env, demos = config['environment'], config['demonstrations']
+        assert env['id'] == 'FetchPickAndPlace-v2' and config['experiment']['task'] == 'FetchPickAndPlace-v2'
+        assert (env['observation_dim'], env['desired_goal_dim'], env['action_dim'], env['horizon']) == (25, 3, 4, 50)
+        assert (demos['relative_to_data_root'], demos['sha256']) == TASK_DEMOS['FetchPickAndPlace-v2']
+        assert hashlib.sha256((data_root / demos['relative_to_data_root']).read_bytes()).hexdigest() == demos['sha256']
+    # Every learner setting of the student config equals the FetchPush one (only task fields differ).
+    push, pnp = load_config(CONFIG_PATH), load_config(PNP_CONFIGS[1])
+    for key in ('methods', 'shared', 'evaluation', 'stages', 'execution', 'recording', 'statistics'):
+        assert push[key] == pnp[key], key
+    assert push['methods']['qfilter']['target']['gamma'] == 0.98
+
+
+def test_task_and_demo_file_must_match():
+    from repro.config import ConfigError, load_yaml, validate_config
+    config = load_yaml(PNP_CONFIGS[1])
+    config['environment']['id'] = 'FetchPush-v2'  # PickAndPlace demos with the FetchPush task
+    try:
+        validate_config(config)
+    except ConfigError:
+        pass
+    else:
+        raise AssertionError('accepted another task\'s demonstrations')
+    config['environment']['id'] = 'FetchSlide-v2'
+    try:
+        validate_config(config)
+    except ConfigError:
+        pass
+    else:
+        raise AssertionError('accepted an unlisted task')
+
+
+def test_pickandplace_demos_load_with_the_safe_unpickler():
+    from repro.data import load_demos
+    from repro.normalizer import Normalizer
+    config = validate_runtime(load_config(PNP_CONFIGS[0]))
+    data_root = os.environ.get('SPRED_DATA_ROOT', str(ROOT / 'Demonstrations'))
+    buffer = load_demos(config, 'sprede', data_root, Normalizer(config))
+    assert len(buffer) == config['demonstrations']['transitions'] == 5000
+    goals = buffer.arrays['goal'][:len(buffer)]
+    assert 0.3 < (goals[:, 2] > 0.45).mean() < 0.7  # about half the PickAndPlace goals are in the air
+
+
+def test_launcher_pickandplace_phase():
+    with tempfile.TemporaryDirectory() as tmp:
+        teacher = Path(tmp) / 'pickandplace_medium.npz'
+        teacher.write_bytes(TEACHER_PATH.read_bytes())  # same 25/3/4 shapes; only the launcher reads it here
+        out = _launcher('--teacher', str(teacher), '--batch', '1', '--seeds', '0', '--run-root', tmp + '/runs')
+        assert out.returncode == 0, out.stderr[-500:]
+        info = json.loads(out.stdout)
+        assert info['phase'] == 'pickandplace_medium' and info['arms'] == ['E1', 'IH', 'IS']
+        assert set(info['configs'].values()) == {'configs/exp2/serial-pickandplace.yaml'}
+        assert set(info['lengths'].values()) == {1000000}
+        out = _launcher('--teacher', str(teacher), '--batch', '2', '--seeds', '0', '--run-root', tmp + '/runs')
+        info = json.loads(out.stdout)
+        assert info['arms'] == ['A0'] and info['lengths'] == {'A0': 1000000}
+    out = _launcher('--teacher', 'teachers/medium.npz', '--batch', '5', '--seeds', '0', '--run-root', '/nonexistent')
+    assert set(json.loads(out.stdout)['configs'].values()) == {'configs/exp2/serial.yaml'}  # FetchPush unchanged
+
+
+def test_pick_teacher_closest_snapshots():
+    with tempfile.TemporaryDirectory() as tmp:
+        tmp = Path(tmp)
+        rows = []
+        for step, rate in ((50000, 0.05), (100000, 0.18), (150000, 0.47), (200000, 0.55), (250000, 0.83)):
+            snap = tmp / 'step{:07d}.npz'.format(step)
+            snap.write_bytes(str(step).encode())
+            rows.append({'snapshot': str(snap), 'train_env_steps': step, 'episodes': 100, 'success_rate': rate,
+                         'success_rate_when_push_needed': rate})
+        (tmp / 'eval.json').write_text(json.dumps(rows))
+        cmd = [sys.executable, str(ROOT / 'experiments/pick_teacher.py'), '--eval', str(tmp / 'eval.json'),
+               '--teachers-dir', str(tmp / 'teachers'), '--record', str(tmp / 'pick.json')]
+        out = subprocess.run(cmd, capture_output=True, text=True)
+        assert out.returncode == 0, out.stderr[-500:]
+        assert (tmp / 'teachers/pickandplace_medium.npz').read_bytes() == b'150000'
+        assert (tmp / 'teachers/pickandplace_weak.npz').read_bytes() == b'100000'
+        picks = json.loads((tmp / 'pick.json').read_text())['picks']
+        assert [p['train_env_steps'] for p in picks] == [150000, 100000]
+        (tmp / 'teachers/pickandplace_weak.npz').write_bytes(b'other')
+        out = subprocess.run(cmd, capture_output=True, text=True)
+        assert out.returncode == 2 and '--force' in out.stderr
+        rows[0]['episodes'] = 10
+        (tmp / 'eval.json').write_text(json.dumps(rows))
+        out = subprocess.run(cmd + ['--force'], capture_output=True, text=True)
+        assert out.returncode == 2 and 'fewer than 100' in out.stderr
+
+
+def test_wrappers_refuse_gpu0_and_unknown_teachers():
+    env = dict(os.environ, LAB_GPU_INDEX='0')
+    out = subprocess.run(['bash', str(ROOT / 'scripts/train_pickandplace_teacher.sh'), 'smoke'],
+                         cwd=ROOT, env=env, capture_output=True, text=True)
+    assert out.returncode == 2 and 'only GPU 1' in out.stderr, out.stderr
+    out = subprocess.run(['bash', str(ROOT / 'scripts/run_fetchpush_ibrl_compare.sh'), '--teacher',
+                          'teachers/strong.npz', '--validate-only'], cwd=ROOT, capture_output=True, text=True)
+    assert out.returncode == 2 and 'Unknown teacher' in out.stderr, out.stderr
 
 
 if __name__ == '__main__':

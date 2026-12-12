@@ -1,5 +1,5 @@
 {
-  "environment.id": "FetchPush-v2",
+  "environment.id": {"one_of": ["FetchPush-v2", "FetchPickAndPlace-v2"]},
   "environment.backend": "mujoco",
   "environment.reward_type": "sparse",
   "environment.mujoco_version": "2.3.7",

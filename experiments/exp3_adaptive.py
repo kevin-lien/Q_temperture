@@ -14,6 +14,8 @@ own lock, so two launchers (one per GPU) can run different batches at the same t
 
 C2 and C3 get T_d from the finished E1 and A1 runs of the same run root:
 T_d = 2 * mean(N^T) / p_start; if that exceeds the run length, p_start = 2 * mean(N^T) / length.
+IHB and ISB (roadmap_ibrl_compare_harder.md C3) get --teacher-query-budget = mean exec/teacher_queries
+of the finished E1 runs of the same run root at the run length.
 """
 import argparse
 from datetime import datetime, timezone, timedelta
@@ -66,6 +68,9 @@ ARMS = {
     # min-twin) plus the IBRL bootstrap proposal in the TD target (target critic, min-twin).
     'IH': ('IBRL hard', 'hard', EXEC_CFG, ['--bootstrap', 'hard']),
     'IS': ('IBRL soft T=0.2', 'soft', EXEC_CFG, ['--temperature', '0.2', '--bootstrap', 'soft']),
+    # roadmap_ibrl_compare_harder.md C3: IBRL with E1's teacher-query budget (added by QUERY_MATCHED).
+    'IHB': ('IBRL hard, E1 query budget', 'hard', EXEC_CFG, ['--bootstrap', 'hard']),
+    'ISB': ('IBRL soft T=0.2, E1 query budget', 'soft', EXEC_CFG, ['--temperature', '0.2', '--bootstrap', 'soft']),
     'E1': ('EMA linear p0=0.6', 'ema', EXEC_CFG, ['--ema-form', 'linear', '--p0', '0.6'] + EMA),
     'E2': ('EMA teacher-relative p0=0.6', 'ema', EXEC_CFG, ['--ema-form', 'teacher', '--p0', '0.6'] + EMA),
     'E3': ('EMA square p0=0.6', 'ema', EXEC_CFG, ['--ema-form', 'square', '--p0', '0.6'] + EMA),
@@ -73,19 +78,28 @@ ARMS = {
 }
 # Budget-matched fixed schedules: code -> (reference arm, p_start)
 MATCHED = {'C2': ('E1', 0.6), 'C3': ('A1', 0.5)}
+# Teacher-query budget = mean exec/teacher_queries of the finished reference arm at the run length.
+QUERY_MATCHED = {'IHB': 'E1', 'ISB': 'E1'}
 FULL_BUDGET = {'A0'}  # Learner only runs the whole stage budget (1M) and serves both phases.
 BATCHES = {
     'medium': {1: ['R10', 'R20', 'R30', 'R50', 'R60', 'R70', 'A1', 'E1'],
                2: ['A0', 'A2', 'A3', 'A4', 'C1', 'E2', 'E3', 'E4'],
                3: ['A5', 'C2', 'C3'],
                4: ['A6'],                       # added after phase 1
-               5: ['E1', 'IH', 'IS']},          # IBRL comparison (roadmap_ibrl_compare.md Part B)
+               5: ['E1', 'IH', 'IS'],           # IBRL comparison (roadmap_ibrl_compare.md Part B)
+               6: ['IHB', 'ISB']},              # IBRL with E1's query budget (roadmap_ibrl_compare_harder.md C3)
     # Phase 2 (decided after phase 1): 500k steps like phase 1; A1 dropped, A4 (best AEG),
     # A6 (AEG k=1) and C4 (medium schedule reused) added. A0 comes from the medium run root.
     'weak': {1: ['R10', 'R20', 'R30', 'R50', 'R60', 'R70', 'E1', 'E2'],
-             2: ['E3', 'A4', 'A6', 'C1', 'C4']},
+             2: ['E3', 'A4', 'A6', 'C1', 'C4'],
+             3: ['E1', 'IH', 'IS']},           # roadmap_ibrl_compare_harder.md C2 (weak teacher)
+    # roadmap_ibrl_compare_harder.md C1: FetchPickAndPlace, SPReD-E teacher snapshot near 50% (A0: one seed).
+    'pickandplace_medium': {1: ['E1', 'IH', 'IS'],
+                            2: ['A0']},          # learner only, one seed (--seeds 0), the full 1M
 }
-STEPS = {'medium': 500000, 'weak': 500000}
+STEPS = {'medium': 500000, 'weak': 500000, 'pickandplace_medium': 1000000}
+# Phases on another task: their configs replace EXEC_CFG / IMITATE_CFG.
+PHASE_CONFIG = {'pickandplace_medium': {EXEC_CFG: 'configs/exp2/serial-pickandplace.yaml'}}
 DEFAULT_SEEDS = (0, 1, 2, 3, 4)
 MAX_ALLOWED_CONCURRENT = 8
 TAIPEI_TZ = timezone(timedelta(hours=8))
@@ -117,6 +131,27 @@ def teacher_steps_at(metrics_path, step):
         if int(row['train_env_steps']) == step and row.get('exec/teacher_steps_total') is not None:
             return float(row['exec/teacher_steps_total'])
     raise ValueError('No exec/teacher_steps_total at step {} in {}'.format(step, metrics_path))
+
+
+def teacher_queries_at(metrics_path, step):
+    """exec/teacher_queries logged at exactly `step`."""
+    for line in Path(metrics_path).read_text().splitlines():
+        row = json.loads(line)
+        if int(row['train_env_steps']) == step and row.get('exec/teacher_queries') is not None:
+            return float(row['exec/teacher_queries'])
+    raise ValueError('No exec/teacher_queries at step {} in {}'.format(step, metrics_path))
+
+
+def matched_query_budget(out_root, arm, seeds, length):
+    """(budget, per-seed queries) for IHB/ISB from the finished reference arm (mean over seeds)."""
+    reference = QUERY_MATCHED[arm]
+    used = []
+    for seed in seeds:
+        path = run_dir(out_root, reference, seed) / 'metrics.jsonl'
+        if not path.exists():
+            raise SystemExit('{} needs the finished {} run for seed {}: {}'.format(arm, reference, seed, path))
+        used.append(teacher_queries_at(path, length))
+    return int(round(sum(used) / len(used))), used
 
 
 def matched_decay(out_root, arm, seeds, length):
@@ -187,7 +222,7 @@ def main():
         parser.error('Teacher file not found: ' + str(teacher_path))
     phase = teacher_path.stem
     if phase not in STEPS:
-        parser.error('Exp 3 uses teachers/medium.npz or teachers/weak.npz')
+        parser.error('Teacher file stem must be one of {}'.format(sorted(STEPS)))
     if (args.batch is None) == (args.arms is None):
         parser.error('Give exactly one of --batch and --arms')
     if args.arms:
@@ -203,12 +238,13 @@ def main():
         parser.error('Invalid --seeds')
     if not 1 <= args.max_concurrent <= MAX_ALLOWED_CONCURRENT:
         parser.error('--max-concurrent must be between 1 and {}'.format(MAX_ALLOWED_CONCURRENT))
-    teacher_success = args.teacher_success or TEACHER_SUCCESS[phase]
+    teacher_success = args.teacher_success or TEACHER_SUCCESS.get(phase)
 
     out_root = Path(args.run_root or Path(os.environ['SPRED_OUTPUT_ROOT']) / ('exp3-' + phase)).resolve()
     configs = {}
+    phase_config = PHASE_CONFIG.get(phase, {})
     for rel in {ARMS[a][2] for a in arms}:
-        path = ROOT / rel
+        path = ROOT / phase_config.get(rel, rel)
         config = validate_runtime(load_config(path))
         assert config['environment']['num_envs'] == 1
         configs[rel] = (path, file_hash(path), config['stages'][args.stage]['max_env_steps'])
@@ -222,7 +258,15 @@ def main():
             length = budget if (arm in FULL_BUDGET or args.stage == 'short') else min(STEPS[phase], budget)
             extra = list(extra)
             if arm == 'E2':
+                if teacher_success is None:
+                    parser.error('E2 needs --teacher-success for the {} teacher'.format(phase))
                 extra += ['--teacher-success', str(teacher_success)]
+            if arm in QUERY_MATCHED:
+                if arm not in derived:
+                    query_budget, used = matched_query_budget(out_root, arm, seeds, length)
+                    derived[arm] = {'reference': QUERY_MATCHED[arm], 'teacher_query_budget': query_budget,
+                                    'reference_teacher_queries': used}
+                extra += ['--teacher-query-budget', str(derived[arm]['teacher_query_budget'])]
             if arm in MATCHED:
                 if arm not in derived:
                     p_start, decay, mean, budgets = matched_decay(out_root, arm, seeds, length)
@@ -244,7 +288,9 @@ def main():
                     'run_root': str(out_root)}
     if args.validate_only:
         print(json.dumps({'status': 'VALIDATED_NO_TRAINING', **summary_head,
-                          'commands': {r['arm']: r['extra_args'] for r in schedule}}, indent=2))
+                          'commands': {r['arm']: r['extra_args'] for r in schedule},
+                          'configs': {r['arm']: str(Path(r['config_path']).relative_to(ROOT)) for r in schedule},
+                          'lengths': {r['arm']: r['max_env_steps'] for r in schedule}}, indent=2))
         return
 
     uuid = os.environ['SPRED_GPU_UUID']

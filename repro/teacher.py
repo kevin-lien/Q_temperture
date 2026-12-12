@@ -110,6 +110,98 @@ class Teacher:
         return actions
 
 
+class BudgetedTeacher:
+    """IBRL with a teacher-query budget (roadmap_ibrl_compare_harder.md C3).
+
+    One query = one teacher answer at one (raw state, goal). Answers to the most recent inputs are
+    kept, so asking again for the same input is free (the bootstrap answer at s_{t+1} cached for row t
+    is the acting query at step t+1). `queries` counts paid answers; nothing is answered past the budget.
+    """
+
+    def __init__(self, teacher, budget, cache_size=256):
+        if budget is None or budget < 0:
+            raise ValueError('BudgetedTeacher needs a nonnegative budget')
+        self.teacher, self.budget, self.queries = teacher, int(budget), 0
+        self.obs_dim, self.goal_dim, self.high = teacher.obs_dim, teacher.goal_dim, teacher.high
+        self.action_dim = teacher.layers[-1][0].shape[0]
+        self.meta = getattr(teacher, 'meta', {})
+        self._cache, self._cache_size = {}, int(cache_size)
+        self.exhausted_at_query = None
+
+    @property
+    def remaining(self):
+        return self.budget - self.queries
+
+    @staticmethod
+    def _key(state, goal):
+        return np.ascontiguousarray(state, dtype=np.float64).tobytes() + np.ascontiguousarray(goal, dtype=np.float64).tobytes()
+
+    def answer(self, states, goals):
+        """(actions, answered): rows in order; cached rows are free, new rows are paid until the budget ends."""
+        states, goals = np.atleast_2d(states), np.atleast_2d(goals)
+        actions = np.zeros((len(states), self.action_dim))
+        answered = np.zeros(len(states), dtype=bool)
+        missing = []
+        for i in range(len(states)):
+            key = self._key(states[i], goals[i])
+            if key in self._cache:
+                actions[i], answered[i] = self._cache[key], True
+            elif len(missing) < self.remaining:
+                missing.append((i, key))
+        if missing:
+            rows = [i for i, _ in missing]
+            paid = self.teacher.actions(states[rows], goals[rows])
+            for (i, key), a in zip(missing, paid):
+                actions[i], answered[i] = a, True
+                self._cache[key] = a
+                if len(self._cache) > self._cache_size:
+                    self._cache.pop(next(iter(self._cache)))
+            self.queries += len(missing)
+            if self.remaining <= 0 and self.exhausted_at_query is None:
+                self.exhausted_at_query = self.queries
+        return actions, answered
+
+    def can_answer(self, states, goals):
+        """True if every row is cached or affordable (no query is spent)."""
+        states, goals = np.atleast_2d(states), np.atleast_2d(goals)
+        new = sum(self._key(s, g) not in self._cache for s, g in zip(states, goals))
+        return new <= self.remaining
+
+    def query(self, states, goals):
+        actions, answered = self.answer(states, goals)
+        if not answered.all():
+            raise QueryBudgetExceeded('Teacher query budget exhausted')
+        return actions
+
+    def actions(self, states, goals):
+        raise RuntimeError('With a query budget every teacher answer must be paid (use answer/query)')
+
+
+class BootCache:
+    """Fills Replay.boot_action/boot_valid for rows inserted since the last call (paid through the budget)."""
+
+    def __init__(self, teacher):
+        self.teacher = teacher
+        self.filled = 0          # replay.next_id already handled
+        self.rows_answered = 0
+        self.rows_unanswered = 0
+        self.queries_paid = 0
+
+    def fill(self, replay):
+        new = replay.next_id - self.filled
+        if new <= 0:
+            return
+        index = replay.recent_indices(new)
+        before = self.teacher.queries
+        actions, answered = self.teacher.answer(replay.arrays['next_state'][index], replay.arrays['goal'][index])
+        self.queries_paid += self.teacher.queries - before
+        replay.arrays['boot_action'][index[answered]] = actions[answered]
+        replay.arrays['boot_valid'][index] = answered
+        self.rows_answered += int(answered.sum())
+        self.rows_unanswered += int((~answered).sum())
+        self.filled = replay.next_id
+
+
 def evaluate_teacher(teacher, env, episodes, seed, threshold):
     """Same resets for every teacher. Separates real pushes from already-solved goals."""
     success, solved_at_reset, moved = [], [], []

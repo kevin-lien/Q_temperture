@@ -1,6 +1,10 @@
-"""FetchPush: E1 reproduction check and E1 vs IBRL (roadmap/roadmap_ibrl_compare.md Part B §B5). Reads only.
+"""E1 vs IBRL on Fetch tasks (roadmap/roadmap_ibrl_compare.md Part B §B5, roadmap_ibrl_compare_harder.md). Reads only.
 
-  scripts/run_fetchpush_ibrl_compare.sh results [--root <run root>] [--out <dir>] [--steps 500000] [--seeds 0,1,2]
+  scripts/run_fetchpush_ibrl_compare.sh results [--teacher teachers/<name>.npz] [--seeds 0,1,2]
+  (the wrapper fills --root, --out, --steps, --reference and --title from the teacher)
+
+--reference exp3-medium adds the E1 reproduction check against Exp 3 (FetchPush, medium teacher, 500k);
+other tasks/teachers use --reference none.
 
 Writes summary.md, summary.json and fig_compare.png. Metrics are the Exp 3 ones
 (experiments/exp3_results.py: trailing-5 thresholds, censored at the run length / N^T_end).
@@ -20,7 +24,10 @@ from exp3_results import EVAL_EVERY, load_run, plt, run_metrics, trailing5  # no
 
 ARMS = [('E1', 'E1 EMA linear p0=0.6 (ours)', '#2ca02c'),
         ('IH', 'IBRL hard', '#d62728'),
-        ('IS', 'IBRL soft (T=0.2)', '#ff7f0e')]
+        ('IS', 'IBRL soft (T=0.2)', '#ff7f0e'),
+        ('IHB', 'IBRL hard, E1 query budget', '#9467bd'),
+        ('ISB', 'IBRL soft, E1 query budget', '#8c564b'),
+        ('A0', 'Learner only (no teacher)', '#7f7f7f')]
 EXP3_PER_SEED = ROOT / 'assets/exp3/medium/per_seed.csv'
 CHECK_KEYS = [('average', 'Average success', 1), ('steps50', 'Steps to 50% (k)', 1e3),
               ('steps90', 'Steps to 90% (k)', 1e3), ('nt90', 'N^T to 90% (k)', 1e3), ('nt_end', 'N^T total (k)', 1e3)]
@@ -44,7 +51,14 @@ def extras(folder, steps):
     return {'grid': np.array(grid), 'teacher_fraction': get('exec/teacher_fraction'), 'p': get('exec/p'),
             'boot_window': get('train/boot_teacher_fraction'),
             'boot_total': get('exec/boot_teacher_fraction_total'),
-            'queries': get('exec/teacher_queries'), 'boot_queries': get('exec/teacher_boot_queries')}
+            'queries': get('exec/teacher_queries'), 'boot_queries': get('exec/teacher_boot_queries'),
+            'budget_remaining': get('exec/teacher_budget_remaining')}
+
+
+def budget_spent_at(extra):
+    """First evaluation step with no teacher-query budget left (None: unbudgeted or never spent)."""
+    spent = np.flatnonzero(extra['budget_remaining'] <= 0)
+    return float(extra['grid'][spent[0]]) if len(spent) else None
 
 
 def exp3_reference():
@@ -70,7 +84,11 @@ def main():
     parser.add_argument('--out', default=str(ROOT / 'assets/ibrl_compare/fetchpush'))
     parser.add_argument('--steps', type=int, default=500000)
     parser.add_argument('--seeds', default='0,1,2', help='Comma-separated; seeds with a missing/incomplete run are skipped')
+    parser.add_argument('--reference', choices=('exp3-medium', 'none'), default='exp3-medium',
+                        help='exp3-medium: E1 reproduction check against Exp 3 (FetchPush, medium teacher, 500k)')
+    parser.add_argument('--title', default='FetchPush, medium teacher (54%)')
     args = parser.parse_args()
+    check = args.reference == 'exp3-medium' and args.steps == 500000
     root, out = Path(args.root), Path(args.out)
     out.mkdir(parents=True, exist_ok=True)
     seeds = [int(x) for x in args.seeds.split(',') if x.strip()]
@@ -81,18 +99,19 @@ def main():
             folder = root / '{}-s{}'.format(arm, seed)
             run = load_run(folder, args.steps) if folder.exists() else None
             if run is None:
-                print('skip {} seed {} (missing or incomplete up to {} steps)'.format(arm, seed, args.steps))
+                if folder.exists() or arm in ('E1', 'IH', 'IS'):
+                    print('skip {} seed {} (missing or incomplete up to {} steps)'.format(arm, seed, args.steps))
                 continue
             runs.setdefault(arm, {})[seed] = {'run': run, 'metrics': run_metrics(run, args.steps),
                                               'extra': extras(folder, args.steps)}
     used = sorted({s for per in runs.values() for s in per})
-    md = ['# FetchPush: E1 reproduction and E1 vs IBRL (seeds {})'.format(', '.join(map(str, used))), '',
+    md = ['# {}: E1 vs IBRL (seeds {})'.format(args.title, ', '.join(map(str, used))), '',
           'Run root: `{}`. Length: {:,} steps. Metrics as in Exp 3 (trailing-5 thresholds; unreached = censored '
           'at the run length / N^T_end). N^T = steps the teacher executed. Mean ± sample SD over seeds.'.format(
               root, args.steps), '']
-    summary = {'root': str(root), 'steps': args.steps, 'seeds': used, 'arms': {}}
+    summary = {'root': str(root), 'title': args.title, 'steps': args.steps, 'seeds': used, 'arms': {}}
 
-    if 'E1' in runs and args.steps == 500000:
+    if 'E1' in runs and check:
         ref = exp3_reference()
         e1 = runs['E1']
         md += ['## Reproduction check: E1 here vs Exp 3 E1 (medium teacher, 5 seeds)', '',
@@ -120,8 +139,8 @@ def main():
 
     md += ['## E1 vs IBRL', '',
            '| Arm | n | Average | Last 5 | Steps to 50% (k) | Steps to 90% (k) | Reached 90% | N^T to 90% (k) | '
-           'N^T total (k) | Teacher share | Teacher queries, acting (k) | Teacher queries, TD target (M) | '
-           'TD target picks teacher |', '|---|---|---|---|---|---|---|---|---|---|---|---|---|']
+           'N^T total (k) | Teacher share | Teacher queries (k) | TD-target teacher answers (M) | '
+           'TD target picks teacher | Budget spent at (k steps) |', '|---|---|---|---|---|---|---|---|---|---|---|---|---|---|']
     for arm, label, color in ARMS:
         if arm not in runs:
             continue
@@ -129,14 +148,23 @@ def main():
         col = lambda k: [per[s]['metrics'][k] for s in sorted(per)]
         last = lambda k: [per[s]['extra'][k][-1] if np.isfinite(per[s]['extra'][k]).any() else 0.0 for s in sorted(per)]
         bf = [per[s]['extra']['boot_total'][-1] for s in sorted(per) if np.isfinite(per[s]['extra']['boot_total']).any()]
-        md.append('| {} | {} | {} | {} | {} | {} | {}/{} | {} | {} | {} | {} | {} | {} |'.format(
+        spent = [budget_spent_at(per[s]['extra']) for s in sorted(per)]
+        budgeted = any(np.isfinite(per[s]['extra']['budget_remaining']).any() for s in sorted(per))
+        spent_cell = ('-' if not budgeted else
+                      ', '.join('never' if x is None else '{:.0f}'.format(x / 1e3) for x in spent))
+        md.append('| {} | {} | {} | {} | {} | {} | {}/{} | {} | {} | {} | {} | {} | {} | {} |'.format(
             label, len(per), fmt_ms(col('average'), 1, 3), fmt_ms(col('last5'), 1, 3), fmt_ms(col('steps50'), 1e3, 0),
             fmt_ms(col('steps90'), 1e3, 0), sum(col('reached90')), len(per), fmt_ms(col('nt90'), 1e3, 1),
             fmt_ms(col('nt_end'), 1e3, 1), fmt_ms(np.array(col('teacher_fraction')) * 100, 1, 1) + '%',
             fmt_ms(last('queries'), 1e3, 1), fmt_ms(last('boot_queries'), 1e6, 2),
-            '-' if not bf else fmt_ms(np.array(bf) * 100, 1, 1) + '%'))
+            '-' if not bf else fmt_ms(np.array(bf) * 100, 1, 1) + '%', spent_cell))
         summary['arms'][arm] = {'per_seed': {s: per[s]['metrics'] for s in sorted(per)},
-                                'teacher_queries_acting': last('queries'), 'teacher_queries_td_target': last('boot_queries')}
+                                'teacher_queries': last('queries'), 'teacher_answers_td_target': last('boot_queries'),
+                                'budget_spent_at': spent if budgeted else None}
+    md += ['', 'Teacher queries = `exec/teacher_queries`: acting queries for E1/IH/IS (E1 asks only when the '
+           'teacher executes); for the budgeted arms (IHB/ISB) every paid answer, acting and TD target, each '
+           '(state, goal) paid once. TD-target teacher answers: per sampled batch row for IH/IS (not deduplicated), '
+           'paid answers for IHB/ISB.']
     if 'E1' in runs:
         md += ['', '### Paired by seed (E1 − IBRL)', '',
                '| Comparison | seeds | Steps to 90% (k), per seed | E1 faster in | N^T to 90% (k), per seed | E1 uses less teacher in |',
@@ -176,7 +204,7 @@ def main():
             if np.isfinite(e['boot_window']).any():
                 ax[3].plot(e['grid'] / 1e3, e['boot_window'], color=color, lw=1.0, alpha=0.7,
                            label=label if s == sorted(per)[0] else None)
-    if args.steps == 500000:
+    if check:
         ref = exp3_reference()
         for key, y in (('steps50', 0.5), ('steps90', 0.9)):
             ax[0].errorbar(ref[key]['mean'] / 1e3, y, xerr=2 * ref[key]['sd'] / 1e3, fmt='kD', ms=5, capsize=4,
@@ -194,6 +222,7 @@ def main():
     for a in ax:
         a.grid(alpha=0.3)
         a.legend(fontsize=8)
+    fig.suptitle(args.title, fontsize=12)
     fig.tight_layout()
     fig.savefig(out / 'fig_compare.png', dpi=130)
     print('\n'.join(md))

@@ -65,7 +65,11 @@ class Agent(nn.Module):
         raw=replay.sample(c['online'],c['replacement'])
         online=tensor_batch(raw,normalizer,self.device)
         boot=getattr(self,'bootstrap',None)
-        if boot is not None:
+        if boot is not None and boot.get('cache'):
+            # Query budget: the answer paid for this row at insertion (Replay.boot_action), if any.
+            online['teacher_next_action']=torch.as_tensor(raw['boot_action'],dtype=torch.float32,device=self.device)
+            online['teacher_valid']=torch.as_tensor(raw['boot_valid'],dtype=torch.bool,device=self.device)
+        elif boot is not None:
             # IBRL bootstrap proposal: teacher action at the RAW next state and this row's goal
             # (the HER-relabelled goal for HER rows). Not counted as an executed-step query.
             online['teacher_next_action']=torch.as_tensor(boot['teacher'].actions(raw['next_state'],raw['goal']),
@@ -75,6 +79,8 @@ class Agent(nn.Module):
         if c['demo'] and demos is not None:
             other=demos.sample(c['demo'],c['replacement'])
             demo=tensor_batch(other,normalizer,self.device)
+            if boot is not None and boot.get('cache'):
+                raise ValueError('The teacher-query budget is defined without fixed demonstrations')
             if boot is not None:
                 demo['teacher_next_action']=torch.as_tensor(boot['teacher'].actions(other['next_state'],other['goal']),
                                                             dtype=torch.float32,device=self.device)

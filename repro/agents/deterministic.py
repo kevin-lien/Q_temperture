@@ -45,7 +45,7 @@ class DeterministicAgent(Agent):
         self.boot_rows=0
         self.last_boot_fraction=0.0
 
-    def set_bootstrap(self,rule,teacher,temperature=0.2,seed=0):
+    def set_bootstrap(self,rule,teacher,temperature=0.2,seed=0,cache=False):
         """rule 'hard': TD target uses argmax of min-twin target Q over {target actor, teacher};
         'soft': picks the teacher with probability sigmoid((Q_T - Q_RL) / temperature)."""
         if rule in (None,'none'):
@@ -59,9 +59,18 @@ class DeterministicAgent(Agent):
             raise ValueError('bootstrap temperature must be positive')
         generator=torch.Generator(device=self.device)
         generator.manual_seed(20261212+int(seed)*7919)
-        self.bootstrap={'rule':rule,'teacher':teacher,'temperature':float(temperature),'generator':generator}
+        # cache=True: teacher answers come from Replay.boot_action/boot_valid, paid once per row through a
+        # repro.teacher.BudgetedTeacher (roadmap_ibrl_compare_harder.md C3); rows without one use the TD3 target.
+        self.bootstrap={'rule':rule,'teacher':teacher,'temperature':float(temperature),'generator':generator,
+                        'cache':bool(cache)}
 
     def boot_metrics(self):
+        if self.bootstrap is not None and self.bootstrap['cache']:
+            cache=getattr(self,'boot_cache',None)
+            return {'exec/boot_teacher_fraction_total':self.boot_teacher_rows/max(self.boot_rows,1),
+                    'exec/teacher_boot_queries':float(cache.queries_paid if cache else 0),
+                    'exec/boot_rows_answered':float(cache.rows_answered if cache else 0),
+                    'exec/boot_rows_unanswered':float(cache.rows_unanswered if cache else 0)}
         return {'exec/boot_teacher_fraction_total':self.boot_teacher_rows/max(self.boot_rows,1),
                 'exec/teacher_boot_queries':float(self.boot_rows)}
 
@@ -114,6 +123,8 @@ class DeterministicAgent(Agent):
                 else:
                     prob=torch.sigmoid(((q_teacher-q_next)/b['temperature']).clamp(-50,50))
                     use=torch.rand(prob.shape,generator=b['generator'],device=prob.device)<prob
+                if 'teacher_valid' in batch:
+                    use=use&batch['teacher_valid']
                 q_next=torch.where(use,q_teacher,q_next)
                 n_use=int(use.sum().item())
                 self.boot_teacher_rows+=n_use

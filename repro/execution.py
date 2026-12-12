@@ -186,6 +186,7 @@ class ActionSelector:
         self.probability, self.temperature = probability, temperature
         self.rng = np.random.default_rng([20261208, seed])
         self.total = self.teacher_total = 0
+        self.budget_skipped = 0  # steps where a spent teacher-query budget left the learner alone
         self._window = []
         self.lazy = bool(lazy) or mode in ADAPTIVE_MODES
         if self.lazy and mode in ('hard', 'soft'):
@@ -267,6 +268,14 @@ class ActionSelector:
                 raise ValueError('Lazy random mode does not imitate')
             use = self.rng.random(n) < self.probability  # Same draws as the eager random mode.
             return self._execute(use, states, goals, learner_actions)
+        if (self.mode in ('hard', 'soft') and hasattr(self.teacher, 'can_answer')
+                and not self.teacher.can_answer(states, goals)):
+            # Teacher-query budget spent (roadmap_ibrl_compare_harder.md C3): the learner acts alone.
+            self.total += n
+            self.budget_skipped += n
+            nan = np.full(n, np.nan)
+            self._window.append(np.stack([np.zeros(n), nan, nan, nan]))
+            return learner_actions
         teacher_actions = self.teacher.query(states, goals)
         if self.labels is not None:
             self.labels.add(states, goals, teacher_actions)
@@ -410,8 +419,15 @@ class ActionSelector:
             self._rates = []
             return {k: v for k, v in values.items() if np.isfinite(v)}
         if self._window:
-            means = np.concatenate(self._window, axis=1).mean(axis=1)
-            values.update(zip(('exec/teacher_fraction', 'exec/q_gap_mean', 'exec/q_gap_abs_mean',
-                               'exec/q_gap_positive_fraction'), map(float, means)))
+            window = np.concatenate(self._window, axis=1)
+            values['exec/teacher_fraction'] = float(window[0].mean())
+            gaps = window[1:, np.isfinite(window[1])]  # budget-skipped steps have no Q gap
+            if gaps.shape[1]:
+                values.update(zip(('exec/q_gap_mean', 'exec/q_gap_abs_mean', 'exec/q_gap_positive_fraction'),
+                                  map(float, gaps.mean(axis=1))))
             self._window = []
+        if hasattr(self.teacher, 'can_answer'):
+            values.update({'exec/teacher_budget': self.teacher.budget,
+                           'exec/teacher_budget_remaining': self.teacher.remaining,
+                           'exec/teacher_budget_skipped_steps': self.budget_skipped})
         return values

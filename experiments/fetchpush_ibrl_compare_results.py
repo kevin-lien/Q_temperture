@@ -38,6 +38,19 @@ def smooth(y):
     return trailing5(y) if len(y) >= 5 else np.full(len(y), np.nan)
 
 
+def band(ax, x, ys, color, label):
+    """Mean over seeds (rows) as a line, ± sample SD as a band (one seed: line only)."""
+    with np.errstate(all='ignore'):
+        import warnings
+        with warnings.catch_warnings():
+            warnings.simplefilter('ignore', RuntimeWarning)
+            mean = np.nanmean(ys, axis=0)
+            ax.plot(x, mean, color=color, lw=2, label='{} (n={})'.format(label, len(ys)))
+            if len(ys) > 1:
+                sd = np.nanstd(ys, axis=0, ddof=1)
+                ax.fill_between(x, mean - sd, mean + sd, color=color, alpha=0.15)
+
+
 def extras(folder, steps):
     """Per-eval-row extras: teacher fraction, TD-target teacher fraction, query counters."""
     rows = {}
@@ -224,16 +237,14 @@ def main():
         if len(per) > 1:
             sd = np.nanstd(ys, axis=0, ddof=1)
             ax[0].fill_between(grid, mean - sd, mean + sd, color=color, alpha=0.15)
-        for s in sorted(per):
-            run = per[s]['run']
-            ax[1].plot(run['nt'] / 1e3, smooth(run['y']), color=color, lw=1.4, alpha=0.8,
-                       label=label if s == sorted(per)[0] else None)
-            e = per[s]['extra']
-            ax[2].plot(e['grid'] / 1e3, e['teacher_fraction'], color=color, lw=1.0, alpha=0.7,
-                       label=label if s == sorted(per)[0] else None)
-            if np.isfinite(e['boot_window']).any():
-                ax[3].plot(e['grid'] / 1e3, e['boot_window'], color=color, lw=1.0, alpha=0.7,
-                           label=label if s == sorted(per)[0] else None)
+        # Success vs N^T: at each evaluation step, mean N^T over seeds (x) and mean ± SD success (y).
+        nts = np.array([per[s]['run']['nt'] for s in sorted(per)]) / 1e3
+        band(ax[1], np.nanmean(nts, axis=0), ys, color, label)
+        egrid = per[sorted(per)[0]]['extra']['grid'] / 1e3
+        band(ax[2], egrid, np.array([per[s]['extra']['teacher_fraction'] for s in sorted(per)]), color, label)
+        boots = np.array([per[s]['extra']['boot_window'] for s in sorted(per)])
+        if np.isfinite(boots).any():
+            band(ax[3], egrid, boots, color, label)
     if check:
         ref = exp3_reference()
         for key, y in (('steps50', 0.5), ('steps90', 0.9)):
@@ -244,11 +255,11 @@ def main():
     ax[0].set(xlabel='Training steps (k)', ylabel='Learner-only success (trailing-5)', ylim=(-0.02, 1.02),
               title='Success vs training steps (mean ± SD over seeds)')
     ax[1].set(xlabel='Teacher-executed steps N^T (k)', ylabel='Success (trailing-5)', ylim=(-0.02, 1.02),
-              title='Success vs teacher budget (one line per seed)')
+              title='Success vs teacher budget (mean ± SD over seeds)')
     ax[2].set(xlabel='Training steps (k)', ylabel='Fraction of steps the teacher executed', ylim=(-0.02, 1.02),
-              title='Teacher execution fraction (per seed)')
+              title='Teacher execution fraction (mean ± SD)')
     ax[3].set(xlabel='Training steps (k)', ylabel='Fraction of TD targets using the teacher action',
-              ylim=(-0.02, 1.02), title='IBRL bootstrap: TD target picks teacher (per seed)')
+              ylim=(-0.02, 1.02), title='IBRL bootstrap: TD target picks teacher (mean ± SD)')
     for a in ax:
         a.grid(alpha=0.3)
         a.legend(fontsize=8)
@@ -272,13 +283,11 @@ def main():
             ys = np.array([smooth(per[s]['run']['y']) for s in sorted(per)])
             ax[0].plot(per[sorted(per)[0]]['run']['grid'] / 1e3, np.nanmean(ys, axis=0), color=color, lw=1.2,
                        ls='--', label='{}: learner only'.format(label))
-            for s in sorted(per):
-                ax[1].plot(grid, per[s]['extra']['assisted_teacher'], color=color, lw=1.0, alpha=0.7,
-                           label=label if s == sorted(per)[0] else None)
+            band(ax[1], grid, np.array([per[s]['extra']['assisted_teacher'] for s in sorted(per)]), color, label)
         ax[0].set(xlabel='Training steps (k)', ylabel='Success (trailing-5)', ylim=(-0.02, 1.02),
                   title='Student + teacher (solid) vs learner only (dashed), mean ± SD')
         ax[1].set(xlabel='Training steps (k)', ylabel='Fraction of evaluation steps', ylim=(-0.02, 1.02),
-                  title='Teacher share in the student + teacher evaluation')
+                  title='Teacher share in the student + teacher evaluation (mean ± SD)')
         for a in ax:
             a.grid(alpha=0.3)
             a.legend(fontsize=8)

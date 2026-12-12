@@ -27,6 +27,8 @@ NEW_ARMS = [
     ("e3", "EMA square", "#bcbd22", "-"),
     ("rlpd", "RLPD (demos offline)", "#1f77b4", "-"),
     ("r50", "Random 50% (anchor)", "#7f7f7f", "-"),
+    ("d_e1_hboot_nf", "E1-QB: EMA + hard bootstrap, noise-free probes", "#006d2c", "-"),
+    ("d_e1_lboot", "E1 + lazy bootstrap (no extra query)", "#9467bd", "--"),
 ]
 EXP2_ARMS = [
     ("bc", "Exp 2 Live Q-filter BC", "#9467bd", ":"),

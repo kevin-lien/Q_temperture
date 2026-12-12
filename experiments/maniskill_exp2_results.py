@@ -3,7 +3,10 @@ from __future__ import annotations
 
 import argparse
 import json
+import os
 from pathlib import Path
+
+ROOT = Path(__file__).resolve().parents[1]
 
 import matplotlib
 matplotlib.use("Agg")
@@ -65,7 +68,7 @@ def main() -> None:
     parser = argparse.ArgumentParser(description=__doc__)
     parser.add_argument(
         "--run-root",
-        default="/tmp2/ronaldou/Q_temperture/artifacts/maniskill-stackcube/exp2-nodemo-5m",
+        default=str(Path(os.environ.get("SPRED_OUTPUT_ROOT", str(ROOT / "artifacts"))) / "maniskill-stackcube" / "exp2-nodemo-5m"),
     )
     parser.add_argument("--seeds", default="0,1,2")
     parser.add_argument("--max-steps", type=int, default=None)

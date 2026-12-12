@@ -4,22 +4,26 @@
 #   2. Launch ManiSkill3 StackCube-v1 sparse-reward Exp 2 with teacher_18pct.pt:
 #      6 arms (rand30, rand50, rand70, soft, hard, bc) x 5 seeds (0..4) x 3M steps (K=2 on GPU 1).
 set -euo pipefail
-ROOT="/home/ronaldou/Q_temperture"
+# Paths: set ROOT / MANISKILL_PYTHON / SPRED_OUTPUT_ROOT in .env or the environment.
+ROOT="${ROOT:-$(cd "$(dirname "$0")/.." && pwd)}"
 cd "$ROOT"
 
-set -a
-source "$ROOT/.env"
-set +a
+if [[ -f "$ROOT/.env" ]]; then
+  set -a
+  source "$ROOT/.env"
+  set +a
+fi
+OUT_ROOT="${SPRED_OUTPUT_ROOT:-$ROOT/artifacts}"
 
 export CUDA_VISIBLE_DEVICES="${SPRED_GPU_UUID}"
 export OMP_NUM_THREADS=1
 export MKL_NUM_THREADS=1
 export OPENBLAS_NUM_THREADS=1
 
-MS_PY="/tmp2/ronaldou/Q_temperture/environments/maniskill3/bin/python"
-TEACHER_DIR="/tmp2/ronaldou/Q_temperture/artifacts/maniskill-stackcube/teachers"
+MS_PY="${MANISKILL_PYTHON:-python}"
+TEACHER_DIR="${OUT_ROOT}/maniskill-stackcube/teachers"
 TEACHER_PT="${TEACHER_DIR}/teacher_18pct.pt"
-RUN_ROOT="/tmp2/ronaldou/Q_temperture/artifacts/maniskill-stackcube/exp2-nodemo-sparse-weak-3m"
+RUN_ROOT="${OUT_ROOT}/maniskill-stackcube/exp2-nodemo-sparse-weak-3m"
 mkdir -p "$TEACHER_DIR" "$RUN_ROOT"
 
 if [[ ! -f "$TEACHER_PT" ]]; then

@@ -180,7 +180,7 @@ def main() -> None:
         project=os.environ.get("WANDB_PROJECT", "RL-finalproject"),
         entity=os.environ.get("WANDB_ENTITY", "Brasil_volleyball"),
         mode=os.environ.get("WANDB_MODE", "online"),
-        dir=os.environ.get("WANDB_DIR", "/tmp2/ronaldou/Q_temperture/artifacts/wandb"),
+        dir=os.environ.get("WANDB_DIR", str(Path(os.environ.get("SPRED_OUTPUT_ROOT", str(ROOT / "artifacts"))) / "wandb")),
         group=args.wandb_group,
         job_type="train",
         name=f"{args.label} s{args.seed}",

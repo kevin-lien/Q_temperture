@@ -29,6 +29,10 @@ NEW_ARMS = [
     ("r50", "Random 50% (anchor)", "#7f7f7f", "-"),
     ("d_e1_hboot_nf", "E1-QB: EMA + hard bootstrap, noise-free probes", "#006d2c", "-"),
     ("d_e1_lboot", "E1 + lazy bootstrap (no extra query)", "#9467bd", "--"),
+    ("e1_k1", "E1 EMA linear p0=0.6 (ours)", "#2ca02c", "-"),
+    ("qs_k1", "Q-filter (soft, T=0.2)", "#ff7f0e", "-"),
+    ("lqbc", "Live Q-filter BC", "#9467bd", "-"),
+    ("qh_k1", "Q-filter (hard)", "#d62728", "-"),
 ]
 EXP2_ARMS = [
     ("bc", "Exp 2 Live Q-filter BC", "#9467bd", ":"),

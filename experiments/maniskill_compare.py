@@ -72,6 +72,9 @@ ARMS = {
     "qs_k10": ("Q-filter (soft, T=0.2), segment 10", "soft", ["--temperature", "0.2", "--bootstrap", "none", "--segment", "10"]),
     "qs_mix": ("Q-filter (soft, T=0.2), segment mix 1-10", "soft",
                ["--temperature", "0.2", "--bootstrap", "none", "--segment", "mix"]),
+    # C5 (roadmap_ibrl_compare_harder.md §9): Live Q-filter BC = the "bc" arm of exp2_stackcube_weak.md
+    # (learner executes, lambda1 = lambda2 = 1, BC on live teacher labels kept only where Q(teacher) > Q(student)).
+    "lqbc": ("Live Q-filter BC (lambda1 = lambda2 = 1)", "learner", ["--imitate", "--lambda1", "1.0", "--lambda2", "1.0"]),
     "d_e1_sboot": ("EMA linear + IBRL soft bootstrap", "ema", ["--p0", "0.6", "--ema-form", "linear", "--bootstrap", "soft", "--temperature", "0.2"]),
     "d_e1_lboot": ("EMA linear + lazy bootstrap (no extra query)", "ema", ["--p0", "0.6", "--ema-form", "linear", "--bootstrap", "lazy"]),
     "d_e1_hboot_nf": ("EMA linear + hard bootstrap, noise-free probes", "ema",
@@ -79,6 +82,7 @@ ARMS = {
     "d_e1_lboot_nf": ("EMA linear + lazy bootstrap, noise-free probes", "ema",
                       ["--p0", "0.6", "--ema-form", "linear", "--bootstrap", "lazy", "--probe-noise-free"]),
 }
+C5_ARMS = ("qs_k1", "lqbc", "e1_k1")
 C4_WEAK_ARMS = ("e1_k1", "e1_k10", "e1_mix", "qh_k1", "qh_k10", "qh_mix", "qs_k1", "qs_k10", "qs_mix")
 C4_ARMS = ("e1_k1", "ibrl_hard_k1", "e1_k10", "e1_mix", "ibrl_hard_k10", "ibrl_hard_mix")
 DEFAULT_ARMS = ("ibrl_hard", "ibrl_soft", "e1", "rlpd")

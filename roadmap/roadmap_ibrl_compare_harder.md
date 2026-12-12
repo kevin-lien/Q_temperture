@@ -32,7 +32,7 @@ E1 在 StackCube 輸的原因（Part A 的分析）：
 | **C1（主要的「更難任務」）** | **FetchPickAndPlace-v2**，SPReD-E 訓練的老師（取成功率約 50% 的快照），其他設定和 Part B 完全相同 | 比 FetchPush 難很多（SPReD 論文 1M 步：TD3 0.08、Q-filter 0.61、SPReD-E 0.89），學生一開始一定要靠老師；學會後老師就沒用了，E1 會撤掉，IBRL 會一直用 | 需要抓起來再移動，和 StackCube 一樣怕「每步擲硬幣」打斷動作。E1 可能反而輸 | config、訓練老師、挑快照 | 老師約 1.5 小時；9 個 run × 1M 步約 1.5–2 小時 |
 | **C2（便宜，馬上能跑）** | FetchPush ＋ **弱老師**（`teachers/weak.npz`，18%） | 老師很差時，IBRL 前期 Q 還不準就照 Q 選、TD target 也會用到老師的爛動作；E1 用學生自己的成功率決定，學生一超過老師就撤掉 | Q-filter 也可能把爛的老師動作擋掉，差距不一定大 | 無（老師已有） | 9 個 run × 50 萬步約 1 小時 |
 | **C3（老師很貴時的公平比較）** | FetchPush，**IBRL 和 E1 給同樣的老師詢問預算**（例如 E1 實際用的 74k 次）；IBRL 用完預算後只剩學生 | 實際上老師常常很貴（人、大型 VLA/LLM 策略、遠端 API）。IBRL 每一步都問、每次更新又問 2,048 次；E1 只在老師執行時才問。同預算下 IBRL 很快就用完 | 這個比較本來就對 E1 有利，報告時要寫明是「以老師詢問次數為成本」的比較 | IBRL 加詢問預算（約 20 行）；預算用完時 bootstrap 和執行都退回學生 | 6 個 run × 50 萬步約 1 小時 |
-| C5（之後再考慮；原本叫 C4，2026-12-12 改名） | 老師和環境不一致：老師在預設的 FetchPush 訓練，學生的環境物體較重或摩擦力不同 | 老師前期有用、後期是錯的；IBRL 一直用老師（執行 30–40%，TD target 也用），可能卡住；E1 會撤掉 | 要改 MuJoCo 的物理參數；Q-filter 可能擋掉 | 中 | 中 |
+| C6（之後再考慮；原本叫 C4，後來叫 C5，2026-12-12 改名） | 老師和環境不一致：老師在預設的 FetchPush 訓練，學生的環境物體較重或摩擦力不同 | 老師前期有用、後期是錯的；IBRL 一直用老師（執行 30–40%，TD target 也用），可能卡住；E1 會撤掉 | 要改 MuJoCo 的物理參數；Q-filter 可能擋掉 | 中 | 中 |
 
 不建議現在做的：
 - **FetchSlide**：最好的方法也只有 0.24，老師會很弱，訊號太少。
@@ -294,3 +294,57 @@ FetchPush 上 Exp 3 已經比過段落長度（都是 5 個 seed）：固定 60%
 - StackCube 的 E1 探測 episode 帶 20% 隨機動作（Part A 的已知問題），這次不改，才能和 Part A 比；所以 StackCube 的 E1 p 可能降不下去，段落的效果要在同一個 E1 規則裡比（k1 vs k10 vs mix），不要只看 E1 對 IBRL。
 - 段落只改「誰執行」，不改學習（TD target、更新頻率都相同）。
 - 每個任務 3 個 seed。
+
+## 9. C5：Q-filter soft vs Live Q-filter BC vs E1（StackCube 弱老師，k = 1）
+
+> 狀態（2026-12-12 22:30）：使用者要求；程式和 smoke 檢查寫好後，smoke 和正式實驗接連在 GPU 1 上跑（detached，SSH 關掉也會繼續）。**尚未完成**，跑完會補結果。
+
+### 9.1 問題
+
+在 `roadmap/exp2_stackcube_weak.md` 的弱老師（13.9%）StackCube 上，三種用老師的方式誰最好：
+- **Q-filter soft（T = 0.2）**：每一步用 critic 比較老師和學生的動作，用 sigmoid 機率決定誰執行（不加 IBRL bootstrap）。隊友結果：最後 0.770 ± 0.078，一直執行老師約 40%。
+- **Live Q-filter BC**：永遠由學生執行；每一步問老師，把（狀態, 老師動作）放進標籤 buffer，actor loss ＝ RL 項 ＋ BC 項（λ1 = λ2 = 1），BC 只用 Q(老師) > Q(學生) 的標籤。隊友結果：最後 0.953 ± 0.016，最好。
+- **E1（ours）**：EMA 排程，p0 = 0.6，每 5 個 episode 一個純學生探測，p = 0.6 ×（1 − EMA），每步擲硬幣決定老師執行。
+
+### 9.2 設定（和 `exp2_stackcube_weak.md` 相同）
+
+| 項目 | 設定 |
+|---|---|
+| 環境 | ManiSkill3 `StackCube-v1`、`pd_ee_delta_pos`、sparse reward、**不放 demo** |
+| 老師 | `teachers/stackcube_18pct.pt`（驗證 512 episode：13.9%） |
+| 長度 | 3M 步；seeds 0、1、2 |
+| 學習器 | TD3、256 個平行環境、UTD 0.125、batch 256（BC batch 128）、γ 0.9、lr 3e-4、LayerNorm critic |
+| 探索 | 高斯 0.15 ＋ 20% 隨機動作 |
+| 評估 | 每 50k 步、128 個 episode，只評估學生 |
+
+| 組（arm） | 誰執行 | 怎麼用老師 | 角色 |
+|---|---|---|---|
+| `qs_k1` | Q-filter soft T = 0.2，每步決定（段落 1） | 執行 | 對照組（隊友的 `soft`） |
+| `lqbc` | 永遠學生 | BC 標籤（Q-filter 過濾），λ1 = λ2 = 1 | 對照組（隊友的 `bc`） |
+| `e1_k1` | E1，每步決定（段落 1） | 執行，比例隨學生成功率下降 | 實驗組（ours） |
+
+`qs_k1`、`e1_k1` 和 C4 的段落 1 對照組完全相同，之後 C4 可以直接用這些 run。
+
+### 9.3 Smoke（自動檢查，過了才跑正式）
+
+3 組 × seed 0 × 102,400 步（8 個 round），run root `$MANISKILL_OUTPUT_ROOT/c5-weak-smoke`。檢查：三個 run 都 completed、有 50k 和 100k 的評估、loss 沒有 NaN、老師執行比例合理（`lqbc` = 0、`qs_k1` 在 0.2–0.7、`e1_k1` 在 0.3–0.6）、`lqbc` 有 BC loss。
+
+### 9.4 正式
+
+3 組 × 3 seeds × 3M ＝ 9 個 run，同時 3 個。實測速度：同時 3 個時每個約 1,300 steps/s，一個 run 約 38 分鐘，共約 **2 小時**（Live BC 多一個 BC batch，可能稍慢）。
+
+```bash
+# 只用 GPU 1（wrapper 拒絕 GPU 0）
+scripts/run_maniskill_compare.sh --arms qs_k1,lqbc,e1_k1 --seeds 0,1,2 --max-steps 3000000 --max-concurrent 3 \
+  --no-demos --teacher teachers/stackcube_18pct.pt --run-root $MANISKILL_OUTPUT_ROOT/c5-weak --wandb-group maniskill-c5-weak
+scripts/run_maniskill_compare.sh results --root $MANISKILL_OUTPUT_ROOT/c5-weak --seeds 0,1,2 --out assets/ibrl_compare/stackcube_c5
+```
+排程腳本：`artifacts/c5_chain.sh`（smoke → 檢查 → 正式），狀態寫在 `artifacts/c5_chain.status`；GPU 0 監看：`artifacts/gpu0_watchdog_c5.sh`（只停自己 uid 的程式，紀錄在 `artifacts/gpu-watchdog.log`，跑完自己結束）。
+
+### 9.5 判讀標準（開跑前定好）
+
+- 指標：學生成功率曲線（trailing-5）、到 0.6 和 0.9 的步數、最後 5 次評估平均、曲線平均、老師執行步數 N^T、老師詢問次數（`lqbc` 每步都問老師）。
+- **E1 贏**：E1 的最後 5 次平均比另一組高 0.05 以上，或到 0.6 的步數少 20% 以上，3 個 seed 裡至少 2 個成立。
+- 檢查：`qs_k1`、`lqbc` 應該接近隊友的結果（0.770 ± 0.078、0.953 ± 0.016；隊友 5 seeds，這裡 3 seeds）。
+- 注意：Live BC 每一步都問老師（詢問次數 = 3M），E1 只在老師執行時問；比較時要並列「成功率」和「老師用量」。
+

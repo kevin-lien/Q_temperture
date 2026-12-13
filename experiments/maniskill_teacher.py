@@ -64,6 +64,7 @@ def main() -> None:
     parser.add_argument("--no-cudagraph", action="store_true")
     parser.add_argument("--hidden-dim", type=int, default=256)
     parser.add_argument("--no-layer-norm", action="store_true")
+    parser.add_argument("--env-id", default=DEFAULT_ENV_ID)
     parser.add_argument("--control-mode", default=DEFAULT_CONTROL_MODE)
     parser.add_argument("--reward-mode", default=DEFAULT_REWARD_MODE)
     parser.add_argument("--target-success", type=float, default=0.40)
@@ -91,7 +92,7 @@ def main() -> None:
     train_env = make_stackcube_env(
         num_envs=args.num_envs,
         seed=args.seed,
-        env_id=DEFAULT_ENV_ID,
+        env_id=args.env_id,
         control_mode=args.control_mode,
         reward_mode=args.reward_mode,
         ignore_terminations=True,
@@ -99,7 +100,7 @@ def main() -> None:
     eval_env = make_stackcube_env(
         num_envs=args.eval_envs,
         seed=args.seed + 10_000,
-        env_id=DEFAULT_ENV_ID,
+        env_id=args.env_id,
         control_mode=args.control_mode,
         reward_mode=args.reward_mode,
         ignore_terminations=True,
@@ -133,7 +134,7 @@ def main() -> None:
         name=f"stackcube-{args.tag}-s{args.seed}",
         config={
             **vars(args),
-            "env_id": DEFAULT_ENV_ID,
+            "env_id": args.env_id,
             "obs_dim": obs_dim,
             "act_dim": act_dim,
             "git_commit": git_commit(),
@@ -200,16 +201,19 @@ def main() -> None:
             sr = ev["eval/success_rate"]
             so = ev["eval/success_once"]
             ret = ev["eval/mean_return"]
+            extra = ""
+            if "eval/stage1_once" in ev:
+                extra = f" s1={ev['eval/stage1_once']:.3f} gC={ev.get('eval/graspC_once', 0.0):.3f}"
             print(
                 f"[{taipei_now()}] step={env_steps:>9,}/{args.max_steps:,} "
-                f"sr={sr:.3f} once={so:.3f} ret={ret:.2f} "
+                f"sr={sr:.3f} once={so:.3f}{extra} ret={ret:.2f} "
                 f"q={agent.last_metrics.get('train/q_mean', 0.0):.2f} "
                 f"sps={sps:.0f} avg_sps={avg_sps:.0f}",
                 flush=True,
             )
 
             meta = {
-                "env_id": DEFAULT_ENV_ID,
+                "env_id": args.env_id,
                 "control_mode": args.control_mode,
                 "reward_mode": args.reward_mode,
                 "seed": args.seed,

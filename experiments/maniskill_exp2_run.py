@@ -98,6 +98,10 @@ def main() -> None:
     parser.add_argument("--no-layer-norm", action="store_true")
     parser.add_argument("--lambda1", type=float, default=1.0)
     parser.add_argument("--lambda2", type=float, default=1.0)
+    parser.add_argument("--bc-filter-mode", choices=("qfilter", "random", "qgate"), default="qfilter")
+    parser.add_argument("--bc-accept-prob", type=float, default=0.5)
+    parser.add_argument("--bc-q-gate-eps", type=float, default=0.05)
+    parser.add_argument("--env-id", default=DEFAULT_ENV_ID)
     parser.add_argument("--control-mode", default=DEFAULT_CONTROL_MODE)
     parser.add_argument("--reward-mode", default=DEFAULT_REWARD_MODE)
     # IBRL bootstrap proposal (TD target chooses between target actor and teacher)
@@ -153,7 +157,7 @@ def main() -> None:
     train_env = make_stackcube_env(
         num_envs=args.num_envs,
         seed=args.seed,
-        env_id=DEFAULT_ENV_ID,
+        env_id=args.env_id,
         control_mode=args.control_mode,
         reward_mode=args.reward_mode,
         ignore_terminations=True,
@@ -161,7 +165,7 @@ def main() -> None:
     eval_env = make_stackcube_env(
         num_envs=args.eval_envs,
         seed=10_000 + args.seed * 100,
-        env_id=DEFAULT_ENV_ID,
+        env_id=args.env_id,
         control_mode=args.control_mode,
         reward_mode=args.reward_mode,
         ignore_terminations=True,
@@ -238,6 +242,9 @@ def main() -> None:
             lambda1=args.lambda1,
             lambda2=lambda2,
             bc_batch_size=args.bc_batch_size,
+            bc_filter_mode=args.bc_filter_mode,
+            bc_accept_prob=args.bc_accept_prob,
+            bc_q_gate_eps=args.bc_q_gate_eps,
             live_labels=labels,
             compile_updates=not args.no_cudagraph,
             bootstrap_rule=args.bootstrap,
@@ -275,7 +282,7 @@ def main() -> None:
             "offline_data_meta": offline.meta if offline is not None else None,
             "offline_rows": offline.size if offline is not None else 0,
             "use_fixed_demos": False,
-            "env_id": DEFAULT_ENV_ID,
+            "env_id": args.env_id,
             "obs_dim": obs_dim,
             "act_dim": act_dim,
             "execution_selection": selector.describe(),
@@ -290,7 +297,7 @@ def main() -> None:
         "arm": args.arm,
         "label": args.label,
         "seed": args.seed,
-        "env_id": DEFAULT_ENV_ID,
+        "env_id": args.env_id,
         "control_mode": args.control_mode,
         "reward_mode": args.reward_mode,
         "use_fixed_demos": False,
@@ -431,7 +438,7 @@ def main() -> None:
                 "seed": args.seed,
                 "train_env_steps": env_steps,
                 "final_eval_success_rate": last_eval_sr,
-                "env_id": DEFAULT_ENV_ID,
+                "env_id": args.env_id,
                 "control_mode": args.control_mode,
                 "reward_mode": args.reward_mode,
                 "wandb_url": run.url,

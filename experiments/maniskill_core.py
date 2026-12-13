@@ -10,6 +10,7 @@ from typing import Dict, Optional, Sequence, Tuple
 
 import gymnasium as gym
 import mani_skill.envs  # noqa: F401
+import experiments.maniskill_stack3cubes  # noqa: F401
 from mani_skill.vector.wrappers.gymnasium import ManiSkillVectorEnv
 import numpy as np
 import torch
@@ -78,6 +79,9 @@ def make_stackcube_env(
         ignore_terminations=ignore_terminations,
         record_metrics=True,
     )
+    from mani_skill.utils.registration import REGISTERED_ENVS
+    reg_steps = getattr(REGISTERED_ENVS.get(env_id), "max_episode_steps", None)
+    env._max_episode_steps = int(reg_steps) if reg_steps is not None else 50
     env.reset(seed=seed)
     return env
 
@@ -640,6 +644,9 @@ class TD3Agent:
         lambda1: float = 1.0,
         lambda2: float = 0.0,
         bc_batch_size: int = 128,
+        bc_filter_mode: str = "qfilter",
+        bc_accept_prob: float = 0.5,
+        bc_q_gate_eps: float = 0.05,
         live_labels: Optional[GPULabelBuffer] = None,
         compile_updates: bool = False,
         bootstrap_rule: str = "none",
@@ -680,6 +687,11 @@ class TD3Agent:
         self.lambda1 = float(lambda1)
         self.lambda2 = float(lambda2)
         self.bc_batch_size = int(bc_batch_size)
+        if bc_filter_mode not in ("qfilter", "random", "qgate"):
+            raise ValueError(f"Unknown bc_filter_mode: {bc_filter_mode}")
+        self.bc_filter_mode = bc_filter_mode
+        self.bc_accept_prob = float(bc_accept_prob)
+        self.bc_q_gate_eps = float(bc_q_gate_eps)
         self.live_labels = live_labels
 
         if self.lambda2 > 0.0 and self.live_labels is None:
@@ -817,11 +829,25 @@ class TD3Agent:
         self._polyak()
         return rl_term.detach(), rl_term.detach()
 
+    def _compute_bc_mask(
+        self, q_teacher: torch.Tensor, q_learner: torch.Tensor, q_mean: torch.Tensor
+    ) -> torch.Tensor:
+        if self.bc_filter_mode == "random":
+            return torch.rand_like(q_teacher) < self.bc_accept_prob
+        if self.bc_filter_mode == "qgate":
+            return torch.where(
+                q_mean < self.bc_q_gate_eps,
+                torch.ones_like(q_teacher, dtype=torch.bool),
+                q_teacher > q_learner,
+            )
+        return q_teacher > q_learner
+
     def _actor_bc_step_eager(
         self,
         obs: torch.Tensor,
         bc_obs: torch.Tensor,
         bc_act: torch.Tensor,
+        q_mean: torch.Tensor,
     ) -> Tuple[torch.Tensor, torch.Tensor, torch.Tensor, torch.Tensor, torch.Tensor, torch.Tensor]:
         pred_online = self.actor(obs)
         rl_term = -self.lambda1 * self.critic.q1(obs, pred_online).mean()
@@ -829,7 +855,7 @@ class TD3Agent:
         with torch.no_grad():
             q_teacher = self.critic.min_q(bc_obs, bc_act)
             q_learner = self.critic.min_q(bc_obs, pred_bc)
-            mask_bc = q_teacher > q_learner
+            mask_bc = self._compute_bc_mask(q_teacher, q_learner, q_mean)
             q_gap = q_teacher - q_learner
         bc_loss = ((pred_bc - bc_act).square().sum(dim=-1) * mask_bc.float()).mean()
         bc_term = self.lambda2 * bc_loss
@@ -916,7 +942,7 @@ class TD3Agent:
                     with torch.no_grad():
                         q_t = self.critic.min_q(bc_obs, bc_act)
                         q_l = self.critic.min_q(bc_obs, pred_bc)
-                        mask_bc = q_t > q_l
+                        mask_bc = self._compute_bc_mask(q_t, q_l, last_qm)
                         q_gap = q_t - q_l
                     bc_loss = ((pred_bc - bc_act).square().sum(dim=-1) * mask_bc.float()).mean()
                     bc_term = self.lambda2 * bc_loss
@@ -1086,7 +1112,7 @@ class TD3Agent:
                     with torch.no_grad():
                         q_teacher = self.critic.min_q(bc_obs, bc_act)
                         q_learner = self.critic.min_q(bc_obs, pred_bc)
-                        mask_bc = q_teacher > q_learner
+                        mask_bc = self._compute_bc_mask(q_teacher, q_learner, q_mean)
                         q_gap = q_teacher - q_learner
                     bc_loss = ((pred_bc - bc_act).square().sum(dim=-1) * mask_bc.float()).mean()
                     bc_term = self.lambda2 * bc_loss
@@ -1134,7 +1160,7 @@ class TD3Agent:
                     assert self.live_labels is not None
                     bc_obs, bc_act = self.live_labels.sample(self.bc_batch_size)
                     actor_loss, rl_term, bc_loss, bc_term, accepted_t, q_gap_t = self._actor_bc_step_eager(
-                        obs, bc_obs, bc_act
+                        obs, bc_obs, bc_act, q_mean
                     )
                     self.actor_updates += 1
                     if collect_metrics:
@@ -1174,9 +1200,11 @@ def evaluate_policy(
     eval_env: ManiSkillVectorEnv,
     eval_episodes: int,
     eval_seed: int,
-    horizon: int = 50,
+    horizon: Optional[int] = None,
 ) -> Dict[str, float]:
     """Strictly standalone deterministic learner evaluation (never uses teacher/noise)."""
+    if horizon is None:
+        horizon = int(getattr(eval_env, "_max_episode_steps", 50))
     was_training = actor.training
     actor.eval()
     num_envs = eval_env.num_envs
@@ -1184,12 +1212,22 @@ def evaluate_policy(
     success_at_end = []
     success_once = []
     returns = []
+    stage1_once = []
+    graspC_once = []
     for r in range(rounds):
         obs, _ = eval_env.reset(seed=int(eval_seed) + r * 1000)
         final_info = None
+        s1_seen = None
+        gc_seen = None
         for _ in range(horizon):
             act = actor(obs).clamp(-actor.action_high, actor.action_high)
             obs, _, _, _, infos = eval_env.step(act)
+            if "stage1_success" in infos:
+                v = infos["stage1_success"].bool()
+                s1_seen = v if s1_seen is None else (s1_seen | v)
+            if "is_cubeC_grasped" in infos:
+                v = infos["is_cubeC_grasped"].bool()
+                gc_seen = v if gc_seen is None else (gc_seen | v)
             if "final_info" in infos:
                 final_info = infos["final_info"]
         assert final_info is not None and "episode" in final_info, "Expected episode metrics at horizon end"
@@ -1197,18 +1235,27 @@ def evaluate_policy(
         success_at_end.append(ep["success_at_end"].float().cpu().numpy())
         success_once.append(ep["success_once"].float().cpu().numpy())
         returns.append(ep["return"].float().cpu().numpy())
+        if s1_seen is not None:
+            stage1_once.append(s1_seen.float().cpu().numpy())
+        if gc_seen is not None:
+            graspC_once.append(gc_seen.float().cpu().numpy())
 
     if was_training:
         actor.train()
     s_end = np.concatenate(success_at_end)[:eval_episodes]
     s_once = np.concatenate(success_once)[:eval_episodes]
     ret = np.concatenate(returns)[:eval_episodes]
-    return {
+    out = {
         "eval/success_rate": float(s_end.mean()),
         "eval/success_once": float(s_once.mean()),
         "eval/mean_return": float(ret.mean()),
         "eval/episodes": int(len(s_end)),
     }
+    if stage1_once:
+        out["eval/stage1_once"] = float(np.concatenate(stage1_once)[:eval_episodes].mean())
+    if graspC_once:
+        out["eval/graspC_once"] = float(np.concatenate(graspC_once)[:eval_episodes].mean())
+    return out
 
 
 def save_teacher_checkpoint(

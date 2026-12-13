@@ -35,6 +35,10 @@ ARMS = (
     ("soft", "Q-filter (soft, T=0.2) (StackCube, no demo)", "soft", ["--temperature", "0.2"]),
     ("hard", "Q-filter (hard) (StackCube, no demo)", "hard", []),
     ("bc", "Live Q-filter BC (StackCube, no demo)", "learner", ["--imitate"]),
+    ("bc_rand30", "Live BC Random 30% (StackCube, no demo)", "learner", ["--imitate", "--bc-filter-mode", "random", "--bc-accept-prob", "0.3"]),
+    ("bc_rand50", "Live BC Random 50% (StackCube, no demo)", "learner", ["--imitate", "--bc-filter-mode", "random", "--bc-accept-prob", "0.5"]),
+    ("bc_rand70", "Live BC Random 70% (StackCube, no demo)", "learner", ["--imitate", "--bc-filter-mode", "random", "--bc-accept-prob", "0.7"]),
+    ("bc_qgate", "Live Q-filter BC (q_mean>=0.05) (StackCube, no demo)", "learner", ["--imitate", "--bc-filter-mode", "qgate", "--bc-q-gate-eps", "0.05"]),
 )
 ARM_MAP = {a[0]: a for a in ARMS}
 DEFAULT_SEEDS = (0, 1, 2)
@@ -221,6 +225,7 @@ def main() -> None:
     parser.add_argument("--no-cudagraph", action="store_true")
     parser.add_argument("--lambda1", type=float, default=1.0)
     parser.add_argument("--lambda2", type=float, default=1.0)
+    parser.add_argument("--env-id", default="StackCube-v1")
     parser.add_argument("--reward-mode", default="normalized_dense")
     parser.add_argument("--no-layer-norm", action="store_true")
     parser.add_argument("--max-concurrent", type=int, default=2)
@@ -402,6 +407,7 @@ def main() -> None:
                     "--random-eps", str(args.random_eps),
                     "--lambda1", str(args.lambda1),
                     "--lambda2", str(args.lambda2),
+                    "--env-id", args.env_id,
                     "--reward-mode", args.reward_mode,
                     *row["extra_args"],
                 ]

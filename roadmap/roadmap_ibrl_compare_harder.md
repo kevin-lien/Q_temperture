@@ -1,6 +1,6 @@
 # 更難的任務：E1（EMA 老師排程）vs IBRL
 
-> 狀態（2026-12-13 00:40）：**C2、C3、C5 已完成**（C2、C3 結果在 §6，C5 在 §9.6）。**C1、C4 尚未完成**（見下面）。CPU 測試 31 個全過（`scripts/run_fetchpush_ibrl_compare.sh test`）。要跑的指令在 §7。接在 `roadmap_ibrl_compare.md` Part B（FetchPush）之後。
+> 狀態（2026-12-13 00:40）：**C2、C3、C5 已完成**（C2、C3 結果在 §6，C5 在 §9.6）。**C6 進行中**（§10）。**C1、C4 尚未完成**（見下面）。CPU 測試 31 個全過（`scripts/run_fetchpush_ibrl_compare.sh test`）。要跑的指令在 §7。接在 `roadmap_ibrl_compare.md` Part B（FetchPush）之後。
 
 | 項目 | 狀態 |
 |---|---|
@@ -9,6 +9,7 @@
 | C3 詢問預算 | ✅ 完成 |
 | C4 段落執行 | ⚠️ **尚未完成**：程式和 StackCube smoke 完成，正式實驗暫停 |
 | C5 IBRL soft vs Live BC vs E1（StackCube 弱老師） | ✅ 完成（§9.6） |
+| C6 短段落：E1 段落 2、3、幾何平均 2（StackCube 弱老師） | 🔄 進行中（§10） |
 >
 > **GPU 規則（見 `CLAUDE.md`）：只用 GPU 1（`GPU-c8a07b96-f3f6-7cf0-a329-3ec69caa4a7e`），不碰 GPU 0，不同時用兩張。**
 
@@ -33,7 +34,7 @@ E1 在 StackCube 輸的原因（Part A 的分析）：
 | **C1（主要的「更難任務」）** | **FetchPickAndPlace-v2**，SPReD-E 訓練的老師（取成功率約 50% 的快照），其他設定和 Part B 完全相同 | 比 FetchPush 難很多（SPReD 論文 1M 步：TD3 0.08、Q-filter 0.61、SPReD-E 0.89），學生一開始一定要靠老師；學會後老師就沒用了，E1 會撤掉，IBRL 會一直用 | 需要抓起來再移動，和 StackCube 一樣怕「每步擲硬幣」打斷動作。E1 可能反而輸 | config、訓練老師、挑快照 | 老師約 1.5 小時；9 個 run × 1M 步約 1.5–2 小時 |
 | **C2（便宜，馬上能跑）** | FetchPush ＋ **弱老師**（`teachers/weak.npz`，18%） | 老師很差時，IBRL 前期 Q 還不準就照 Q 選、TD target 也會用到老師的爛動作；E1 用學生自己的成功率決定，學生一超過老師就撤掉 | Q-filter 也可能把爛的老師動作擋掉，差距不一定大 | 無（老師已有） | 9 個 run × 50 萬步約 1 小時 |
 | **C3（老師很貴時的公平比較）** | FetchPush，**IBRL 和 E1 給同樣的老師詢問預算**（例如 E1 實際用的 74k 次）；IBRL 用完預算後只剩學生 | 實際上老師常常很貴（人、大型 VLA/LLM 策略、遠端 API）。IBRL 每一步都問、每次更新又問 2,048 次；E1 只在老師執行時才問。同預算下 IBRL 很快就用完 | 這個比較本來就對 E1 有利，報告時要寫明是「以老師詢問次數為成本」的比較 | IBRL 加詢問預算（約 20 行）；預算用完時 bootstrap 和執行都退回學生 | 6 個 run × 50 萬步約 1 小時 |
-| C6（之後再考慮；原本叫 C4，後來叫 C5，2026-12-12 改名） | 老師和環境不一致：老師在預設的 FetchPush 訓練，學生的環境物體較重或摩擦力不同 | 老師前期有用、後期是錯的；IBRL 一直用老師（執行 30–40%，TD target 也用），可能卡住；E1 會撤掉 | 要改 MuJoCo 的物理參數；Q-filter 可能擋掉 | 中 | 中 |
+| C7（之後再考慮；原本叫 C4，後來叫 C5、C6，2026-12-13 改名） | 老師和環境不一致：老師在預設的 FetchPush 訓練，學生的環境物體較重或摩擦力不同 | 老師前期有用、後期是錯的；IBRL 一直用老師（執行 30–40%，TD target 也用），可能卡住；E1 會撤掉 | 要改 MuJoCo 的物理參數；Q-filter 可能擋掉 | 中 | 中 |
 
 不建議現在做的：
 - **FetchSlide**：最好的方法也只有 0.24，老師會很弱，訊號太少。
@@ -381,3 +382,77 @@ scripts/run_maniskill_compare.sh results --root $MANISKILL_OUTPUT_ROOT/c5-weak -
 - IBRL soft 在 1.3–2.3M 平台停在約 0.80，最後 0.5M 才爬到 0.90；老師一直執行約 43%。推測：13.9% 的老師動作佔了將近一半的執行，拖慢學生（沒有驗證）。
 - Critic Q（圖下排）：這個任務 E1 的 Q **沒有塌**，前 0.5M 和 IBRL 一樣往上（和 `roadmap_ibrl_compare.md` §13 強老師＋demo 的 StackCube 不同，那裡 E1 的 Q 從 0.49 掉到 0.13）。所以這裡 E1 不需要 bootstrap 救 Q。IBRL soft 的 Q 最後約 6.5，E1 和 Live BC 約 4.3，但 IBRL 成功率沒有比較高；推測是 TD target 在老師和學生之間用 Q 挑選造成的高估（沒有驗證）。TD target 選老師的比例從 0.48 降到 0.37，老師執行比例停在 0.43。
 - 限制：只有 3 seeds；E1 和 Live BC 的差距（0.02）在 2 個 SD 左右，不夠下強的結論。
+
+## 10. C6：老師一次示範幾步（E1 段落 1 vs 2 vs 3 vs 幾何平均 2；StackCube 弱老師）
+
+> 狀態（2026-12-13）：🔄 **進行中**。程式和 CPU 測試完成（11/11），smoke → 正式在 GPU 1 上跑（detached）。
+
+### 10.1 假設
+
+**H6**：有些技能需要老師連續做幾步才學得好（例如「夾住 → 抬起」）。每一步都重新決定老師或學生執行（段落 1）時，老師的動作被切碎，學生學得比較差；讓老師有時一次示範 2–3 步會比較好。
+
+已經知道的事：段落太長會變差（StackCube E1 段落 50：500k 時 0.00；FetchPush 段落 25 比 1 差，§8.2）。C6 看的是**短段落**（2、3、平均 2）有沒有比 1 好。C4 看長段落（10、1–10 混合）；兩者合起來是一條「段落長度 vs 效果」的曲線。
+
+### 10.2 為什麼先用 StackCube
+
+- 是多階段任務：靠近 → 夾 → 抬起 → 對準 → 放下 → 鬆開（50 步內），「夾 → 抬起」需要連續幾步。
+- 程式、老師、對照組都現成（C5 的 `e1_k1`、`lqbc`）；E1 到 0.6 的步數 3 個 seed 都是 0.80M，變異小，小差異看得出來。
+- 缺點：不夠難，最後都在 0.90–0.94（天花板），所以主要看前段指標（10.5）。看到效果再換 PokeCube-v1（夾棍子 → 用棍子推方塊，工具使用；要先訓練老師）。
+
+### 10.3 組別
+
+| 組（arm） | 段落長度 L | 角色 | 來源 |
+|---|---|---|---|
+| `e1_k1` | 1（每步決定） | **對照組** | C5（`c5-weak`，seeds 0–2），不重跑 |
+| `lqbc` | —（老師不執行，段落沒有意義） | 參考線（目前最好） | C5（`c5-weak`，seeds 0–2），不重跑 |
+| `e1_k2` | 2 | 實驗組 | C6 新跑 |
+| `e1_k3` | 3 | 實驗組 | C6 新跑 |
+| `e1_geo2` | 幾何分布：P(L = l) ∝ 0.5^l，l = 1…10（50% 一步、25% 兩步、12.5% 三步…，平均約 2） | 實驗組 | C6 新跑 |
+
+- 段落定義和 C4 相同（§8.3）：每段開頭擲一次硬幣，機率 p 給老師（p = 0.6 ×（1 − EMA），EMA 規則不變）；整段由同一方執行；episode 結束段落也結束。
+- 段落長度用獨立的隨機數產生器，和誰執行無關，所以**老師執行比例的期望值和段落 1 相同**，差別只在老師是零散一步一步還是連續 2–3 步。
+- 探測 episode（每 5 個一個）整個 episode 都是學生，不變。
+- 為什麼不用 Live Q-filter BC 當對照：它的老師永遠不執行，「一次示範幾步」對它沒有意義。
+
+### 10.4 設定（和 C5 完全相同）
+
+| 項目 | 設定 |
+|---|---|
+| 環境 | ManiSkill3 `StackCube-v1`、`pd_ee_delta_pos`、sparse reward、**不放 demo** |
+| 老師 | `teachers/stackcube_18pct.pt`（13.9%） |
+| 長度、seeds | 3M 步；seeds 0、1、2 |
+| 學習器 | TD3、256 個平行環境（＋64 評估）、UTD 0.125、batch 256、γ 0.9、lr 3e-4、LayerNorm critic |
+| 探索 | 高斯 0.15 ＋ 20% 隨機動作 |
+| 評估 | 每 50k 步、128 個 episode，只評估學生 |
+
+### 10.5 判讀標準（開跑前定好）
+
+- 主要指標（避開天花板）：到 0.3 和 0.6 的步數、前 1.5M 的曲線平均。另外列：到 0.9 的步數、最後 5 次平均、整條曲線平均、老師執行步數 N^T。
+- **H6 成立**：`e1_k2`、`e1_k3`、`e1_geo2` 其中一組，到 0.6 的步數比 `e1_k1` 少 10% 以上，或前 1.5M 曲線平均高 0.05 以上，3 個 seed 裡至少 2 個成立（同 seed 編號配對）。
+- **H6 不成立**：三組都在 `e1_k1` 的誤差內或更差（也是結論：StackCube 上每步交替不傷害學習）。
+- 檢查：老師執行比例和 `e1_k1` 接近（差異不是來自老師用量）；平均段落長度約 2、3、2（`exec/segment_mean_length`，被 episode 結束切斷的段落會讓平均略短）。
+
+### 10.6 步驟
+
+| 步驟 | 做什麼 | 檢查 |
+|---|---|---|
+| S0 | 程式：`ActionSelector` 加 `geo2` 段落（`experiments/maniskill_core.py`）、`--segment geo2`（`maniskill_exp2_run.py`）、launcher 組別 `e1_k2`、`e1_k3`、`e1_geo2`（`C6_ARMS`）；CPU 單元測試（GPU 隱藏） | `scripts/run_maniskill_compare.sh test` 11/11 通過（新測試：段落 2、3 每段內不變；geo2 長度分布 0.5／0.25／0.125、平均約 2；老師比例和段落 1 接近） |
+| S1 | Smoke：3 組 × seed 0 × 102,400 步，run root `c6-weak-smoke` | 自動檢查：completed、有 50k 和 100k 評估、loss 沒有 NaN、老師比例 0.3–0.6、平均段落長度 k2 1.8–2.05、k3 2.6–3.05、geo2 1.7–2.2 |
+| S2 | 正式：3 組 × seeds 0、1、2 × 3M ＝ 9 個 run，同時 3 個，run root `c6-weak`（S1 通過才跑） | 9 個 run completed |
+| S3 | 畫圖和整理：`experiments/maniskill_c6_plot.py` → `assets/ibrl_compare/stackcube_c6/`（`fig_c6.png`、`results.md`、`summary.md`），圖上加 C5 的 `e1_k1`（綠）和 `lqbc`（紫） | 用 10.5 判讀，寫進 §10.7 |
+
+GPU：只用 GPU 1（wrapper 拒絕 GPU 0）。GPU 0 監看程式 `artifacts/gpu0_watchdog_c6.sh`：每 15 秒看一次，GPU 0 上如果出現**自己 uid** 的程式就馬上停掉；別人的程式不碰；紀錄在 `artifacts/gpu-watchdog.log`；跑完自己結束。預計時間：smoke 約 5 分鐘，正式 3 批 × 約 40 分鐘 ≈ 2 小時。
+
+```bash
+# 只用 GPU 1（wrapper 拒絕 GPU 0）
+C="--no-demos --teacher teachers/stackcube_18pct.pt --wandb-group maniskill-c6-weak"
+scripts/run_maniskill_compare.sh $C --arms e1_k2,e1_k3,e1_geo2 --seeds 0 --max-steps 102400 --max-concurrent 3 --run-root $MANISKILL_OUTPUT_ROOT/c6-weak-smoke
+scripts/run_maniskill_compare.sh $C --arms e1_k2,e1_k3,e1_geo2 --seeds 0,1,2 --max-steps 3000000 --max-concurrent 3 --run-root $MANISKILL_OUTPUT_ROOT/c6-weak
+CUDA_VISIBLE_DEVICES="" .envs/spred-fetchpush/bin/python experiments/maniskill_c6_plot.py
+```
+排程腳本：`artifacts/c6_chain.sh`（smoke → 檢查 → 正式），狀態寫在 `artifacts/c6_chain.status`。
+
+### 10.7 結果
+
+（跑完後填）
+

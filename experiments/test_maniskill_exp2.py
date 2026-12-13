@@ -411,6 +411,31 @@ def test_segment_ten_and_mix_on_gpu_selector() -> None:
             raise AssertionError(f"accepted {bad}")
 
 
+def test_short_segments_two_three_and_geometric() -> None:
+    """C6: segments 2 and 3 hold one decision per block (the last block of an episode may be cut by
+    its end); geo2 draws lengths with P(L=l) ~ 0.5^l on 1..10 (mean ~2) and keeps the teacher share."""
+    with tempfile.TemporaryDirectory() as tmp:
+        u2, s2 = _run_segments("ema", 2, tmp)
+        assert torch.all(u2.reshape(3, 16, 25, 2).all(-1) | ~u2.reshape(3, 16, 25, 2).any(-1))
+        assert s2.metrics()["exec/segments"] == 3 * 16 * 25
+        u3, s3 = _run_segments("ema", 3, tmp)
+        b3 = u3[:, :, :48].reshape(3, 16, 16, 3)
+        assert torch.all(b3.all(-1) | ~b3.any(-1)) and torch.all(u3[..., 48] == u3[..., 49])
+        assert s3.metrics()["exec/segments"] == 3 * 16 * 17  # 16 full segments + 1 cut by the episode end
+        ug, sg = _run_segments("ema", "geo2", tmp, rounds=6, n=64)
+        hist = sg._seg_hist_gpu.double()
+        assert hist[0] == 0 and hist.shape[0] == 11
+        frac = hist[1:] / hist.sum()
+        assert abs(frac[0] - 0.5) < 0.03 and abs(frac[1] - 0.25) < 0.03 and abs(frac[2] - 0.125) < 0.03
+        mean_drawn = float((torch.arange(11, dtype=torch.float64) * hist).sum() / hist.sum())
+        assert abs(mean_drawn - 2.0) < 0.1
+        k1, _ = _run_segments("ema", 1, tmp, rounds=6, n=64)
+        assert abs(ug.float().mean().item() - k1.float().mean().item()) < 0.06
+        switches = lambda u: (u[..., 1:] != u[..., :-1]).float().mean().item()
+        assert switches(u2) < switches(k1[:3, :16]) and switches(ug) < switches(k1)
+        assert sg.describe()["segment"] == "geometric_p0.5_truncated_1_to_10"
+
+
 def test_lazy_bootstrap_uses_only_stored_teacher_actions() -> None:
     dev = torch.device("cpu")
     torch.manual_seed(0)

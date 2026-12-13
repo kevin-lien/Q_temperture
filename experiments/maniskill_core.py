@@ -22,6 +22,8 @@ DEFAULT_CONTROL_MODE = "pd_ee_delta_pos"
 DEFAULT_REWARD_MODE = "normalized_dense"
 SELECTOR_MODES = ("learner", "random", "hard", "soft", "ema")
 EMA_FORMS = ("linear", "square", "teacher")
+SEGMENT_RANDOM = ("mix", "geo2")  # random segment lengths (C4 mix, C6 geo2)
+SEGMENT_MAX_RANDOM = 10
 BOOTSTRAP_RULES = ("none", "hard", "soft", "bernoulli", "lazy")
 
 
@@ -375,13 +377,14 @@ class ActionSelector:
         self._win_nonfinite = torch.zeros((), dtype=torch.long, device=self.device)
         # ema mode asks the teacher only where it executes (z = 1); counted here on the GPU.
         self._lazy_queries_gpu = torch.zeros((), dtype=torch.long, device=self.device)
-        # Segments (roadmap_ibrl_compare_harder.md C4): who executes is decided once per segment of
-        # K steps (int) or of a uniform 1..10 length ("mix"), per env; segments end with the episode.
-        # Segment 1 makes the same draws as the per-step code.
-        if segment is not None and segment != "mix":
+        # Segments (roadmap_ibrl_compare_harder.md C4, C6): who executes is decided once per segment of
+        # K steps (int), of a uniform 1..10 length ("mix"), or of a geometric length with mean ~2
+        # truncated to 1..10 ("geo2": P(L=l) proportional to 0.5^l), per env; segments end with the
+        # episode. Segment 1 makes the same draws as the per-step code.
+        if segment is not None and segment not in SEGMENT_RANDOM:
             segment = int(segment)
             if segment < 1:
-                raise ValueError("segment must be a positive integer or 'mix'")
+                raise ValueError("segment must be a positive integer, 'mix' or 'geo2'")
         if segment is not None and (mode not in ("ema", "hard", "soft") or labels is not None):
             raise ValueError("segments are defined for ema, hard and soft without imitation")
         self.segment = segment
@@ -391,7 +394,9 @@ class ActionSelector:
         self._seg_use: Optional[torch.Tensor] = None
         self._seg_count_gpu = torch.zeros((), dtype=torch.long, device=self.device)
         self._seg_teacher_gpu = torch.zeros((), dtype=torch.long, device=self.device)
-        max_len = int(segment) if segment not in (None, "mix") else 10
+        max_len = int(segment) if segment not in (None, *SEGMENT_RANDOM) else SEGMENT_MAX_RANDOM
+        lengths = torch.arange(1, SEGMENT_MAX_RANDOM + 1, dtype=torch.float64)
+        self._geo_probs = (0.5 ** lengths / (0.5 ** lengths).sum()).to(torch.float32).to(self.device)
         self._seg_hist_gpu = torch.zeros(max_len + 1, dtype=torch.long, device=self.device)
         self._win_gap_count = torch.zeros((), dtype=torch.float64, device=self.device)
         if self.mode == "ema":
@@ -407,6 +412,8 @@ class ActionSelector:
         new = self._seg_left == 0
         if self.segment == "mix":
             length = torch.randint(1, 11, (n,), generator=self.seg_rng, device=self.device)
+        elif self.segment == "geo2":
+            length = torch.multinomial(self._geo_probs, n, replacement=True, generator=self.seg_rng) + 1
         else:
             length = torch.full((n,), int(self.segment), dtype=torch.long, device=self.device)
         self._seg_use = torch.where(new, decision, self._seg_use)
@@ -466,7 +473,8 @@ class ActionSelector:
         if self.mode == "soft":
             info["temperature"] = self.temperature
         if self.segment is not None:
-            info["segment"] = "uniform_1_to_10" if self.segment == "mix" else self.segment
+            info["segment"] = {"mix": "uniform_1_to_10", "geo2": "geometric_p0.5_truncated_1_to_10"}.get(
+                self.segment, self.segment)
         if self.labels is not None:
             info["imitation"] = "q_filtered_bc_on_live_teacher_labels_min_twin_q"
         if self.teacher is not None and (self.mode != "learner" or self.labels is not None):

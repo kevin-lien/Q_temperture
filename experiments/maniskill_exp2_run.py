@@ -112,7 +112,7 @@ def main() -> None:
     parser.add_argument("--ema-form", choices=EMA_FORMS, default="linear")
     parser.add_argument("--teacher-success", type=float, default=None)
     # Segments (roadmap_ibrl_compare_harder.md C4): decide who executes once per K steps or a uniform 1-10 length
-    parser.add_argument("--segment", default=None, help="positive integer or mix (modes ema, hard, soft)")
+    parser.add_argument("--segment", default=None, help="positive integer, mix (uniform 1-10) or geo2 (geometric, mean ~2, max 10); modes ema, hard, soft")
     # RLPD
     parser.add_argument("--demo-data", default=None,
                         help="demos .pt (maniskill_demos.py) preloaded into the replay buffer, as IBRL does")
@@ -130,8 +130,8 @@ def main() -> None:
     if args.bootstrap == "bernoulli" and args.mode != "ema":
         parser.error("--bootstrap bernoulli uses the EMA p and needs --mode ema")
     if args.segment is not None:
-        if args.segment != "mix" and not (args.segment.isdigit() and int(args.segment) >= 1):
-            parser.error("--segment must be a positive integer or mix")
+        if args.segment not in ("mix", "geo2") and not (args.segment.isdigit() and int(args.segment) >= 1):
+            parser.error("--segment must be a positive integer, mix or geo2")
         if args.mode not in ("ema", "hard", "soft") or args.imitate:
             parser.error("--segment belongs to ema, hard and soft without --imitate")
     if args.mode == "rlpd" and args.bootstrap != "none":

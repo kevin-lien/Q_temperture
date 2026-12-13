@@ -54,6 +54,10 @@ ARMS = {
     "e1_k1": ("EMA linear, segment 1", "ema", ["--p0", "0.6", "--ema-form", "linear", "--segment", "1"]),
     "e1_k10": ("EMA linear, segment 10", "ema", ["--p0", "0.6", "--ema-form", "linear", "--segment", "10"]),
     "e1_mix": ("EMA linear, segment mix 1-10", "ema", ["--p0", "0.6", "--ema-form", "linear", "--segment", "mix"]),
+    # C6 (roadmap_ibrl_compare_harder.md §10): short teacher segments; control e1_k1 (from C5).
+    "e1_k2": ("EMA linear, segment 2", "ema", ["--p0", "0.6", "--ema-form", "linear", "--segment", "2"]),
+    "e1_k3": ("EMA linear, segment 3", "ema", ["--p0", "0.6", "--ema-form", "linear", "--segment", "3"]),
+    "e1_geo2": ("EMA linear, segment geometric mean 2", "ema", ["--p0", "0.6", "--ema-form", "linear", "--segment", "geo2"]),
     "ibrl_hard_k1": ("IBRL (hard), segment 1", "hard", ["--bootstrap", "hard", "--segment", "1"]),
     "ibrl_hard_k10": ("IBRL (hard), segment 10", "hard", ["--bootstrap", "hard", "--segment", "10"]),
     "ibrl_hard_mix": ("IBRL (hard), segment mix 1-10", "hard", ["--bootstrap", "hard", "--segment", "mix"]),
@@ -83,6 +87,7 @@ ARMS = {
                       ["--p0", "0.6", "--ema-form", "linear", "--bootstrap", "lazy", "--probe-noise-free"]),
 }
 C5_ARMS = ("qs_k1", "lqbc", "e1_k1")
+C6_ARMS = ("e1_k2", "e1_k3", "e1_geo2")
 C4_WEAK_ARMS = ("e1_k1", "e1_k10", "e1_mix", "qh_k1", "qh_k10", "qh_mix", "qs_k1", "qs_k10", "qs_mix")
 C4_ARMS = ("e1_k1", "ibrl_hard_k1", "e1_k10", "e1_mix", "ibrl_hard_k10", "ibrl_hard_mix")
 DEFAULT_ARMS = ("ibrl_hard", "ibrl_soft", "e1", "rlpd")

@@ -187,6 +187,24 @@ LiftPegUpright 的成功不要求夾著、也不要求靜止，所以一定要�
 
 到不了 50% 時（FetchSlide 很可能）：記錄最高值，照 D12 決定。現有的 `slide_medium.npz`（SPReD-E 老師 32%）、`stackcube_18pct.pt` 等 RL 老師不在 exp5 使用。
 
+#### 4.3.1 S2 結果（2026-12-13 22:45，3080 Ti server，`runs/exp5-teachers/<task>/`）
+
+成功率＝老師單獨、確定性、episode 最後一步成功；確認用 512 episodes（ManiSkill eval seed 90000；Fetch reset seed 990000 起），篩選用 128 episodes。
+
+| 老師 | 快照（BC 步數） | 最後一步成功（512） | 曾經成功（512） | 篩選（128） | 判定 |
+|---|---|---|---|---|---|
+| `teachers/stackcube_bc25.pt` | 19k | 0.219 | 0.297 | 0.250 | ✅ 25 ± 5 |
+| `teachers/stackcube_bc50.pt` | 140k | 0.467 | 0.557 | 0.500 | ✅ 50 ± 5 |
+| `teachers/fetchpush_bc25.npz` | 10k | 0.250 | 0.285 | 0.250 | ✅ 25 ± 5 |
+| `teachers/fetchpush_bc50.npz` | 110k | 0.508 | 0.555 | 0.500 | ✅ 50 ± 5（200k 也是 0.508，依事先的規則取較早的快照） |
+| FetchSlide | 最高：篩選 0.102（160k）；確認最高 0.051（20k） | — | 確認最高 0.105 | — | ❌ 兩個目標都沒有快照，未寫出老師 |
+
+讀法：
+- 兩個任務的 BC 都在約 50% 停住（StackCube 0.43–0.51、FetchPush 0.47–0.60，篩選值），50% 老師等於 IBRL 那種「BC 最好的 checkpoint」；StackCube 的 0.467 和 Part A（同一份 200 條 demo）的 0.459 一致。
+- 確認值普遍比篩選值低（例如 StackCube 19k：0.250 → 0.219）。推測是挑選偏誤：候選本來就是篩選時「剛好最接近目標」的快照，128 episodes 的誤差約 ±4 pp。之後可把 `--candidates` 調大；這次照事先的規則採用，不事後換快照。
+- 「曾經成功 − 最後成功」：StackCube 約 8–9 pp，FetchPush 約 3–5 pp（BC 老師多半是沒做到，而不是做到又弄壞）。
+- FetchSlide：只有 53 條成功 demo，BC 最後一步成功率約 2–5%（512 eps 確認），D12 的「< 15%」區間。要不要跑、怎麼跑等全組決定 D12。
+
 ---
 
 ## 5. 判讀標準（事先定好，跑完不改）

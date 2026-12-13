@@ -1,0 +1,71 @@
+#!/usr/bin/env bash
+# exp5 BC teachers (roadmap/exp5_bc_teacher_qfilter.md §4.3): StackCube, FetchPush, FetchSlide.
+# GPU 1 ONLY. Fetch picking runs on the CPU (GPU hidden). CPU pinned to cores 0-9 (AGENTS.md §1).
+#
+#   scripts/exp5_teachers.sh test                    # CPU tests (GPU hidden), SPReD python
+#   scripts/exp5_teachers.sh train stackcube [args]  # BC snapshots -> runs/exp5-teachers/stackcube (GPU 1)
+#   scripts/exp5_teachers.sh train fetchpush [args]  # (GPU 1; add --device cpu to stay on the CPU)
+#   scripts/exp5_teachers.sh train fetchslide [args]
+#   scripts/exp5_teachers.sh pick stackcube [args]   # screen/confirm/pick -> teachers/stackcube_bc25|bc50.pt (GPU 1)
+#   scripts/exp5_teachers.sh pick fetchpush [args]   # -> teachers/fetchpush_bc25|bc50.npz (CPU)
+#   scripts/exp5_teachers.sh pick fetchslide [args]
+#
+# Long runs: setsid nohup scripts/exp5_teachers.sh train stackcube > runs/exp5-teachers/stackcube.log 2>&1 &
+set -euo pipefail
+ROOT="$(cd "$(dirname "${BASH_SOURCE[0]}")/.." && pwd)"
+set -a
+# shellcheck disable=SC1091
+source "${ROOT}/.env"
+set +a
+GPU1_UUID="GPU-c8a07b96-f3f6-7cf0-a329-3ec69caa4a7e"
+cd "${ROOT}"
+export OMP_NUM_THREADS=1 MKL_NUM_THREADS=1 OPENBLAS_NUM_THREADS=1
+export SPRED_DATA_ROOT="${SPRED_DATA_ROOT:-${ROOT}/Demonstrations}"
+CPUS="${EXP5_CPUS:-0-9}"
+mkdir -p "${ROOT}/runs/exp5-teachers"
+
+use_gpu1() {
+    if [[ "${SPRED_GPU_UUID:-}" != "${GPU1_UUID}" ]]; then
+        echo "Refusing: SPRED_GPU_UUID in .env must be GPU 1 (${GPU1_UUID}). GPU 0 is never used." >&2
+        exit 1
+    fi
+    export CUDA_VISIBLE_DEVICES="${GPU1_UUID}"
+}
+maniskill_env() {
+    # As run_maniskill_compare.sh: CPU Vulkan only, so SAPIEN opens no context on GPU 0.
+    export VK_ICD_FILENAMES=/usr/share/vulkan/icd.d/lvp_icd.json MANISKILL_RENDER_BACKEND=cpu
+    PY="${MANISKILL_PYTHON:?set MANISKILL_PYTHON in .env}"
+}
+fetch_env() { PY="${SPRED_ENV_PREFIX:?set SPRED_ENV_PREFIX in .env}/bin/python"; }
+
+cmd="${1:-}"; task="${2:-}"
+case "${cmd}" in
+    test)
+        shift; fetch_env
+        CUDA_VISIBLE_DEVICES="" VK_ICD_FILENAMES=/usr/share/vulkan/icd.d/lvp_icd.json \
+            exec taskset -c "${CPUS}" "${PY}" -m pytest -q experiments/test_bc_teacher.py "$@"
+        ;;
+    train|pick)
+        shift 2 || { echo "usage: $0 ${cmd} {stackcube|fetchpush|fetchslide} [args]" >&2; exit 2; }
+        script="experiments/bc_teacher.py"; [[ "${cmd}" == pick ]] && script="experiments/pick_bc_teacher.py"
+        extra=()
+        case "${task}" in
+            stackcube)
+                use_gpu1; maniskill_env
+                if [[ "${cmd}" == train ]]; then
+                    demos="${EXP5_STACKCUBE_DEMOS:-${MANISKILL_OUTPUT_ROOT:?set MANISKILL_OUTPUT_ROOT in .env}/demos/stackcube_rl_demos200.pt}"
+                    [[ -f "${demos}" ]] || { echo "Missing ${demos}: run scripts/run_maniskill_compare.sh demos 200" >&2; exit 1; }
+                    extra=(--demos "${demos}")
+                fi
+                ;;
+            fetchpush|fetchslide)
+                fetch_env
+                if [[ "${cmd}" == train && " $* " != *" --device cpu "* ]]; then use_gpu1; else export CUDA_VISIBLE_DEVICES=""; fi
+                ;;
+            *) echo "unknown task '${task}' (stackcube, fetchpush, fetchslide; LiftPegUpright is deferred)" >&2; exit 2 ;;
+        esac
+        exec taskset -c "${CPUS}" "${PY}" "${script}" --task "${task}" "${extra[@]}" "$@"
+        ;;
+    *)
+        sed -n '2,13p' "$0"; exit 2 ;;
+esac

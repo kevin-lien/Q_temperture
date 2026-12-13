@@ -46,6 +46,8 @@ ARMS = {
     "ibrl_soft": ("IBRL (soft, T=0.2)", "soft", ["--temperature", "0.2", "--bootstrap", "soft"]),
     "e1": ("EMA linear p0=0.6 (ours)", "ema", ["--p0", "0.6", "--ema-form", "linear"]),
     "rlpd": ("RLPD", "rlpd", []),
+    "jsrl_random": ("JSRL-Random", "jsrl_random", []),
+    "jsrl_curriculum": ("JSRL-Curriculum (training returns)", "jsrl_curriculum", []),
     "r50": ("Random 50% (anchor)", "random", ["--probability", "0.5"]),
     "e1b": ("EMA linear + teacher bootstrap", "ema", ["--p0", "0.6", "--ema-form", "linear", "--bootstrap", "bernoulli"]),
     "e2": ("EMA teacher-relative", "ema", ["--p0", "0.6", "--ema-form", "teacher"]),

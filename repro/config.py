@@ -51,11 +51,14 @@ TASK_DEMOS = {
     "FetchPush-v2": ("Main/FetchPush-v2.pkl", "ee5639bfd22a6530684f11dfc73dfc60539ec98fe7f0773fe81895da89deb15e"),
     "FetchPickAndPlace-v2": ("Main/FetchPickAndPlace-v2.pkl",
                              "8bc4bc600770eb6243ade5dfebb1e41e43dff4ad3000ecd7ec1e31c3e6334535"),
+    "FetchSlide-v2": ("Main/FetchSlide-v2.pkl",
+                      "7a9ff80ccb36f0b8e6998e5f984976d3c5f2a479348b2935fcb97f40f475812a"),
 }
 # Evaluation reset bank per task (repro.checks eval-bank; same reset rule, zero-action probe, no training).
 TASK_EVAL_BANKS = {
     "FetchPush-v2": "repro/eval-bank.json",
     "FetchPickAndPlace-v2": "repro/eval-bank-pickandplace.json",
+    "FetchSlide-v2": "repro/eval-bank-slide.json",
 }
 
 

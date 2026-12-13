@@ -91,7 +91,7 @@ def load_run(folder, steps):
 
 def run_metrics(run, steps):
     y, nt, grid = run['y'], run['nt'], run['grid']
-    smooth = trailing5(y)
+    smooth = trailing5(y) if len(y) >= 5 else np.full(len(y), np.nan)
     out = {'average': float(y.mean()), 'last5': float(y[-5:].mean()), 'nt_end': float(nt[-1]),
            'teacher_fraction': float(nt[-1] / steps)}
     for x in (.5, .9):

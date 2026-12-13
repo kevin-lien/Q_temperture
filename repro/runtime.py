@@ -136,7 +136,7 @@ def implementation_manifest(root):
     # Bind exact continuation to everything executed by a training worker.
     # Audit/plot/test tools get their own snapshots; editing a report cannot alter
     # actions or gradients and must not invalidate an otherwise exact checkpoint.
-    modules = ('__init__','checkpoint','config','data','env','evaluate','execution','launch','logging',
+    modules = ('__init__','checkpoint','config','data','env','evaluate','execution','jsrl','launch','logging',
                'launch_concurrent','normalizer','parallel_train','progress','replay','runtime','teacher','train','vector_env')
     paths = [root/'repro'/(module+'.py') for module in modules]
     paths += list((root/'repro/agents').glob('*.py'))

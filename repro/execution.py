@@ -39,8 +39,10 @@ import json
 
 import numpy as np
 
+from repro.jsrl import JSRL_MODES, PrefixSchedule
+
 ADAPTIVE_MODES = ('block_random', 'linear', 'aeg', 'ema')
-MODES = ('learner', 'random', 'hard', 'soft', 'yoked') + ADAPTIVE_MODES
+MODES = ('learner', 'random', 'hard', 'soft', 'yoked') + ADAPTIVE_MODES + JSRL_MODES
 SEGMENT_MODES = ('ema', 'hard', 'soft')
 MIX_LENGTHS = (1, 10)  # mix: segment length uniform on {1, ..., 10}
 
@@ -190,7 +192,7 @@ class ActionSelector:
                  labels=None, schedule=None, *, lazy=False, block_size=None, decay_steps=None,
                  lambda0=0.5, lambda_max=0.7, lambda_lr=0.03, price=0.3, update_episodes=50, gamma=0.98,
                  probe_every=5, ema_alpha=0.02, p0=0.6, ema_form='linear', teacher_success=None,
-                 segment=None):
+                 segment=None, jsrl=None):
         if mode not in MODES:
             raise ValueError('Unknown execution mode: ' + mode)
         if (mode != 'learner' or labels is not None) and teacher is None:
@@ -200,6 +202,9 @@ class ActionSelector:
         if (mode == 'yoked') != (schedule is not None):
             raise ValueError('A schedule is needed for, and only for, yoked mode')
         self.mode, self.teacher, self.label = mode, teacher, label or mode
+        if mode in JSRL_MODES and (labels is not None or segment is not None):
+            raise ValueError('JSRL uses prefix execution without imitation or segments')
+        self.jsrl = PrefixSchedule(mode, seed=seed, **(jsrl or {})) if mode in JSRL_MODES else None
         self.labels, self.schedule = labels, schedule
         self.probability, self.temperature = probability, temperature
         self.rng = np.random.default_rng([20261208, seed])
@@ -255,6 +260,8 @@ class ActionSelector:
 
     def describe(self):
         info = {'mode': self.mode, 'label': self.label}
+        if self.jsrl is not None:
+            info.update(self.jsrl.describe())
         if self.mode == 'random':
             info['teacher_probability'] = self.probability
         if self.mode == 'soft':
@@ -291,6 +298,10 @@ class ActionSelector:
     def choose(self, agent, inputs, states, goals, learner_actions):
         """Batches of equal length; learner_actions are already noisy and clipped."""
         n = len(learner_actions)
+        if self.jsrl is not None:
+            if n != 1:
+                raise ValueError('Fetch JSRL supports the serial collector only')
+            return self._execute(self.jsrl.teacher_mask(), states, goals, learner_actions)
         if self.mode in ADAPTIVE_MODES:
             return self._choose_adaptive(states, goals, learner_actions)
         if self.mode == 'learner' and self.labels is None:
@@ -439,6 +450,8 @@ class ActionSelector:
 
         states: raw observations x_0..x_H (H+1 rows); goal: the desired goal; rewards: r_0..r_{H-1}.
         """
+        if self.jsrl is not None:
+            self.jsrl.end_episodes([np.sum(rewards)])
         if self.mode in ADAPTIVE_MODES:
             if self.t != len(rewards) or len(states) != len(rewards) + 1:
                 raise ValueError('end_episode got an episode of the wrong length')
@@ -488,11 +501,13 @@ class ActionSelector:
         values = {'exec/teacher_fraction_total': self.teacher_total / max(self.total, 1),
                   'exec/teacher_steps_total': self.teacher_total,
                   'exec/teacher_queries': self.teacher.queries if self.teacher else 0}
+        if self.jsrl is not None:
+            values.update(self.jsrl.metrics())
         if self.segment is not None:
             values.update({'exec/segments': self.seg_count,
                            'exec/segment_mean_length': self.seg_steps / max(self.seg_count, 1),
                            'exec/segment_teacher_fraction': self.seg_teacher / max(self.seg_count, 1)})
-        if self.mode in ADAPTIVE_MODES or (self.mode == 'random' and self.lazy):
+        if self.jsrl is not None or self.mode in ADAPTIVE_MODES or (self.mode == 'random' and self.lazy):
             if self._window:
                 values['exec/teacher_fraction'] = float(np.concatenate(self._window, axis=1).mean())
                 self._window = []

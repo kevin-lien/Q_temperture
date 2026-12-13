@@ -19,6 +19,8 @@ import matplotlib.pyplot as plt  # noqa: E402
 import numpy as np  # noqa: E402
 
 NEW_ARMS = [
+    ("jsrl_random", "JSRL-Random", "#0072b2", "-"),
+    ("jsrl_curriculum", "JSRL-Curriculum (training returns)", "#cc79a7", "-"),
     ("ibrl_hard", "IBRL (hard)", "#d62728", "-"),
     ("ibrl_soft", "IBRL (soft, T=0.2)", "#ff7f0e", "-"),
     ("e1", "EMA linear (ours)", "#2ca02c", "-"),
@@ -158,8 +160,8 @@ def main() -> None:
     plines = ["| Comparison | seeds | Mean curve-average diff | Seeds better | Teacher steps ratio per seed |", "|---|---|---|---|---|"]
     plines += [r for r in (paired(x, y) for x, y in pairs if y) if r]
 
-    md = ["# StackCube: IBRL vs RLPD vs EMA (ours)", "", f"Seeds: {seeds}. Mean ± sample SD over seeds. "
-          "Teacher steps = steps the teacher executed. The 200 demos are shared by all arms and not counted. "
+    md = ["# StackCube: method comparison", "", f"Seeds: {seeds}. Mean ± sample SD over seeds. "
+          "Teacher steps = steps the teacher executed. Demos, when supplied, are shared by all arms and not counted. "
           "Steps to x: first eval where the trailing-5 success >= x; runs that never reach x are counted at the last step (see the Reached column).", f"Best IBRL (pre-registered comparator for Q1): {best_ibrl}", "",
           *lines, "", "## Paired comparisons (roadmap section 7)", "", *plines, ""]
     (out / "summary.md").write_text("\n".join(md))

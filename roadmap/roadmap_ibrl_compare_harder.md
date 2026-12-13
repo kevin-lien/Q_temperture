@@ -1,6 +1,6 @@
 # 更難的任務：E1（EMA 老師排程）vs IBRL
 
-> 狀態（2026-12-13 00:40）：**C2、C3、C5 已完成**（C2、C3 結果在 §6，C5 在 §9.6）。**C6 進行中**（§10）。**C1、C4 尚未完成**（見下面）。CPU 測試 31 個全過（`scripts/run_fetchpush_ibrl_compare.sh test`）。要跑的指令在 §7。接在 `roadmap_ibrl_compare.md` Part B（FetchPush）之後。
+> 狀態（2026-12-13 00:40）：**C2、C3、C5、C6 已完成**（C2、C3 結果在 §6，C5 在 §9.6，C6 在 §10.7）。**C1、C4 尚未完成**（見下面）。CPU 測試 31 個全過（`scripts/run_fetchpush_ibrl_compare.sh test`）。要跑的指令在 §7。接在 `roadmap_ibrl_compare.md` Part B（FetchPush）之後。
 
 | 項目 | 狀態 |
 |---|---|
@@ -9,7 +9,7 @@
 | C3 詢問預算 | ✅ 完成 |
 | C4 段落執行 | ⚠️ **尚未完成**：程式和 StackCube smoke 完成，正式實驗暫停 |
 | C5 IBRL soft vs Live BC vs E1（StackCube 弱老師） | ✅ 完成（§9.6） |
-| C6 短段落：E1 段落 2、3、幾何平均 2（StackCube 弱老師） | 🔄 進行中（§10） |
+| C6 短段落：E1 段落 2、3、幾何平均 2（StackCube 弱老師） | ✅ 完成（§10.7） |
 >
 > **GPU 規則（見 `CLAUDE.md`）：只用 GPU 1（`GPU-c8a07b96-f3f6-7cf0-a329-3ec69caa4a7e`），不碰 GPU 0，不同時用兩張。**
 
@@ -385,7 +385,7 @@ scripts/run_maniskill_compare.sh results --root $MANISKILL_OUTPUT_ROOT/c5-weak -
 
 ## 10. C6：老師一次示範幾步（E1 段落 1 vs 2 vs 3 vs 幾何平均 2；StackCube 弱老師）
 
-> 狀態（2026-12-13）：🔄 **進行中**。程式和 CPU 測試完成（11/11），smoke → 正式在 GPU 1 上跑（detached）。
+> 狀態（2026-12-13 14:32）：✅ **完成**，smoke 通過（12:38），正式 9 個 run 全部 completed。結果在 §10.7。
 
 ### 10.1 假設
 
@@ -452,7 +452,22 @@ CUDA_VISIBLE_DEVICES="" .envs/spred-fetchpush/bin/python experiments/maniskill_c
 ```
 排程腳本：`artifacts/c6_chain.sh`（smoke → 檢查 → 正式），狀態寫在 `artifacts/c6_chain.status`。
 
-### 10.7 結果
+### 10.7 結果（2026-12-13 14:32，3 seeds × 3M）
 
-（跑完後填）
+完整整理：`assets/ibrl_compare/stackcube_c6/summary.md`。圖和表：`fig_c6.png`、`results.md`（`experiments/maniskill_c6_plot.py` 產生）。
+
+![C6](../assets/ibrl_compare/stackcube_c6/fig_c6.png)
+
+| 組 | 最後 5 次平均 | 前 1.5M 曲線平均 | 到 0.6（s0／s1／s2） | 到 0.9（平均） | 最後老師比例 | N^T | H6（成立的 seed） |
+|---|---|---|---|---|---|---|---|
+| 段落 1（對照，C5） | 0.922 ± 0.012 | 0.486 | 0.80／0.80／0.80M | 1.75M | 0.18 | 0.81M | — |
+| 段落 2 | 0.919 ± 0.029 | 0.474 | 0.80／0.85／0.75M | 1.98M | 0.17 | 0.77M | 0/3：不成立 |
+| 段落 3 | 0.909 ± 0.008 | 0.449 | 0.85／0.85／0.85M | 2.18M | 0.18 | 0.81M | 0/3：不成立（3 個 seed 都較慢） |
+| 幾何平均 2 | 0.921 ± 0.009 | 0.486 | 0.90／0.70／0.70M | 1.70M | 0.18 | 0.78M | 2/3：照標準成立，效果很弱 |
+| Live Q-filter BC（參考，C5） | 0.944 ± 0.002 | 0.465 | 0.75／0.90／0.95M | 1.23M | 0 | 0 | — |
+
+- **段落 2**：和段落 1 沒有差別。**段落 3**：3 個 seed 都較慢（到 0.6 晚 0.05M，前 1.5M 曲線平均低 0.025–0.046）。
+- **幾何平均 2**：s1、s2 到 0.6 是 0.70M vs 0.80M（少 12.5%，只差兩個評估點），s0 反而晚 0.10M；3 個 seed 平均到 0.6 只快 4%，前 1.5M 曲線平均和最後 5 次平均都和段落 1 一樣。照事先定的標準算成立，但不算穩定的好處。
+- 老師用量四組相同，差異不是來自老師用量。
+- **結論**：StackCube 弱老師上，「老師一次示範 2–3 步」沒有穩定的好處；固定 3 步一致地稍慢。推測（沒有驗證）：StackCube 每個階段很短，或 13.9% 老師的連續動作品質不夠。要測組合技，下一步換技能分界更明顯的任務（PokeCube-v1）或更強的老師。
 

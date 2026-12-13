@@ -17,7 +17,10 @@ set -a
 # shellcheck disable=SC1091
 source "${ROOT}/.env"
 set +a
-GPU1_UUID="GPU-c8a07b96-f3f6-7cf0-a329-3ec69caa4a7e"
+# GPU 1 of each lab machine. Teachers may be trained on one machine and used on the other (files in teachers/).
+# GPU 0 of either machine is never used, and never two GPUs at once.
+GPU1_LAB1011="GPU-c8a07b96-f3f6-7cf0-a329-3ec69caa4a7e"   # lab-1011, RTX 4070 Ti (CLAUDE.md)
+GPU1_3080="GPU-55c00979-9658-3e7c-daa9-8289ef5fe362"      # 3080 Ti server (ssh lab3080); its GPU 0 is GPU-683c27b3-...
 cd "${ROOT}"
 export OMP_NUM_THREADS=1 MKL_NUM_THREADS=1 OPENBLAS_NUM_THREADS=1
 export SPRED_DATA_ROOT="${SPRED_DATA_ROOT:-${ROOT}/Demonstrations}"
@@ -25,11 +28,15 @@ CPUS="${EXP5_CPUS:-0-9}"
 mkdir -p "${ROOT}/runs/exp5-teachers"
 
 use_gpu1() {
-    if [[ "${SPRED_GPU_UUID:-}" != "${GPU1_UUID}" ]]; then
-        echo "Refusing: SPRED_GPU_UUID in .env must be GPU 1 (${GPU1_UUID}). GPU 0 is never used." >&2
-        exit 1
+    case "${SPRED_GPU_UUID:-}" in
+        "${GPU1_LAB1011}"|"${GPU1_3080}") ;;
+        *) echo "Refusing: SPRED_GPU_UUID in .env must be GPU 1 of lab-1011 (${GPU1_LAB1011}) or of the" \
+                "3080 Ti server (${GPU1_3080}). GPU 0 is never used." >&2; exit 1 ;;
+    esac
+    if command -v nvidia-smi >/dev/null && ! nvidia-smi -L | grep -q "${SPRED_GPU_UUID}"; then
+        echo "Refusing: ${SPRED_GPU_UUID} is not on this machine (nvidia-smi -L)." >&2; exit 1
     fi
-    export CUDA_VISIBLE_DEVICES="${GPU1_UUID}"
+    export CUDA_VISIBLE_DEVICES="${SPRED_GPU_UUID}"
 }
 maniskill_env() {
     # As run_maniskill_compare.sh: CPU Vulkan only, so SAPIEN opens no context on GPU 0.

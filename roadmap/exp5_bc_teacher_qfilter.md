@@ -282,6 +282,8 @@ Pilot 每個任務約 1 h。3080 Ti 上的時間要在 pilot 重測。
 
 | # | 檔案 | 要做的事 | 用 GPU？ |
 |---|---|---|---|
+> 2026-12-13 21:35 更新：老師在 **3080 Ti server**（GPU 1 = `GPU-55c00979-...`）訓練和挑選，實驗可以在 lab-1011 跑；`scripts/exp5_teachers.sh` 兩台的 GPU 1 都接受，兩台的 GPU 0 都拒絕。老師 JSON 記錄 `train_machine`、`eval_machine`。StackCube 老師換機器後，ManiSkill 的 GPU 物理可能有些微差異（推測），實驗機器上要用 512 episodes 再驗一次成功率。`CLAUDE.md` 的 GPU 段落目前只寫 lab-1011，要不要補 3080 Ti 由全組決定。
+>
 > 2026-12-13 21:30 更新：老師程式完成（尚未 commit）：`experiments/bc_teacher_common.py`、`experiments/bc_teacher.py`（P1、P6）、`experiments/pick_bc_teacher.py`（P2）、`repro/teacher.py` 讀任意層數（P6b）、`scripts/exp5_teachers.sh`、`experiments/test_bc_teacher.py`（9 個 CPU 測試，含 FetchSlide 迷你端到端）。StackCube 沿用已抽好的 200 條 demo，不需要 P3；P3 只在 LiftPegUpright 恢復時才要做。
 >
 > 2026-12-13 20:35 更新（dev @ 06dab51）：P4（JSRL，兩個 codebase）和 P7（FetchSlide 註冊）隊友已完成（`repro/jsrl.py`、`docs/jsrl_baseline.md`、`configs/fetchslide.yaml`、`repro/eval-bank-slide.json`）。

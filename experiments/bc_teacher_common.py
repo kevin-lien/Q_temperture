@@ -124,6 +124,13 @@ def git_commit() -> Optional[str]:
         return None
 
 
+def machine() -> str:
+    """host and device, e.g. 'server1008 / NVIDIA GeForce RTX 3080 Ti' (teachers can move between machines)."""
+    import socket
+    dev = torch.cuda.get_device_name(0) if torch.cuda.is_available() else "cpu"
+    return f"{socket.gethostname()} / {dev}"
+
+
 def taipei_now() -> str:
     return _dt.datetime.now(_dt.timezone(_dt.timedelta(hours=8))).isoformat(timespec="seconds")
 
@@ -141,7 +148,7 @@ def snapshot_meta(task: str, step: int, loss: float, recipe: Dict, demo: Dict, o
         "recipe": dict(recipe), "bc_step": int(step), "bc_loss": float(loss),
         # repro.teacher's CLI prints train_env_steps; BC uses no environment steps.
         "train_env_steps": 0,
-        **demo, "git_commit": git_commit(), "saved_at_taipei": taipei_now(),
+        **demo, "train_machine": machine(), "git_commit": git_commit(), "saved_at_taipei": taipei_now(),
     }
 
 
@@ -150,7 +157,7 @@ TEACHER_JSON_KEYS = (
     "demo_file", "demo_sha256", "num_demos", "num_demos_in_file", "num_transitions", "bc_step", "bc_loss",
     "target_success", "success_at_end", "success_once", "eval_episodes", "eval_seed",
     "screen_success_at_end", "screen_episodes", "screen_eval_seed", "source_snapshot",
-    "git_commit", "created_at_taipei",
+    "train_machine", "eval_machine", "git_commit", "created_at_taipei",
 )
 
 
@@ -162,7 +169,8 @@ def teacher_record(meta: Dict, target: float, confirm: Dict, screen: Dict, sourc
         "success_at_end": confirm["success_at_end"], "success_once": confirm["success_once"],
         "eval_episodes": confirm["episodes"], "eval_seed": confirm["seed"],
         "screen_success_at_end": screen["success_at_end"], "screen_episodes": screen["episodes"],
-        "screen_eval_seed": screen["seed"], "source_snapshot": source, "created_at_taipei": taipei_now(),
+        "screen_eval_seed": screen["seed"], "source_snapshot": source, "eval_machine": machine(),
+        "created_at_taipei": taipei_now(),
     })
     missing = [k for k in TEACHER_JSON_KEYS if k not in rec]
     assert not missing, missing

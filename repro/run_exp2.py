@@ -13,10 +13,12 @@ from repro.execution import ADAPTIVE_MODES, EMA_FORMS, MODES, ActionSelector, La
 from repro.launch_concurrent import compute_processes
 from repro.runtime import validate_runtime
 from repro.teacher import Teacher
+from repro.jsrl import JSRL_MODES, add_jsrl_arguments, jsrl_kwargs
 
 
 def main():
     parser = argparse.ArgumentParser()
+    add_jsrl_arguments(parser)
     parser.add_argument('--config', default='configs/exp2/parallel32.yaml')
     parser.add_argument('--mode', choices=MODES, required=True)
     parser.add_argument('--teacher')
@@ -67,6 +69,10 @@ def main():
     parser.add_argument('--directory', required=True)
     args = parser.parse_args()
     config = validate_runtime(load_config(args.config))
+    if args.mode in JSRL_MODES:
+        if (config['environment']['num_envs'] != 1 or args.imitate or args.bootstrap != 'none'
+                or args.segment is not None or args.teacher_query_budget is not None or args.eval_assisted):
+            parser.error('JSRL needs serial collection, no imitation/bootstrap/segments/query budget/assisted eval')
     if (config['methods']['qfilter']['loss']['lambda2'] != 0) != args.imitate:
         parser.error('Use lambda2 = 0 without --imitate and lambda2 > 0 with it')
     if (args.mode == 'yoked') != bool(args.schedule):
@@ -118,7 +124,7 @@ def main():
                               price=args.price, update_episodes=args.update_episodes, gamma=gamma,
                               probe_every=args.probe_every, ema_alpha=args.ema_alpha, p0=args.p0,
                               ema_form=args.ema_form, teacher_success=args.teacher_success,
-                              segment=args.segment)
+                              segment=args.segment, jsrl=jsrl_kwargs(args, config['environment']['horizon']))
     if args.no_fixed_demos and config['environment']['num_envs'] != 1:
         parser.error('--no-fixed-demos supports the serial collector only')
     if args.bootstrap != 'none':

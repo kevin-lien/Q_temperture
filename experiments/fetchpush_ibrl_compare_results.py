@@ -23,6 +23,8 @@ sys.path.insert(0, str(ROOT / 'experiments'))
 from exp3_results import EVAL_EVERY, load_run, plt, run_metrics, trailing5  # noqa: E402
 
 ARMS = [('E1', 'E1 EMA linear p0=0.6 (ours)', '#2ca02c'),
+        ('JSR', 'JSRL-Random', '#0072b2'),
+        ('JSC', 'JSRL-Curriculum (training returns)', '#cc79a7'),
         ('IH', 'IBRL hard', '#d62728'),
         ('IS', 'IBRL soft (T=0.2)', '#ff7f0e'),
         ('IHB', 'IBRL hard, E1 query budget', '#9467bd'),
@@ -130,7 +132,7 @@ def main():
             runs.setdefault(arm, {})[seed] = {'run': run, 'metrics': run_metrics(run, args.steps),
                                               'extra': extras(folder, args.steps)}
     used = sorted({s for per in runs.values() for s in per})
-    md = ['# {}: E1 vs IBRL (seeds {})'.format(args.title, ', '.join(map(str, used))), '',
+    md = ['# {} (seeds {})'.format(args.title, ', '.join(map(str, used))), '',
           'Run root: `{}`. Length: {:,} steps. Metrics as in Exp 3 (trailing-5 thresholds; unreached = censored '
           'at the run length / N^T_end). N^T = steps the teacher executed. Mean ± sample SD over seeds.'.format(
               root, args.steps), '']
@@ -162,7 +164,7 @@ def main():
         md += ['', 'Bold = outside the Exp 3 mean ± 2 SD. {}/{} values inside.'.format(sum(checks), len(checks)), '']
         summary['reproduction'] = {'inside': int(sum(checks)), 'total': len(checks), 'reference': ref}
 
-    md += ['## E1 vs IBRL', '',
+    md += ['## Method comparison', '',
            '| Arm | n | Average | Last 5 | Steps to 50% (k) | Steps to 90% (k) | Reached 90% | N^T to 90% (k) | '
            'N^T total (k) | Teacher share | Teacher queries (k) | TD-target teacher answers (M) | '
            'TD target picks teacher | Budget spent at (k steps) |', '|---|---|---|---|---|---|---|---|---|---|---|---|---|---|']
@@ -186,12 +188,12 @@ def main():
         summary['arms'][arm] = {'per_seed': {s: per[s]['metrics'] for s in sorted(per)},
                                 'teacher_queries': last('queries'), 'teacher_answers_td_target': last('boot_queries'),
                                 'budget_spent_at': spent if budgeted else None}
-    md += ['', 'Teacher queries = `exec/teacher_queries`: acting queries for E1/IH/IS (E1 asks only when the '
+    md += ['', 'Teacher queries = `exec/teacher_queries`: acting queries for E1/IH/IS/JSR/JSC (E1 and JSRL ask only when the '
            'teacher executes); for the budgeted arms (IHB/ISB) every paid answer, acting and TD target, each '
            '(state, goal) paid once. TD-target teacher answers: per sampled batch row for IH/IS (not deduplicated), '
            'paid answers for IHB/ISB.']
     if 'E1' in runs:
-        md += ['', '### Paired by seed (E1 − IBRL)', '',
+        md += ['', '### Paired by seed (E1 − comparator)', '',
                '| Comparison | seeds | Steps to 90% (k), per seed | E1 faster in | N^T to 90% (k), per seed | E1 uses less teacher in |',
                '|---|---|---|---|---|---|']
         for arm, label, _ in ARMS[1:]:
@@ -248,7 +250,9 @@ def main():
                 fmt_ms(s90, 1e3, 0), fmt_ms(last5, 1, 3), fmt_ms(np.array(share) * 100, 1, 1) + '%'))
             summary['assisted'][arm] = {'average': avg, 'steps90': s90, 'last5': last5, 'teacher_share_last5': share}
         md += ['', '![student + teacher](fig_assisted.png)']
-    md += ['', 'Exp 3 seed SD of steps to 90% is about 8k.', '', '![curves](fig_compare.png)', '']
+    if check:
+        md += ['', 'Exp 3 seed SD of steps to 90% is about 8k.']
+    md += ['', '![curves](fig_compare.png)', '']
     (out / 'summary.md').write_text('\n'.join(md))
     (out / 'summary.json').write_text(json.dumps(summary, indent=2, default=float) + '\n')
 
@@ -259,11 +263,7 @@ def main():
         per = runs[arm]
         grid = per[sorted(per)[0]]['run']['grid'] / 1e3
         ys = np.array([smooth(per[s]['run']['y']) for s in sorted(per)])
-        mean = np.nanmean(ys, axis=0)
-        ax[0].plot(grid, mean, color=color, lw=2, label='{} (n={})'.format(label, len(per)))
-        if len(per) > 1:
-            sd = np.nanstd(ys, axis=0, ddof=1)
-            ax[0].fill_between(grid, mean - sd, mean + sd, color=color, alpha=0.15)
+        band(ax[0], grid, ys, color, label)
         # Success vs N^T: at each evaluation step, mean N^T over seeds (x) and mean ± SD success (y).
         nts = np.array([per[s]['run']['nt'] for s in sorted(per)]) / 1e3
         band(ax[1], np.nanmean(nts, axis=0), ys, color, label)
@@ -289,7 +289,8 @@ def main():
               ylim=(-0.02, 1.02), title='IBRL bootstrap: TD target picks teacher (mean ± SD)')
     for a in ax:
         a.grid(alpha=0.3)
-        a.legend(fontsize=8)
+        if a.get_legend_handles_labels()[0]:
+            a.legend(fontsize=8)
     fig.suptitle(args.title, fontsize=12)
     fig.tight_layout()
     fig.savefig(out / 'fig_compare.png', dpi=130)

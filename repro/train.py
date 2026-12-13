@@ -128,6 +128,8 @@ def run(config, config_path, method, stage, seed, directory, resume=None, stop_a
                            resume_id=resume_state['wandb_run_id'] if resume_state else None,
                            event=resume_state['event'] if resume_state else 0)
         manifest['wandb_run_id'], manifest['wandb_url'] = logger.run.id, logger.run.url
+        manifest['wandb_run_dir'] = str(logger.run.dir)
+        manifest['wandb_sync_pending'] = bool(logger.run.offline)
         if resume_state:
             agent.restore(resume_state['agent'])
             normalizer.load_state_dict(resume_state['normalizer'])

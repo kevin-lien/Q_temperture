@@ -17,11 +17,13 @@ import torch
 import torch.nn as nn
 import torch.nn.functional as F
 
+from repro.jsrl import JSRL_MODES, PrefixSchedule
+
 
 DEFAULT_ENV_ID = "StackCube-v1"
 DEFAULT_CONTROL_MODE = "pd_ee_delta_pos"
 DEFAULT_REWARD_MODE = "normalized_dense"
-SELECTOR_MODES = ("learner", "random", "hard", "soft", "ema")
+SELECTOR_MODES = ("learner", "random", "hard", "soft", "ema") + JSRL_MODES
 EMA_FORMS = ("linear", "square", "teacher")
 STAGE_KEYS = ("is_peg_grasped", "is_peg_cube_fit", "is_cube_placed")  # PokeCube-v1 info keys, logged "once"
 SEGMENT_RANDOM = ("mix", "geo2")  # random segment lengths (C4 mix, C6 geo2)
@@ -331,6 +333,7 @@ class ActionSelector:
         ema_form: str = "linear",
         teacher_success: Optional[float] = None,
         segment=None,
+        jsrl=None,
     ) -> None:
         if mode not in SELECTOR_MODES:
             raise ValueError(f"Unknown execution mode: {mode}")
@@ -348,6 +351,10 @@ class ActionSelector:
             if ema_form == "teacher" and (teacher_success is None or teacher_success <= 0.0):
                 raise ValueError("ema_form 'teacher' needs teacher_success > 0")
         self.num_envs = None if num_envs is None else int(num_envs)
+        if mode in JSRL_MODES and (labels is not None or segment is not None or not self.num_envs):
+            raise ValueError('JSRL needs num_envs and no imitation or segments')
+        self.jsrl = (PrefixSchedule(mode, seed=seed, num_envs=self.num_envs, **(jsrl or {}))
+                     if mode in JSRL_MODES else None)
         self.probe_every = int(probe_every)
         self.ema_alpha = float(ema_alpha)
         self.p0 = float(p0)
@@ -464,6 +471,8 @@ class ActionSelector:
 
     def describe(self) -> Dict:
         info = {"mode": self.mode, "label": self.label}
+        if self.jsrl is not None:
+            info.update(self.jsrl.describe())
         if self.mode == "random":
             info["teacher_probability"] = self.probability
         if self.mode == "ema":
@@ -495,6 +504,18 @@ class ActionSelector:
         learner_actions: torch.Tensor,
     ) -> torch.Tensor:
         n = int(learner_actions.shape[0])
+        if self.jsrl is not None:
+            if n != self.num_envs:
+                raise ValueError('JSRL needs one action per environment')
+            use = torch.as_tensor(self.jsrl.teacher_mask(), device=obs.device)
+            actions = learner_actions.clone()
+            if bool(use.any()):
+                actions[use] = self.teacher.query(obs[use])
+            self.total += n
+            self._teacher_total_gpu += use.long().sum()
+            self._win_count += n
+            self._win_use_sum += use.to(torch.float64).sum()
+            return actions
         if self.mode == "learner" and self.labels is None:
             self.total += n
             return learner_actions
@@ -584,6 +605,8 @@ class ActionSelector:
             "exec/teacher_steps_total": float(self.teacher_total),
             "exec/teacher_queries": float(self.teacher_queries_total()),
         }
+        if self.jsrl is not None:
+            values.update(self.jsrl.metrics())
         if self.mode == "ema":
             values.update(
                 {
@@ -604,7 +627,7 @@ class ActionSelector:
             if self.segment is not None and self.mode != "ema":
                 c = max(float(self._win_gap_count.item()), 1.0)  # gaps only at segment starts
                 self._win_gap_count.zero_()
-            if self.mode != "ema":
+            if self.mode != "ema" and self.jsrl is None:
                 values.update(
                     {
                         "exec/q_gap_mean": float(self._win_gap_sum.item()) / c,

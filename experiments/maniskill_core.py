@@ -397,6 +397,9 @@ class TD3Agent:
         lambda1: float = 1.0,
         lambda2: float = 0.0,
         bc_batch_size: int = 128,
+        bc_filter_mode: str = "qfilter",
+        bc_accept_prob: float = 0.5,
+        bc_q_gate_eps: float = 0.05,
         live_labels: Optional[GPULabelBuffer] = None,
         compile_updates: bool = False,
     ) -> None:
@@ -410,6 +413,11 @@ class TD3Agent:
         self.lambda1 = float(lambda1)
         self.lambda2 = float(lambda2)
         self.bc_batch_size = int(bc_batch_size)
+        if bc_filter_mode not in ("qfilter", "random", "qgate"):
+            raise ValueError(f"Unknown bc_filter_mode: {bc_filter_mode}")
+        self.bc_filter_mode = bc_filter_mode
+        self.bc_accept_prob = float(bc_accept_prob)
+        self.bc_q_gate_eps = float(bc_q_gate_eps)
         self.live_labels = live_labels
 
         if self.lambda2 > 0.0 and self.live_labels is None:
@@ -485,11 +493,25 @@ class TD3Agent:
         self._polyak()
         return rl_term.detach(), rl_term.detach()
 
+    def _compute_bc_mask(
+        self, q_teacher: torch.Tensor, q_learner: torch.Tensor, q_mean: torch.Tensor
+    ) -> torch.Tensor:
+        if self.bc_filter_mode == "random":
+            return torch.rand_like(q_teacher) < self.bc_accept_prob
+        if self.bc_filter_mode == "qgate":
+            return torch.where(
+                q_mean < self.bc_q_gate_eps,
+                torch.ones_like(q_teacher, dtype=torch.bool),
+                q_teacher > q_learner,
+            )
+        return q_teacher > q_learner
+
     def _actor_bc_step_eager(
         self,
         obs: torch.Tensor,
         bc_obs: torch.Tensor,
         bc_act: torch.Tensor,
+        q_mean: torch.Tensor,
     ) -> Tuple[torch.Tensor, torch.Tensor, torch.Tensor, torch.Tensor, torch.Tensor, torch.Tensor]:
         pred_online = self.actor(obs)
         rl_term = -self.lambda1 * self.critic.q1(obs, pred_online).mean()
@@ -497,7 +519,7 @@ class TD3Agent:
         with torch.no_grad():
             q_teacher = self.critic.min_q(bc_obs, bc_act)
             q_learner = self.critic.min_q(bc_obs, pred_bc)
-            mask_bc = q_teacher > q_learner
+            mask_bc = self._compute_bc_mask(q_teacher, q_learner, q_mean)
             q_gap = q_teacher - q_learner
         bc_loss = ((pred_bc - bc_act).square().sum(dim=-1) * mask_bc.float()).mean()
         bc_term = self.lambda2 * bc_loss
@@ -583,7 +605,7 @@ class TD3Agent:
                     with torch.no_grad():
                         q_t = self.critic.min_q(bc_obs, bc_act)
                         q_l = self.critic.min_q(bc_obs, pred_bc)
-                        mask_bc = q_t > q_l
+                        mask_bc = self._compute_bc_mask(q_t, q_l, last_qm)
                         q_gap = q_t - q_l
                     bc_loss = ((pred_bc - bc_act).square().sum(dim=-1) * mask_bc.float()).mean()
                     bc_term = self.lambda2 * bc_loss
@@ -752,7 +774,7 @@ class TD3Agent:
                     with torch.no_grad():
                         q_teacher = self.critic.min_q(bc_obs, bc_act)
                         q_learner = self.critic.min_q(bc_obs, pred_bc)
-                        mask_bc = q_teacher > q_learner
+                        mask_bc = self._compute_bc_mask(q_teacher, q_learner, q_mean)
                         q_gap = q_teacher - q_learner
                     bc_loss = ((pred_bc - bc_act).square().sum(dim=-1) * mask_bc.float()).mean()
                     bc_term = self.lambda2 * bc_loss
@@ -800,7 +822,7 @@ class TD3Agent:
                     assert self.live_labels is not None
                     bc_obs, bc_act = self.live_labels.sample(self.bc_batch_size)
                     actor_loss, rl_term, bc_loss, bc_term, accepted_t, q_gap_t = self._actor_bc_step_eager(
-                        obs, bc_obs, bc_act
+                        obs, bc_obs, bc_act, q_mean
                     )
                     self.actor_updates += 1
                     if collect_metrics:

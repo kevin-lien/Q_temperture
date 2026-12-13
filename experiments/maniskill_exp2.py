@@ -34,6 +34,10 @@ ARMS = (
     ("soft", "Q-filter (soft, T=0.2) (StackCube, no demo)", "soft", ["--temperature", "0.2"]),
     ("hard", "Q-filter (hard) (StackCube, no demo)", "hard", []),
     ("bc", "Live Q-filter BC (StackCube, no demo)", "learner", ["--imitate"]),
+    ("bc_rand30", "Live BC Random 30% (StackCube, no demo)", "learner", ["--imitate", "--bc-filter-mode", "random", "--bc-accept-prob", "0.3"]),
+    ("bc_rand50", "Live BC Random 50% (StackCube, no demo)", "learner", ["--imitate", "--bc-filter-mode", "random", "--bc-accept-prob", "0.5"]),
+    ("bc_rand70", "Live BC Random 70% (StackCube, no demo)", "learner", ["--imitate", "--bc-filter-mode", "random", "--bc-accept-prob", "0.7"]),
+    ("bc_qgate", "Live Q-filter BC (q_mean>=0.05) (StackCube, no demo)", "learner", ["--imitate", "--bc-filter-mode", "qgate", "--bc-q-gate-eps", "0.05"]),
 )
 ARM_MAP = {a[0]: a for a in ARMS}
 DEFAULT_SEEDS = (0, 1, 2)

@@ -91,6 +91,9 @@ def main() -> None:
     parser.add_argument("--no-layer-norm", action="store_true")
     parser.add_argument("--lambda1", type=float, default=1.0)
     parser.add_argument("--lambda2", type=float, default=1.0)
+    parser.add_argument("--bc-filter-mode", choices=("qfilter", "random", "qgate"), default="qfilter")
+    parser.add_argument("--bc-accept-prob", type=float, default=0.5)
+    parser.add_argument("--bc-q-gate-eps", type=float, default=0.05)
     parser.add_argument("--env-id", default=DEFAULT_ENV_ID)
     parser.add_argument("--control-mode", default=DEFAULT_CONTROL_MODE)
     parser.add_argument("--reward-mode", default=DEFAULT_REWARD_MODE)
@@ -170,6 +173,9 @@ def main() -> None:
         lambda1=args.lambda1,
         lambda2=lambda2,
         bc_batch_size=args.bc_batch_size,
+        bc_filter_mode=args.bc_filter_mode,
+        bc_accept_prob=args.bc_accept_prob,
+        bc_q_gate_eps=args.bc_q_gate_eps,
         live_labels=labels,
         compile_updates=not args.no_cudagraph,
     )

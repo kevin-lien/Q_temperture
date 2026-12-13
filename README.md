@@ -41,6 +41,8 @@ The full protocol, with the source of every setting, is in [`roadmap/roadmap_fix
 | `docs/` | Paper PDF and text, digitised Figure 1, Table 1 values |
 | `roadmap/` | Plans and work logs (fix200, fix300, earlier plans) |
 | `assets/fix300/` | Final figures, table and curves (copied from `artifacts/`, which git ignores) |
+| `exp/` | **Where all experiment results go from now on**: `exp/result.md` (one section per experiment, with figures) and `exp/expN/` (figures + `summary.md`). exp0–exp4 still live in `assets/` and are indexed in `exp/result.md` |
+| `AGENTS.md` | Rules for agents and people: GPU/CPU limits, folder meanings, experiment workflow, fixed `summary.md` format, git |
 
 ## Running
 

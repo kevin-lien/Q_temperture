@@ -7,3 +7,8 @@
 - **Claude does not start GPU work itself** (training, evaluation, smoke tests, `jax.devices()`, `torch.cuda.*`, ManiSkill/SAPIEN env creation). Write the code and give the user the exact command; the user runs it on GPU 1.
 - CPU-only checks must hide the GPU: `CUDA_VISIBLE_DEVICES="" VK_ICD_FILENAMES=/usr/share/vulkan/icd.d/lvp_icd.json`.
 - Configs and `.env`: `SPRED_GPU_UUID` / `CUDA_VISIBLE_DEVICES` = GPU 1's UUID, `LAB_GPU_INDEX=1`, `MUJOCO_EGL_DEVICE_ID=1`.
+
+## Workflow and results
+
+- Experiment workflow, folder meanings and the fixed `summary.md` / `exp/result.md` formats: see `AGENTS.md`.
+- New results go in `exp/expN/` (figures + `summary.md`) and get a section in `exp/result.md`.

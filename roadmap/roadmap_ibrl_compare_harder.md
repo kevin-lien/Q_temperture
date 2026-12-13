@@ -474,7 +474,7 @@ CUDA_VISIBLE_DEVICES="" .envs/spred-fetchpush/bin/python experiments/maniskill_c
 
 ## 11. C6-b：PokeCube-v1（組合技任務）上的老師使用方式 ＋ PPO 對照
 
-> 狀態（2026-12-13）：🔄 **進行中**。第一階段只跑 4 組（使用者指定）：E1（段落 1）、Live Q-filter BC、IBRL soft、PPO。段落 2／3／幾何平均 2 和「TD3 不用老師」之後再加。
+> 狀態（2026-12-13 16:13）：🔄 **進行中**（老師 17.4%，smoke 16:12 開始）。第一階段只跑 4 組（使用者指定）：E1（段落 1）、Live Q-filter BC、IBRL soft、PPO。段落 2／3／幾何平均 2 和「TD3 不用老師」之後再加。
 
 ### 11.1 為什麼用 PokeCube
 
@@ -487,7 +487,7 @@ RPD 論文（Octo 老師，約 10%）的圖：PPO sparse 到 23M 步都約 0；P
 | 項目 | 設定 |
 |---|---|
 | 環境 | ManiSkill3 `PokeCube-v1`、**`pd_ee_delta_pose`**（動作 7 維；棍子初始方向固定，方塊隨機轉 ±30°，「對準」要求方向差 < 0.05 rad，`pd_ee_delta_pos` 不能轉手腕，所以改用 pose）、obs 54 維、**sparse reward**、**不放 demo** |
-| 老師 | 新訓練：`maniskill_teacher.py`，dense reward（`normalized_dense`）TD3，最多 6M 步，挑 25–45% 的 snapshot（目標 35%），512 episode 驗證；存在 `$ARTIFACTS/maniskill-pokecube/teachers/pokecube_35pct.pt` |
+| 老師 | **`teachers/pokecube_17pct.pt`：512 episode 驗證成功 17.4%**（曾經成功 20.3%；夾到棍子 100%、對準 78.5%、方塊曾經到位 24.2%）。來源：dense reward（`normalized_dense`）TD3 訓練 6M 步（seed 42）的最佳 128-episode 評估（1.0M 步，13.3%）。原本計畫 25–45%，但這次訓練沒有任何評估進入這個範圍：1M 時最高 0.133，2M 以後成功率掉到約 0、return 停在約 33.5（推測卡在「夾住、對準、不推」的局部最佳，沒有驗證）。使用者決定直接用 17.4% 的老師（2026-12-13 16:10）；強度和 C5 的 StackCube 弱老師（13.9%）、RPD 的 Octo（約 10%）相近 |
 | 長度、seeds | **6M 步**（所有組，包括 PPO）；seeds 0、1、2 |
 | TD3 學習器 | 和 C5 相同：256 個平行環境（＋64 評估）、UTD 0.125、batch 256、γ 0.9、lr 3e-4、LayerNorm critic；探索 高斯 0.15 ＋ 20% 隨機動作 |
 | PPO | `experiments/maniskill_ppo.py`，照 ManiSkill 的 state PPO baseline：512 個環境、每次 rollout 50 步（一個 episode）、8 epochs、32 minibatches、γ 0.8、GAE 0.9、lr 3e-4、clip 0.2、target KL 0.1、Tanh MLP 256×3；不用老師；episode 結束（時間到）用 V(最後觀測) bootstrap |
@@ -513,7 +513,7 @@ RPD 論文（Octo 老師，約 10%）的圖：PPO sparse 到 23M 步都約 0；P
 | 步驟 | 做什麼 | 過關條件（不過就停） |
 |---|---|---|
 | T0 | 程式：launcher 加 `--env-id`、`--control-mode`、`ppo_sparse` 組；`maniskill_ppo.py`；評估加 PokeCube 階段指標；老師 env 檢查；CPU 檢查 PokeCube（obs 54、動作 7、info 有三個階段） | CPU 測試 13/13 通過 |
-| T1 | 訓練老師（GPU 1） | 512 episode 驗證成功率 20–50%，env／控制模式正確 |
+| T1 | 訓練老師（GPU 1） | **沒過關**（最高 13.3%，沒有進入 25–45%）→ 使用者選用最佳 snapshot（512 episode：17.4%），T1 改成只檢查老師檔（15–50%、env／控制模式正確） |
 | S1 | Smoke：4 組 × seed 0 × 102,400 步 | completed、有 50k／100k 評估、沒有 NaN、老師比例合理（e1 0.3–0.6、lqbc 0、IBRL 0.1–0.9、PPO 0）、有階段指標、IBRL 有 bootstrap、lqbc 有 BC loss |
 | S2a | 正式 seed 0：4 組 × 6M | **可行性關卡**：3M 以前，有老師的三組至少一組 trailing-5 成功率 > 0.1；不過就不跑 seeds 1–2 |
 | S2b | 正式 seeds 1、2 | 12 個 run 都 completed |

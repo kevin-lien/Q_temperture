@@ -1,0 +1,30 @@
+{
+  "env_id": "PokeCube-v1",
+  "control_mode": "pd_ee_delta_pose",
+  "reward_mode": "normalized_dense",
+  "seed": 42,
+  "train_env_steps": 1000192,
+  "eval_success_rate_128": 0.1328125,
+  "eval_success_once_128": 0.1484375,
+  "eval_mean_return_128": 30.844417572021484,
+  "gamma": 0.9,
+  "hidden_dims": [
+    256,
+    256
+  ],
+  "critic_layer_norm": true,
+  "git_commit": "dd3ea05",
+  "wandb_url": null,
+  "saved_at_taipei": "2026-12-13T15:40:42+08:00",
+  "selected_from": "/tmp2/kevinlien/Q_temperture/artifacts/maniskill-pokecube/teachers/pokecube_35pct_best.pt",
+  "selection": "best 128-episode eval of the 6M dense TD3 run (no snapshot reached the 25-45% window; success collapsed to ~0 after 2M)",
+  "eval_episodes_verified": 512,
+  "eval_seed_verified": 90000,
+  "eval_success_rate": 0.1738,
+  "eval_success_once": 0.2031,
+  "eval_is_peg_grasped_once": 1.0,
+  "eval_is_peg_cube_fit_once": 0.7852,
+  "eval_is_cube_placed_once": 0.2422,
+  "peak_training_success_rate_128": 0.1328125,
+  "verified_at_taipei": "2026-12-13T16:10:00+08:00"
+}

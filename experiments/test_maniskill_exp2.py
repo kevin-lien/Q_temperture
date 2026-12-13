@@ -470,3 +470,36 @@ def test_lazy_bootstrap_uses_only_stored_teacher_actions() -> None:
     assert "next_tact" in batch and batch["next_tvalid"].dtype == torch.bool
     m = a.update_many(rb, 4, 8, collect_metrics=True)
     assert np.isfinite(m["train/critic_loss"])
+
+
+def test_ppo_gae_and_agent_shapes() -> None:
+    """C6-b PPO: GAE with time-limit bootstrap matches a hand computation; agent shapes; eval actor."""
+    from experiments.maniskill_ppo import DeterministicActor, PPOAgent, gae
+
+    r = torch.tensor([[0.0], [1.0], [0.0]])
+    v = torch.tensor([[0.5], [0.4], [0.3]])
+    nv = torch.tensor([[0.4], [0.3], [0.2]])  # nv[-1] = V(final obs) after truncation
+    g, lam = 0.8, 0.9
+    d = r + g * nv - v
+    want = torch.zeros_like(r)
+    want[2] = d[2]
+    want[1] = d[1] + g * lam * want[2]
+    want[0] = d[0] + g * lam * want[1]
+    assert torch.allclose(gae(r, v, nv, g, lam), want, atol=1e-6)
+    torch.manual_seed(0)
+    agent = PPOAgent(54, 7)
+    obs = torch.randn(5, 54)
+    a, logp, ent, val = agent.act_and_value(obs)
+    assert a.shape == (5, 7) and logp.shape == (5,) and ent.shape == (5,) and val.shape == (5,)
+    _, logp2, _, _ = agent.act_and_value(obs, a)
+    assert torch.allclose(logp, logp2)
+    actor = DeterministicActor(agent, 1.0)
+    assert actor(obs).shape == (5, 7) and actor.action_high == 1.0
+
+
+def test_stage_keys_and_ppo_arm_in_launcher() -> None:
+    from experiments import maniskill_compare as mc
+    from experiments.maniskill_core import STAGE_KEYS
+
+    assert STAGE_KEYS == ("is_peg_grasped", "is_peg_cube_fit", "is_cube_placed")
+    assert mc.ARMS["ppo_sparse"][1] == "ppo" and Path(mc.PPO_WORKER).exists()

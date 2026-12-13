@@ -23,6 +23,7 @@ DEFAULT_CONTROL_MODE = "pd_ee_delta_pos"
 DEFAULT_REWARD_MODE = "normalized_dense"
 SELECTOR_MODES = ("learner", "random", "hard", "soft", "ema")
 EMA_FORMS = ("linear", "square", "teacher")
+STAGE_KEYS = ("is_peg_grasped", "is_peg_cube_fit", "is_cube_placed")  # PokeCube-v1 info keys, logged "once"
 SEGMENT_RANDOM = ("mix", "geo2")  # random segment lengths (C4 mix, C6 geo2)
 SEGMENT_MAX_RANDOM = 10
 BOOTSTRAP_RULES = ("none", "hard", "soft", "bernoulli", "lazy")
@@ -1214,11 +1215,14 @@ def evaluate_policy(
     returns = []
     stage1_once = []
     graspC_once = []
+    # PokeCube-v1 stages (roadmap_ibrl_compare_harder.md §11): grasp peg -> peg fits cube -> cube placed.
+    stage_once = {k: [] for k in STAGE_KEYS}
     for r in range(rounds):
         obs, _ = eval_env.reset(seed=int(eval_seed) + r * 1000)
         final_info = None
         s1_seen = None
         gc_seen = None
+        st_seen = {}
         for _ in range(horizon):
             act = actor(obs).clamp(-actor.action_high, actor.action_high)
             obs, _, _, _, infos = eval_env.step(act)
@@ -1228,6 +1232,10 @@ def evaluate_policy(
             if "is_cubeC_grasped" in infos:
                 v = infos["is_cubeC_grasped"].bool()
                 gc_seen = v if gc_seen is None else (gc_seen | v)
+            for k in STAGE_KEYS:
+                if k in infos:
+                    v = infos[k].bool()
+                    st_seen[k] = v if k not in st_seen else (st_seen[k] | v)
             if "final_info" in infos:
                 final_info = infos["final_info"]
         assert final_info is not None and "episode" in final_info, "Expected episode metrics at horizon end"
@@ -1239,6 +1247,8 @@ def evaluate_policy(
             stage1_once.append(s1_seen.float().cpu().numpy())
         if gc_seen is not None:
             graspC_once.append(gc_seen.float().cpu().numpy())
+        for k, v in st_seen.items():
+            stage_once[k].append(v.float().cpu().numpy())
 
     if was_training:
         actor.train()
@@ -1255,6 +1265,9 @@ def evaluate_policy(
         out["eval/stage1_once"] = float(np.concatenate(stage1_once)[:eval_episodes].mean())
     if graspC_once:
         out["eval/graspC_once"] = float(np.concatenate(graspC_once)[:eval_episodes].mean())
+    for k, v in stage_once.items():
+        if v:
+            out[f"eval/{k}_once"] = float(np.concatenate(v)[:eval_episodes].mean())
     return out
 
 

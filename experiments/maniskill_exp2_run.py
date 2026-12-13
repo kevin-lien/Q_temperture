@@ -181,6 +181,8 @@ def main() -> None:
         raise ValueError(
             f"Teacher dims ({teacher.actor.obs_dim}, {teacher.actor.act_dim}) != env dims ({obs_dim}, {act_dim})"
         )
+    if teacher.meta.get("env_id") and teacher.meta["env_id"] != args.env_id:
+        raise ValueError(f"Teacher env_id {teacher.meta['env_id']} != {args.env_id}")
     if teacher.meta.get("control_mode") and teacher.meta["control_mode"] != args.control_mode:
         raise ValueError(
             f"Teacher control_mode {teacher.meta['control_mode']} != {args.control_mode}"

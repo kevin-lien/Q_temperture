@@ -36,6 +36,7 @@ if str(ROOT) not in sys.path:
 from experiments.maniskill_exp2 import gpu_compute_processes, status_block, taipei_now  # noqa: E402
 
 WORKER = str(ROOT / "experiments" / "maniskill_exp2_run.py")
+PPO_WORKER = str(ROOT / "experiments" / "maniskill_ppo.py")  # mode "ppo": no teacher (C6-b, §11)
 GPU1_UUID = "GPU-c8a07b96-f3f6-7cf0-a329-3ec69caa4a7e"
 GPU0_UUID = "GPU-e210c744-ce0f-b76f-fb00-ef838c014d81"  # the senior's GPU: never used
 MAX_ALLOWED_CONCURRENT = 4
@@ -78,6 +79,8 @@ ARMS = {
                ["--temperature", "0.2", "--bootstrap", "none", "--segment", "mix"]),
     # C5 (roadmap_ibrl_compare_harder.md §9): Live Q-filter BC = the "bc" arm of exp2_stackcube_weak.md
     # (learner executes, lambda1 = lambda2 = 1, BC on live teacher labels kept only where Q(teacher) > Q(student)).
+    # C6-b (roadmap_ibrl_compare_harder.md §11, PokeCube-v1): PPO without a teacher (ManiSkill PPO baseline).
+    "ppo_sparse": ("PPO (no teacher)", "ppo", []),
     "lqbc": ("Live Q-filter BC (lambda1 = lambda2 = 1)", "learner", ["--imitate", "--lambda1", "1.0", "--lambda2", "1.0"]),
     "d_e1_sboot": ("EMA linear + IBRL soft bootstrap", "ema", ["--p0", "0.6", "--ema-form", "linear", "--bootstrap", "soft", "--temperature", "0.2"]),
     "d_e1_lboot": ("EMA linear + lazy bootstrap (no extra query)", "ema", ["--p0", "0.6", "--ema-form", "linear", "--bootstrap", "lazy"]),
@@ -140,6 +143,8 @@ def main() -> None:
     parser.add_argument("--no-demos", action="store_true",
                         help="no demos in the replay buffer (roadmap/exp2_stackcube_weak.md setting); not for rlpd")
     parser.add_argument("--reward-mode", default="sparse")
+    parser.add_argument("--env-id", default="StackCube-v1")
+    parser.add_argument("--control-mode", default="pd_ee_delta_pos")
     parser.add_argument("--max-steps", type=int, default=5_000_000)
     parser.add_argument("--eval-every", type=int, default=50_000)
     parser.add_argument("--max-concurrent", type=int, default=2)
@@ -192,16 +197,20 @@ def main() -> None:
                 if not args.teacher_success:
                     parser.error("e2 needs --teacher-success (not found in the teacher's .json)")
                 extra += ["--teacher-success", str(args.teacher_success)]
+            if mode == "ppo" and demos is not None:
+                parser.error("ppo_sparse uses no demos; pass --no-demos")
             if mode == "rlpd" and demos is None:
                 parser.error("rlpd needs demos as offline data; drop --no-demos")
             if demos is not None:
                 extra += ["--offline-data", demos] if mode == "rlpd" else ["--demo-data", demos]
-            schedule.append({"arm": arm, "label": f"{label} (StackCube, {args.reward_mode})", "mode": mode,
+            task = args.env_id.split("-")[0]
+            schedule.append({"arm": arm, "label": f"{label} ({task}, {args.reward_mode})", "mode": mode,
                              "seed": seed, "max_steps": args.max_steps, "extra_args": extra,
                              "directory": str(out_root / f"s{seed}-{arm}")})
 
     summary = {"status": "VALIDATED_NO_TRAINING", "gpu": f"GPU 1 ({GPU1_UUID})", "teacher": str(teacher_path),
-               "demos": demos, "teacher_success": args.teacher_success, "reward_mode": args.reward_mode, "arms": arms, "seeds": seeds,
+               "demos": demos, "teacher_success": args.teacher_success, "reward_mode": args.reward_mode,
+               "env_id": args.env_id, "control_mode": args.control_mode, "arms": arms, "seeds": seeds,
                "max_steps": args.max_steps, "max_concurrent": args.max_concurrent, "total_runs": len(schedule),
                "run_root": str(out_root),
                "runs": [{"arm": r["arm"], "seed": r["seed"], "mode": r["mode"], "args": r["extra_args"]} for r in schedule]}
@@ -266,10 +275,12 @@ def main() -> None:
                 key = (row["arm"], row["seed"])
                 run_dir = Path(row["directory"])
                 run_dir.mkdir(parents=True, exist_ok=True)
-                cmd = [python, WORKER, "--arm", row["arm"], "--label", row["label"], "--mode", row["mode"],
+                worker = PPO_WORKER if row["mode"] == "ppo" else WORKER
+                cmd = [python, worker, "--arm", row["arm"], "--label", row["label"], "--mode", row["mode"],
                        "--teacher", str(teacher_path), "--seed", str(row["seed"]), "--out-dir", str(run_dir),
                        "--wandb-group", args.wandb_group, "--max-steps", str(args.max_steps),
-                       "--eval-every", str(args.eval_every), "--reward-mode", args.reward_mode, *row["extra_args"]]
+                       "--eval-every", str(args.eval_every), "--reward-mode", args.reward_mode,
+                       "--env-id", args.env_id, "--control-mode", args.control_mode, *row["extra_args"]]
                 (run_dir / "command.txt").write_text(" ".join(cmd) + "\n")
                 logs[key] = (run_dir / "worker.log").open("a")
                 children[key] = subprocess.Popen(cmd, env=env, stdout=logs[key], stderr=subprocess.STDOUT)

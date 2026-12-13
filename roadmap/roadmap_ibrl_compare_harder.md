@@ -10,6 +10,7 @@
 | C4 段落執行 | ⚠️ **尚未完成**：程式和 StackCube smoke 完成，正式實驗暫停 |
 | C5 IBRL soft vs Live BC vs E1（StackCube 弱老師） | ✅ 完成（§9.6） |
 | C6 短段落：E1 段落 2、3、幾何平均 2（StackCube 弱老師） | ✅ 完成（§10.7） |
+| C6-b PokeCube：E1、Live Q-filter BC、IBRL soft、PPO（之後再加段落 2／3／幾何平均 2） | 🔄 進行中（§11） |
 >
 > **GPU 規則（見 `CLAUDE.md`）：只用 GPU 1（`GPU-c8a07b96-f3f6-7cf0-a329-3ec69caa4a7e`），不碰 GPU 0，不同時用兩張。**
 
@@ -470,4 +471,68 @@ CUDA_VISIBLE_DEVICES="" .envs/spred-fetchpush/bin/python experiments/maniskill_c
 - **幾何平均 2**：s1、s2 到 0.6 是 0.70M vs 0.80M（少 12.5%，只差兩個評估點），s0 反而晚 0.10M；3 個 seed 平均到 0.6 只快 4%，前 1.5M 曲線平均和最後 5 次平均都和段落 1 一樣。照事先定的標準算成立，但不算穩定的好處。
 - 老師用量四組相同，差異不是來自老師用量。
 - **結論**：StackCube 弱老師上，「老師一次示範 2–3 步」沒有穩定的好處；固定 3 步一致地稍慢。推測（沒有驗證）：StackCube 每個階段很短，或 13.9% 老師的連續動作品質不夠。要測組合技，下一步換技能分界更明顯的任務（PokeCube-v1）或更強的老師。
+
+## 11. C6-b：PokeCube-v1（組合技任務）上的老師使用方式 ＋ PPO 對照
+
+> 狀態（2026-12-13）：🔄 **進行中**。第一階段只跑 4 組（使用者指定）：E1（段落 1）、Live Q-filter BC、IBRL soft、PPO。段落 2／3／幾何平均 2 和「TD3 不用老師」之後再加。
+
+### 11.1 為什麼用 PokeCube
+
+PokeCube-v1（50 步）：夾起棍子 → 用棍頭對準方塊 → 推到目標 → 停穩。dense reward 也照這 4 個階段設計（夾到 4、對準 7、成功 10），是技能分界很清楚的組合技任務。
+
+RPD 論文（Octo 老師，約 10%）的圖：PPO sparse 到 23M 步都約 0；PPO dense 23M 約 0.6；RPD sparse（PPO ＋ 老師）約 1M 開始爬、23M 約 0.6。所以 sparse PokeCube 不用老師幾乎學不起來，有老師才有機會。
+
+### 11.2 設定（和 C5／C6 相同，除了任務和控制模式）
+
+| 項目 | 設定 |
+|---|---|
+| 環境 | ManiSkill3 `PokeCube-v1`、**`pd_ee_delta_pose`**（動作 7 維；棍子初始方向固定，方塊隨機轉 ±30°，「對準」要求方向差 < 0.05 rad，`pd_ee_delta_pos` 不能轉手腕，所以改用 pose）、obs 54 維、**sparse reward**、**不放 demo** |
+| 老師 | 新訓練：`maniskill_teacher.py`，dense reward（`normalized_dense`）TD3，最多 6M 步，挑 25–45% 的 snapshot（目標 35%），512 episode 驗證；存在 `$ARTIFACTS/maniskill-pokecube/teachers/pokecube_35pct.pt` |
+| 長度、seeds | **6M 步**（所有組，包括 PPO）；seeds 0、1、2 |
+| TD3 學習器 | 和 C5 相同：256 個平行環境（＋64 評估）、UTD 0.125、batch 256、γ 0.9、lr 3e-4、LayerNorm critic；探索 高斯 0.15 ＋ 20% 隨機動作 |
+| PPO | `experiments/maniskill_ppo.py`，照 ManiSkill 的 state PPO baseline：512 個環境、每次 rollout 50 步（一個 episode）、8 epochs、32 minibatches、γ 0.8、GAE 0.9、lr 3e-4、clip 0.2、target KL 0.1、Tanh MLP 256×3；不用老師；episode 結束（時間到）用 V(最後觀測) bootstrap |
+| 評估（所有組相同） | 每 50k 步、128 個 episode、只評估學生、不加雜訊（PPO 用平均動作）；同樣的評估 reset；另外記每個階段「曾經達到」的比例：`eval/is_peg_grasped_once`、`eval/is_peg_cube_fit_once`、`eval/is_cube_placed_once` |
+| 資源 | 只用 GPU 1，同時 3 個 run；所有程式用 `taskset` 綁在 CPU 核心 0–9（20 個裡的 10 個，最多 50%） |
+
+| 組（arm） | 學習器 | 怎麼用老師 | 角色 |
+|---|---|---|---|
+| `e1_k1` | TD3 | E1：p = 0.6 ×（1 − EMA），每步決定 | 實驗組（ours） |
+| `lqbc` | TD3 | 永遠學生執行；BC 標籤用 Q-filter 過濾（λ1 = λ2 = 1） | 對照組（目前最好） |
+| `ibrl_soft` | TD3 | Q-filter soft T = 0.2 執行 ＋ soft TD-target bootstrap（和 C5 相同） | 對照組（IBRL） |
+| `ppo_sparse` | PPO | 不用老師 | 對照組（標準 RL、對應 RPD 論文的 PPO sparse） |
+
+### 11.3 判讀
+
+- 指標：成功率曲線（trailing-5）、到 0.1／0.3／0.6 的步數、曲線平均、最後 5 次平均、三個階段的「曾經達到」比例、老師執行步數 N^T、老師詢問次數。
+- **E1 贏**（和 C5 相同的標準）：最後 5 次平均比另一組高 0.05 以上，或到 0.3 的步數少 20% 以上，3 個 seed 至少 2 個成立。
+- **PPO 檢查**：照 RPD 論文，PPO sparse 6M 內應該接近 0；如果不是，代表我們的設定和論文不同，要寫出來。
+- 之後加段落 2／3／幾何平均 2 時，用 §10.5 的 H6 標準（門檻 0.6 改 0.3，再加「到對準 0.5 的步數」）。
+
+### 11.4 步驟
+
+| 步驟 | 做什麼 | 過關條件（不過就停） |
+|---|---|---|
+| T0 | 程式：launcher 加 `--env-id`、`--control-mode`、`ppo_sparse` 組；`maniskill_ppo.py`；評估加 PokeCube 階段指標；老師 env 檢查；CPU 檢查 PokeCube（obs 54、動作 7、info 有三個階段） | CPU 測試 13/13 通過 |
+| T1 | 訓練老師（GPU 1） | 512 episode 驗證成功率 20–50%，env／控制模式正確 |
+| S1 | Smoke：4 組 × seed 0 × 102,400 步 | completed、有 50k／100k 評估、沒有 NaN、老師比例合理（e1 0.3–0.6、lqbc 0、IBRL 0.1–0.9、PPO 0）、有階段指標、IBRL 有 bootstrap、lqbc 有 BC loss |
+| S2a | 正式 seed 0：4 組 × 6M | **可行性關卡**：3M 以前，有老師的三組至少一組 trailing-5 成功率 > 0.1；不過就不跑 seeds 1–2 |
+| S2b | 正式 seeds 1、2 | 12 個 run 都 completed |
+| S3 | 畫圖、整理：`assets/ibrl_compare/pokecube_c6b/`（`fig_c6b.png`、`results.md`、`summary.md`） | 寫進 §11.5 |
+
+排程腳本：`artifacts/c6b_chain.sh`（T1 → 檢查 → S1 → 檢查 → S2a → 關卡 → S2b），狀態在 `artifacts/c6b_chain.status`。GPU 0 監看：`artifacts/gpu0_watchdog_c6b.sh`（只停自己 uid 在 GPU 0 上的程式，別人的不碰；每 10 分鐘在 `artifacts/gpu-watchdog.log` 記一行 GPU 和 CPU 使用率）。
+
+```bash
+# 只用 GPU 1（wrapper 拒絕 GPU 0）；CPU 綁在 0-9
+taskset -c 0-9 scripts/run_maniskill_compare.sh teacher --env-id PokeCube-v1 --control-mode pd_ee_delta_pose \
+  --reward-mode normalized_dense --target-success 0.35 --min-candidate-success 0.25 --max-candidate-success 0.45 \
+  --stop-after-success 0.55 --max-steps 6000000 --out-dir $ARTIFACTS/maniskill-pokecube/teachers --tag pokecube_35pct
+C="--no-demos --env-id PokeCube-v1 --control-mode pd_ee_delta_pose --teacher $ARTIFACTS/maniskill-pokecube/teachers/pokecube_35pct.pt \
+   --wandb-group maniskill-c6b-pokecube --arms e1_k1,lqbc,ibrl_soft,ppo_sparse --max-concurrent 3"
+taskset -c 0-9 scripts/run_maniskill_compare.sh $C --seeds 0 --max-steps 102400 --run-root $ARTIFACTS/maniskill-pokecube/c6b-smoke
+taskset -c 0-9 scripts/run_maniskill_compare.sh $C --seeds 0,1,2 --max-steps 6000000 --run-root $ARTIFACTS/maniskill-pokecube/c6b
+```
+
+### 11.5 結果
+
+（跑完後填）
 

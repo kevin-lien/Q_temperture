@@ -58,7 +58,7 @@ if [[ "$sub" == "results" ]]; then
     case "$a" in --root) have_root=1 ;; --out) have_out=1 ;; esac
   done
   (( have_root )) || args+=(--root "$OUT_DEFAULT")
-  (( have_out )) || args+=(--out "assets/ibrl_compare/$out_name")
+  (( have_out )) || args+=(--out "results/exp4/$out_name")
   CUDA_VISIBLE_DEVICES="" exec "$PY" experiments/fetchpush_ibrl_compare_results.py \
     --steps "$steps" --reference "$reference" --title "$title" "${args[@]}"
 fi

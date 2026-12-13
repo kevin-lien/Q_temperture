@@ -2,12 +2,12 @@
 
 CPU only:  CUDA_VISIBLE_DEVICES="" .envs/spred-fetchpush/bin/python experiments/maniskill_c5_plot.py
 Reads $MANISKILL_OUTPUT_ROOT/{c5-weak,c5-weak-ibrl}/s{0,1,2}-<arm>/metrics.jsonl and writes
-assets/ibrl_compare/stackcube_c5/{fig_c5.png,results.md}.
+results/exp4/stackcube_c5/{fig_c5.png,results.md}.
 """
 import os
 import json, numpy as np, matplotlib; matplotlib.use('Agg'); import matplotlib.pyplot as plt
 from pathlib import Path
-M=Path(os.environ.get('MANISKILL_OUTPUT_ROOT','/tmp2/kevinlien/Q_temperture/artifacts/maniskill-stackcube')); out=Path('assets/ibrl_compare/stackcube_c5'); out.mkdir(parents=True,exist_ok=True)
+M=Path(os.environ.get('MANISKILL_OUTPUT_ROOT','/tmp2/kevinlien/Q_temperture/artifacts/maniskill-stackcube')); out=Path('results/exp4/stackcube_c5'); out.mkdir(parents=True,exist_ok=True)
 arms=[('e1_k1','E1 EMA (ours)','#2ca02c',M/'c5-weak'),('lqbc','Live Q-filter BC','#9467bd',M/'c5-weak'),('ibrl_soft','IBRL soft (Q-filter T=0.2 + soft bootstrap)','#ff7f0e',M/'c5-weak-ibrl')]
 tr5=lambda x: np.array([x[max(0,i-4):i+1].mean() for i in range(len(x))])
 def load(f):

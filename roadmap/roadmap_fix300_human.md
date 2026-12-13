@@ -5,7 +5,7 @@
 
 ## 結果（5 方法 × 5 seeds × 1M 步）
 
-![FetchPush 5 seeds](../assets/fix300/fig_fetchpush_styled.png)
+![FetchPush 5 seeds](../results/exp0/fig_fetchpush_styled.png)
 
 | 方法 | 我們 @1M（mean ± SD） | 論文 Table 1 | 第一次到 0.5：我們 | 論文 |
 | --- | --- | --- | --- | --- |
@@ -17,7 +17,7 @@
 
 - 1M 的數值五個方法都落在事先定好的容許範圍內（差距 ≤ max(2×論文 SD, 0.10)），排名和論文一致。
 - 曲線形狀和論文唯一的明顯差別：**RLPD 起飛比論文早**（0.30M vs 0.65M），也比 SPReD-E 早。
-- 和論文曲線的疊圖：[fig1_vs_paper.png](../assets/fix300/fig1_vs_paper.png)；每個 seed 的原始曲線：[per_seed.png](../assets/fix300/per_seed.png)。
+- 和論文曲線的疊圖：[fig1_vs_paper.png](../results/exp0/fig1_vs_paper.png)；每個 seed 的原始曲線：[per_seed.png](../results/exp0/per_seed.png)。
 
 ## 做了什麼
 

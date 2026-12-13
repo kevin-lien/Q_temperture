@@ -1,10 +1,10 @@
 """Experiment 2 tables and figure from finished runs. Reads only; no GPU.
 
-  python experiments/exp2_results.py [--root artifacts] [--out assets/exp2]
+  python experiments/exp2_results.py [--root artifacts] [--out results/exp2/fetchpush]
 
 Writes summary.md, per_seed.csv, curves.csv, fig_exp2.png (one panel per question)
 and fig_exp2_overview.png (all arms, means only),
-each figure also as vector PDF. Same look as assets/fix300/fig_fetchpush_styled.png. Only runs that reached
+each figure also as vector PDF. Same look as results/exp0/fig_fetchpush_styled.png. Only runs that reached
 1M steps count; arms that have not been run yet are listed as missing.
 """
 import argparse
@@ -113,7 +113,7 @@ def overview(data, done, out):
     for arm in sorted(done, key=lambda a: -np.nanmean(means[a])):
         label, _, colour, style = ARMS[arm]
         axis.plot(STEPS / 1e6, means[arm], color=colour, ls=style, lw=2.3, label=label)
-    reference = Path('assets/fix300/curves_mean_sd.csv')
+    reference = Path('results/exp0/curves_mean_sd.csv')
     if reference.exists():
         with reference.open() as stream:
             rows = [r for r in csv.DictReader(stream) if r['method'] == 'qfilter' and r['smoothed_mean']]
@@ -129,7 +129,7 @@ def overview(data, done, out):
 def main():
     parser = argparse.ArgumentParser()
     parser.add_argument('--root', default='artifacts')
-    parser.add_argument('--out', default='assets/exp2')
+    parser.add_argument('--out', default='results/exp2/fetchpush')
     args = parser.parse_args()
     out = Path(args.out)
     out.mkdir(parents=True, exist_ok=True)

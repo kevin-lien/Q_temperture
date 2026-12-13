@@ -43,7 +43,7 @@ def main():
     parser.add_argument('--eval', required=True, help='teacher-eval.json from scripts/eval_teachers.sh')
     parser.add_argument('--picks', default=DEFAULT_PICKS, help='name=target,... (default: %(default)s)')
     parser.add_argument('--teachers-dir', default=str(ROOT / 'teachers'))
-    parser.add_argument('--record', default=str(ROOT / 'assets/ibrl_compare/pickandplace/teacher_pick.json'))
+    parser.add_argument('--record', default=str(ROOT / 'results/exp4/pickandplace/teacher_pick.json'))
     parser.add_argument('--min-episodes', type=int, default=100, help='Refuse evaluations with fewer episodes')
     parser.add_argument('--force', action='store_true', help='Overwrite an existing, different teachers/<name>.npz')
     parser.add_argument('--dry-run', action='store_true')

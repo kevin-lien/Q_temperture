@@ -16,7 +16,7 @@
 
 ## Results (30/30 Completed, 5 seeds, mean ± sample SD)
 
-![Sparse StackCube-v1 Weak Teacher 3M](../assets/maniskill-stackcube/fig_sparse_weak_3m.png)
+![Sparse StackCube-v1 Weak Teacher 3M](../results/exp2/stackcube_weak/fig_sparse_weak_3m.png)
 
 | Arm | Final `sr` (`3M`) | Final `once` (`3M`) | Last-5 Mean | Curve Avg `sr` | Mean Teacher Share | Per-seed Final `sr` (`s0..s4`) |
 | --- | :---: | :---: | :---: | :---: | :---: | --- |

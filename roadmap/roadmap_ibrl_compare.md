@@ -128,7 +128,7 @@ E1 不用重寫：Exp 3 的程式（`repro/execution.py` 的 `ema` 模式、`exp
 | B-S2 | CPU 測試：bootstrap 的 hard/soft 規則；不加 `--bootstrap` 時 TD target 和原本完全相同；老師在原始 $`s'`$ 和 HER 目標上的動作正確；啟動器拒絕 GPU 0 | 否（GPU 隱藏） | ✅ 9 passed |
 | B-S3 | smoke：3 組 × seed 0 × 2 萬步，看 log 沒錯、速度、`exec/boot_teacher_fraction` 合理 | **GPU 1** | ✅（結果見下） |
 | B-S4 | 正式：E1、IBRL-H、IBRL-S × seed 0 × 50 萬步，3 個同時跑 | **GPU 1** | ✅ 11:09–11:58 |
-| B-S5 | 重現檢查（§B5 表）＋ 圖：成功率 vs 步數、成功率 vs 老師步數、老師執行比例、TD target 選老師的比例 | 否 | ✅ `assets/ibrl_compare/fetchpush/` |
+| B-S5 | 重現檢查（§B5 表）＋ 圖：成功率 vs 步數、成功率 vs 老師步數、老師執行比例、TD target 選老師的比例 | 否 | ✅ `results/exp4/fetchpush/` |
 | B-S6 | 看結果決定：seeds 1–4、不加 bootstrap 的 hard/soft、R60、提高 UTD | **GPU 1** | 待定 |
 
 **smoke 結果（2026-12-12，seed 0，2 萬步，GPU 1，每個 worker 約 276 MB）**：
@@ -158,9 +158,9 @@ scripts/run_fetchpush_ibrl_compare.sh results                                # B
 
 ## B8. 結果（seeds 0–2，2026-12-12）
 
-![FetchPush](../assets/ibrl_compare/fetchpush/fig_compare.png)
+![FetchPush](../results/exp4/fetchpush/fig_compare.png)
 
-數字全部在 `assets/ibrl_compare/fetchpush/summary.md`。
+數字全部在 `results/exp4/fetchpush/summary.md`。
 
 **重現檢查**（事先定的標準：每個值都在 Exp 3 E1 五個 seed 的平均 ± 2 SD 內）：15 個值有 6 個在範圍內，**依標準算未通過**。
 
@@ -197,11 +197,11 @@ scripts/run_fetchpush_ibrl_compare.sh results                                # B
 
 ## B9. 公平性檢查 D1：三組都評估「學生＋老師」（3 seeds，2026-12-12）
 
-![D1](../assets/ibrl_compare/fetchpush_assisted/fig_assisted.png)
+![D1](../results/exp4/fetchpush_assisted/fig_assisted.png)
 
 - 做法：每 5k 步除了原本「只評估學生」的 25 個 episode，再用**同樣的 25 個起始狀態**評估「學生＋老師」：每一步由該組自己的 online critic（兩個 Q 取小）比較學生和老師的動作，選 Q 大的。三組（E1、IBRL-hard、IBRL-soft）用同一條規則。只改評估，不改訓練：評估時問老師不計入詢問次數、隨機數和 normalizer 都隔離。
 - 驗證：這批 run 的訓練記錄（critic loss、只評估學生的成功率、老師步數）和 Part B 的 run 每一列都完全相同，所以訓練是可重現的，加評估沒有影響訓練。
-- 數字：`assets/ibrl_compare/fetchpush_assisted/summary.md`。
+- 數字：`results/exp4/fetchpush_assisted/summary.md`。
 
 | 組 | 只評估學生：曲線平均 | 學生＋老師：曲線平均 | 學生＋老師：到 90%（s0, s1, s2） | 學生＋老師：到 90% 平均 | 最後 5 次評估中老師的比例 |
 |---|---|---|---|---|---|
@@ -505,7 +505,7 @@ scripts/run_maniskill_compare.sh --batch 1 --validate-only                      
 scripts/run_maniskill_compare.sh --batch 1                                            # 5. 第一批
 scripts/run_maniskill_compare.sh --batch 2                                            # 6. RLPD-M（需要 E1 結果）
 python experiments/maniskill_compare_results.py --exp2-root <Exp 2 結果> \
-    --root $MANISKILL_OUTPUT_ROOT/compare --out assets/ibrl_compare                    # 7. 報告
+    --root $MANISKILL_OUTPUT_ROOT/compare --out results/exp4                    # 7. 報告
 ```
 
 ---
@@ -607,7 +607,7 @@ nohup scripts/run_maniskill_compare.sh --max-concurrent 3 --status-interval 300 
 
 # S8 結果與圖（CPU）
 scripts/run_maniskill_compare.sh results --root /tmp2/kevinlien/Q_temperture/artifacts/maniskill-stackcube/ibrl-compare \
-    --out assets/ibrl_compare
+    --out results/exp4
 ```
 
 ### 實作時的決定（補充 §3、§4）
@@ -653,4 +653,4 @@ scripts/run_maniskill_compare.sh results --root /tmp2/kevinlien/Q_temperture/art
 
 > 5M 步 × seeds 0–2，arms `d_e1_hboot_nf, ibrl_hard, d_e1_lboot, e1, ibrl_soft`（15 個 run，一次 3 個，約 5.3 小時）。使用者已同意，原本排在 C1 之後，**21:37 因為 merge 暫停，還沒開始**。指令：
 > `scripts/run_maniskill_compare.sh --arms d_e1_hboot_nf,ibrl_hard,d_e1_lboot,e1,ibrl_soft --seeds 0,1,2 --max-steps 5000000 --max-concurrent 3 --teacher $MANISKILL_OUTPUT_ROOT/teachers/bc_demos200.pt --demos $MANISKILL_OUTPUT_ROOT/demos/stackcube_rl_demos200.pt --run-root $MANISKILL_OUTPUT_ROOT/e1qb-compare --wandb-group maniskill-e1qb`
-> 畫圖：`scripts/run_maniskill_compare.sh results --root $MANISKILL_OUTPUT_ROOT/e1qb-compare --out assets/ibrl_compare/stackcube_e1qb`
+> 畫圖：`scripts/run_maniskill_compare.sh results --root $MANISKILL_OUTPUT_ROOT/e1qb-compare --out results/exp4/stackcube_e1qb`

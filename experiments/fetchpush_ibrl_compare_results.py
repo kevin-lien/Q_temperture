@@ -32,7 +32,7 @@ ARMS = [('E1', 'E1 EMA linear p0=0.6 (ours)', '#2ca02c'),
         ('E1MX', 'E1, segment mix 1-10', '#1f77b4'),
         ('ISK10', 'IBRL soft, segment 10', '#bcbd22'),
         ('ISMX', 'IBRL soft, segment mix 1-10', '#e377c2')]
-EXP3_PER_SEED = ROOT / 'assets/exp3/medium/per_seed.csv'
+EXP3_PER_SEED = ROOT / 'results/exp3/medium/per_seed.csv'
 CHECK_KEYS = [('average', 'Average success', 1), ('steps50', 'Steps to 50% (k)', 1e3),
               ('steps90', 'Steps to 90% (k)', 1e3), ('nt90', 'N^T to 90% (k)', 1e3), ('nt_end', 'N^T total (k)', 1e3)]
 
@@ -99,7 +99,7 @@ def fmt_ms(values, scale=1.0, digits=1):
 def main():
     parser = argparse.ArgumentParser(description=__doc__, formatter_class=argparse.RawDescriptionHelpFormatter)
     parser.add_argument('--root', required=True)
-    parser.add_argument('--out', default=str(ROOT / 'assets/ibrl_compare/fetchpush'))
+    parser.add_argument('--out', default=str(ROOT / 'results/exp4/fetchpush'))
     parser.add_argument('--steps', type=int, default=500000)
     parser.add_argument('--seeds', default='0,1,2', help='Comma-separated; seeds with a missing/incomplete run are skipped')
     parser.add_argument('--reference', choices=('exp3-medium', 'none'), default='exp3-medium',

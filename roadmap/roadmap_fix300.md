@@ -206,5 +206,5 @@ implementation sha 不同，暫停的 run 也無法 resume。報表／稽核工�
 ## 6. 結果與整理（2026-12-08）
 
 - S6＋S7 合併為一次跑完 5 seeds：GPU1 seeds 0–2（15 runs，22:18→02:04）、GPU0 seeds 3–4（10 runs，22:17→01:37），25 個 run 全部 completed、counters 正確、無 incident。
-- 報告：`artifacts/fix300/report-final/`，圖表另複製到 `assets/fix300/`；精簡版見 [roadmap_fix300_human.md](roadmap_fix300_human.md)。
+- 報告：`artifacts/fix300/report-final/`，圖表另複製到 `results/exp0/`；精簡版見 [roadmap_fix300_human.md](roadmap_fix300_human.md)。
 - 檔案整理：作者原檔移到 `third_party/spred_author/`（`SPReD.py` 因訓練會 import 留在根目錄）；計畫文件移到 `roadmap/`；configs 只留 `fetchpush.yaml`、`fetchpush-fair-serial.yaml`、`fetchpush-fair.yaml`。implementation hash 未變（`af47225f…`，與 25 個 run 記錄相同）。

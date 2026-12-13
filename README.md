@@ -10,7 +10,7 @@ The authors' original code is in [`third_party/spred_author/`](third_party/spred
 
 ## Result (5 seeds × 1M environment steps)
 
-![FetchPush, 5 methods, 5 seeds](assets/fix300/fig_fetchpush_styled.png)
+![FetchPush, 5 methods, 5 seeds](results/exp0/fig_fetchpush_styled.png)
 
 | Method | Ours at 1M (mean ± SD, 5 seeds) | Paper Table 1 |
 | --- | --- | --- |
@@ -40,8 +40,8 @@ The full protocol, with the source of every setting, is in [`roadmap/roadmap_fix
 | `Demonstrations/` | The authors' demonstration data |
 | `docs/` | Paper PDF and text, digitised Figure 1, Table 1 values |
 | `roadmap/` | Plans and work logs (fix200, fix300, earlier plans) |
-| `assets/fix300/` | Final figures, table and curves (copied from `artifacts/`, which git ignores) |
-| `exp/` | **Where all experiment results go from now on**: `exp/result.md` (one section per experiment, with figures) and `exp/expN/` (figures + `summary.md`). exp0–exp4 still live in `assets/` and are indexed in `exp/result.md` |
+| `results/` | **All experiment results**: `results/README.md` (index: one section per experiment, with figures) and `results/expN/` (figures + `summary.md`); exp0 = this reproduction |
+| `runs/` | Raw run data (metrics, checkpoints, logs), not in git; `artifacts` is a link to it so old paths still work |
 | `AGENTS.md` | Rules for agents and people: GPU/CPU limits, folder meanings, experiment workflow, fixed `summary.md` format, git |
 
 ## Running

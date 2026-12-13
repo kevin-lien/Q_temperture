@@ -1,7 +1,7 @@
 """Experiment 3 tables and figures from finished runs (roadmap/exp3_adaptive.md §6). Reads only.
 
-  python experiments/exp3_results.py --root $SPRED_OUTPUT_ROOT/exp3-medium --out assets/exp3/medium
-  python experiments/exp3_results.py --root $SPRED_OUTPUT_ROOT/exp3-weak --out assets/exp3/weak \
+  python experiments/exp3_results.py --root $SPRED_OUTPUT_ROOT/exp3-medium --out results/exp3/medium
+  python experiments/exp3_results.py --root $SPRED_OUTPUT_ROOT/exp3-weak --out results/exp3/weak \
       --learner-root $SPRED_OUTPUT_ROOT/exp3-medium
 
 Writes summary.md, per_seed.csv, fig_frontier.png, fig_curves.png (success vs training steps

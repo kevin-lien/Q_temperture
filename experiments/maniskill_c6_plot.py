@@ -3,7 +3,7 @@
 
 CPU only:  CUDA_VISIBLE_DEVICES="" .envs/spred-fetchpush/bin/python experiments/maniskill_c6_plot.py
 Reads $MANISKILL_OUTPUT_ROOT/{c5-weak,c6-weak}/s{0,1,2}-<arm>/metrics.jsonl and writes
-assets/ibrl_compare/stackcube_c6/{fig_c6.png,results.md}. Runs still in progress are drawn dashed and the
+results/exp4/stackcube_c6/{fig_c6.png,results.md}. Runs still in progress are drawn dashed and the
 title says NOT FINISHED.
 """
 import json
@@ -17,7 +17,7 @@ import matplotlib.pyplot as plt
 import numpy as np
 
 M = Path(os.environ.get("MANISKILL_OUTPUT_ROOT", "/tmp2/kevinlien/Q_temperture/artifacts/maniskill-stackcube"))
-OUT = Path("assets/ibrl_compare/stackcube_c6")
+OUT = Path("results/exp4/stackcube_c6")
 SEEDS = (0, 1, 2)
 MAX_STEPS = 3.0
 ARMS = [  # arm, label, colour, run root

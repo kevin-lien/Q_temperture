@@ -19,7 +19,7 @@ Is Q-filter's state-level selection actually driving that gain, or is it just ac
 
 ## Results (20/20 Completed, 5 seeds `0–4`, mean ± sample SD)
 
-![StackCube-v1 BC Gating Ablation](../assets/maniskill-stackcube/fig_sparse_weak_3m_bc_ablation.png)
+![StackCube-v1 BC Gating Ablation](../results/exp2/stackcube_weak/fig_sparse_weak_3m_bc_ablation.png)
 
 | Arm | Final `sr` (`3M`) | Final `once` (`3M`) | Last-5 Mean | Curve Avg `sr` | Per-seed Final `sr` (`s0..s4`) |
 | --- | :---: | :---: | :---: | :---: | --- |

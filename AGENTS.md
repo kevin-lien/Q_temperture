@@ -18,26 +18,26 @@
 
 | 路徑 | 放什麼 | 進 git？ |
 |---|---|---|
-| `exp/` | **所有實驗成果的正式位置**：`exp/result.md`（總表）＋ `exp/expN/`（每個實驗一個資料夾） | ✅ |
-| `exp/result.md` | 每個實驗一節：問題、設定、主要結果、代表圖、狀態、連結 | ✅ |
-| `exp/expN/` | 一個實驗的成果：`summary.md`、`fig_*.png`、自動產生的表 `results.md`（可選） | ✅ |
+| `results/` | **所有實驗成果的正式位置**（進 git）：`results/README.md`（總表）＋ `results/expN/`（每個實驗一個資料夾） | ✅ |
+| `results/README.md` | 總表：每個實驗一節，寫問題、設定、主要結果、代表圖、狀態、連結 | ✅ |
+| `results/expN/` | 一個實驗的成果：`summary.md`、`fig_*.png`、自動產生的表（`results.md`、`*.csv`、`*.json`）；有子實驗時再分子資料夾（例如 `results/exp4/stackcube_c5/`） | ✅ |
+| `runs/` | **原始 run 資料**（不進 git）：`metrics.jsonl`、`run.json`、checkpoint、log、W&B。一個實驗一個子資料夾（`runs/expN-<短名>/`）。`runs/tmp2` 連到 `/tmp2/<user>/Q_temperture/artifacts`（大型 ManiSkill run 放 `/tmp2`，因為 `/` 快滿了） | ❌ |
 | `roadmap/` | 實驗**計畫**和工作紀錄（開跑前寫好的假設、組別、判讀標準、步驟） | ✅ |
 | `experiments/` | 實驗程式：訓練 worker、launcher、畫圖腳本、測試（`test_*.py`） | ✅ |
 | `scripts/` | shell 包裝腳本（會檢查只用 GPU 1）、環境設定、排程 | ✅ |
 | `configs/` | YAML 設定檔（`configs/expN/` 放某個實驗專用的） | ✅ |
 | `teachers/` | 凍結的老師 checkpoint（`.pt`／`.npz`，`.pt` 旁邊放同名 `.json` 記錄驗證成功率） | ✅ |
 | `repro/` | FetchPush 重現用的 runtime、agent、測試、評估種子庫 | ✅ |
-| `assets/` | **舊的**成果位置（exp0–exp4 還在這裡，見 `exp/result.md`）；新的成果不要再放這裡 | ✅ |
 | `docs/` | 論文 PDF、數位化的論文圖表 | ✅ |
 | `Demonstrations/` | 作者提供的 demo 資料 | ✅ |
 | `third_party/` | 作者原始程式（不改、不執行） | ✅ |
 | `visualizations/` | 影片、軌跡圖 | ✅ |
-| `artifacts/`（和 `/tmp2/<user>/Q_temperture/artifacts/`） | 原始 run 資料：`metrics.jsonl`、`run.json`、checkpoint、log、W&B | ❌（太大，git 忽略） |
+| `artifacts` | 舊名字，連到 `runs/`（讓舊的設定檔和腳本還能用）；新的程式寫 `runs/` | ❌ |
 | `.env`、`my_commands.txt`、`send_package/` | 個人設定和個人檔案 | ❌ 不要 commit |
 
 ## 3. 做一個新實驗的流程
 
-1. **編號**：看 `exp/result.md` 最後一個編號，新的實驗用下一個（例如 `exp5`）。同一個問題的延伸（換任務、加組別）放在同一個 `expN` 裡當子實驗，不另開編號。
+1. **編號**：看 `results/README.md` 最後一個編號，新的實驗用下一個（例如 `exp5`）。同一個問題的延伸（換任務、加組別）放在同一個 `expN` 裡當子實驗，不另開編號。
 2. **計畫（開跑前）**：在 `roadmap/expN_<短名>.md` 寫：
    - 問題／假設
    - 設定表（環境、老師、步數、seeds、學習器、評估）
@@ -47,12 +47,12 @@
    - 預計時間
 3. **程式**：放在 `experiments/`；新的功能要加測試，在 CPU 上（GPU 藏起來）跑過。
 4. **Smoke**：短跑（例如 10 萬步）＋自動檢查（run 完成、有評估、沒有 NaN、老師比例合理）。過了才跑正式。
-5. **正式**：detached、只用 GPU 1、CPU 綁核。排程腳本把每一步的狀態寫進一個 status 檔。
-6. **成果**：跑完後用畫圖腳本產生 `exp/expN/` 的圖和表，再寫 `summary.md`（格式見 §4），並在 `exp/result.md` 加一節（格式見 §5）。
-7. **還沒跑完的成果**：放 `exp/expN/partial/`，圖的標題和 `.md` 開頭都要明顯標示 **尚未完成／NOT FINISHED**。
+5. **正式**：detached、只用 GPU 1、CPU 綁核，原始資料寫到 `runs/expN-<短名>/`（大的寫到 `runs/tmp2/`）。排程腳本把每一步的狀態寫進一個 status 檔。
+6. **成果**：跑完後用畫圖腳本產生 `results/expN/` 的圖和表，再寫 `summary.md`（格式見 §4），並在 `results/README.md` 加一節（格式見 §5）。
+7. **還沒跑完的成果**：放 `results/expN/partial/`，圖的標題和 `.md` 開頭都要明顯標示 **尚未完成／NOT FINISHED**。
 8. **Commit／push**：見 §6。
 
-## 4. `exp/expN/summary.md` 的固定格式
+## 4. `results/expN/summary.md` 的固定格式
 
 ```markdown
 # expN：<一句話標題>
@@ -77,7 +77,7 @@
 - 圖檔叫 `fig_<名稱>.png`。
 - 原始資料的位置（run root）寫在最後。
 
-## 5. `exp/result.md` 每個實驗一節的固定格式
+## 5. `results/README.md` 每個實驗一節的固定格式
 
 ```markdown
 ## expN：<標題>
@@ -88,7 +88,7 @@
 | 任務／設定 | 一行 |
 | 狀態 | ✅／🔄／⏸️ ＋ 日期 |
 | 主要結果 | 1–3 句，含數字 |
-| 詳細 | `exp/expN/summary.md`、`roadmap/...` |
+| 詳細 | `expN/summary.md`、`../roadmap/...` |
 
 ![expN](expN/fig_expN.png)
 ```
@@ -97,6 +97,6 @@
 
 - 在 `dev` 上工作，**不要直接動 `main`**。
 - push 前一定先 `git fetch origin`，遠端 `dev` 有新的 commit 就先 `git merge origin/dev`。有衝突時要解掉，並確認不會蓋掉隊友的東西；合併後重跑測試，再 push。
-- 只 `git add` 自己改的檔案，**不要 `git add -A`**；不要 commit `.env`、`my_commands.txt`、`send_package/`、`artifacts/`。
+- 只 `git add` 自己改的檔案，**不要 `git add -A`**；不要 commit `.env`、`my_commands.txt`、`send_package/`、`runs/`。
 - commit 訊息寫清楚做了什麼（實驗編號＋內容）。
 - 不要搬動或改名別人正在用的檔案。要搬，先跟隊友說好。

@@ -16,7 +16,7 @@ CPU only, e.g.
   python experiments/maniskill_weak_merge_plot.py \
       --exp2-root /tmp2/ronaldou/Q_temperture/artifacts/maniskill-stackcube/exp2-nodemo-sparse-weak-3m \
       --c5-root   /tmp2/kevinlien/Q_temperture/artifacts/maniskill-stackcube \
-      --seeds 0,1,2 --out-dir assets/maniskill-stackcube/weak_merged
+      --seeds 0,1,2 --out-dir results/exp2/stackcube_weak/weak_merged
 Optional: --ablation-root <exp2-nodemo-sparse-weak-3m-bc-ablation> adds the Live BC gating arms.
 A missing run directory is skipped with a warning, so the script also works on partial data.
 """
@@ -117,7 +117,7 @@ def main():
     p.add_argument("--seeds", default="0,1,2", help="same seeds for every arm (C5 has 0,1,2)")
     p.add_argument("--max-steps", type=int, default=3_000_000)
     p.add_argument("--teacher-sr", type=float, default=0.139)
-    p.add_argument("--out-dir", default="assets/maniskill-stackcube/weak_merged")
+    p.add_argument("--out-dir", default="results/exp2/stackcube_weak/weak_merged")
     a = p.parse_args()
     seeds = [int(s) for s in a.seeds.split(",") if s.strip()]
     e2, c5r = Path(a.exp2_root), Path(a.c5_root)

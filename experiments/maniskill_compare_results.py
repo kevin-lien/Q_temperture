@@ -4,7 +4,7 @@ Reads <root>/s{seed}-{arm}/{run.json,metrics.jsonl}; optionally adds finished Ex
 reference arms. CPU only.
 
   python experiments/maniskill_compare_results.py --root $MANISKILL_OUTPUT_ROOT/ibrl-compare \
-      [--exp2-root <Exp 2 run root>] --out assets/ibrl_compare
+      [--exp2-root <Exp 2 run root>] --out results/exp4
 """
 from __future__ import annotations
 
@@ -107,7 +107,7 @@ def main() -> None:
     ap.add_argument("--root", required=True)
     ap.add_argument("--exp2-root", default=None)
     ap.add_argument("--seeds", default="0,1,2")
-    ap.add_argument("--out", default="assets/ibrl_compare")
+    ap.add_argument("--out", default="results/exp4")
     a = ap.parse_args()
     seeds = [int(s) for s in a.seeds.split(",")]
     out = Path(a.out)

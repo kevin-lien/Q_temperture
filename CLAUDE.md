@@ -10,5 +10,5 @@
 
 ## Workflow and results
 
-- Experiment workflow, folder meanings and the fixed `summary.md` / `exp/result.md` formats: see `AGENTS.md`.
-- New results go in `exp/expN/` (figures + `summary.md`) and get a section in `exp/result.md`.
+- Experiment workflow, folder meanings and the fixed `summary.md` / `results/README.md` formats: see `AGENTS.md`.
+- Results go in `results/expN/` (figures + `summary.md`) and get a section in `results/README.md`. Raw run data goes in `runs/` (not in git).

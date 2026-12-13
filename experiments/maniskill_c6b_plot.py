@@ -3,8 +3,8 @@
 
 CPU only:  CUDA_VISIBLE_DEVICES="" .envs/spred-fetchpush/bin/python experiments/maniskill_c6b_plot.py
 Reads $C6B_ROOT (default /tmp2/kevinlien/Q_temperture/artifacts/maniskill-pokecube/c6b)/s{seed}-<arm>/metrics.jsonl
-and writes assets/ibrl_compare/pokecube_c6b/{fig_c6b.png,results.md}; while runs are in progress it writes
-assets/ibrl_compare/pokecube_c6b_partial/{fig_partial.png,partial.md} instead (running runs dashed).
+and writes results/exp4/pokecube_c6b/{fig_c6b.png,results.md}; while runs are in progress it writes
+results/exp4/pokecube_c6b_partial/{fig_partial.png,partial.md} instead (running runs dashed).
 """
 import json
 import os
@@ -74,7 +74,7 @@ def main():
                     data[(arm, s)] = d
     done = lambda d: d["x"][-1] >= MAX_STEPS - 0.01
     finished = all((a, s) in data and done(data[(a, s)]) for a, *_ in ARMS for s in SEEDS)
-    out = Path("assets/ibrl_compare/pokecube_c6b" if finished else "assets/ibrl_compare/pokecube_c6b_partial")
+    out = Path("results/exp4/pokecube_c6b" if finished else "results/exp4/pokecube_c6b_partial")
     out.mkdir(parents=True, exist_ok=True)
 
     fig, axs = plt.subplots(2, 3, figsize=(20, 10.5))

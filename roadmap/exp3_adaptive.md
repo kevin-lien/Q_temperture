@@ -1,6 +1,6 @@
 # Exp 3：自適應的老師執行比例（無 demo）
 
-> 狀態：**兩個階段和補充實驗都已跑完**（補充實驗：$`p_0`$ 敏感度 E5、E6，見 **§12**）。第一階段（54% 老師）：2026-12-10 21:23 – 12-11 02:30，19 組，加上之後補跑的 A6（AEG $`k=1`$），共 20 組 × 5 seeds = 100 個 run，結果見 **§10**、`assets/exp3/medium/`。第二階段（18% 老師）：2026-12-11 14:50 – 19:41，13 組 × 5 seeds = 65 個 run，結果見 **§11**、`assets/exp3/weak/`。全部成功。
+> 狀態：**兩個階段和補充實驗都已跑完**（補充實驗：$`p_0`$ 敏感度 E5、E6，見 **§12**）。第一階段（54% 老師）：2026-12-10 21:23 – 12-11 02:30，19 組，加上之後補跑的 A6（AEG $`k=1`$），共 20 組 × 5 seeds = 100 個 run，結果見 **§10**、`results/exp3/medium/`。第二階段（18% 老師）：2026-12-11 14:50 – 19:41，13 組 × 5 seeds = 65 個 run，結果見 **§11**、`results/exp3/weak/`。全部成功。
 
 > **一句話結論**：讓老師「前期適量執行、**學生自己學會後**才撤掉」，就能大幅省老師而不拖慢學習。EMA（E1、E3）看學生自己的成功率來決定，兩個老師下都贏過所有固定的隨機比例：54% 老師時和 Random 60% 一樣快、總老師用量只有四分之一；18% 老師時只比 Random 60% 慢 21k 步、總用量不到三分之一，而且會自動多用一點老師（72k → 90k）。
 >
@@ -526,12 +526,12 @@ scripts/run_exp3.sh --teacher teachers/medium.npz --arms R60,A1,E1 \
 LAB_GPU_INDEX=0 scripts/run_exp3.sh --teacher teachers/medium.npz --batch 1   # 3. 第一批（GPU 0）
 LAB_GPU_INDEX=1 scripts/run_exp3.sh --teacher teachers/medium.npz --batch 2   # 4. 第二批（GPU 1，可同時）
 scripts/run_exp3.sh --teacher teachers/medium.npz --batch 3               # 5. 第三批（自動對齊 C2、C3 的預算）
-python experiments/exp3_results.py --root $SPRED_OUTPUT_ROOT/exp3-medium --out assets/exp3/medium
+python experiments/exp3_results.py --root $SPRED_OUTPUT_ROOT/exp3-medium --out results/exp3/medium
 LAB_GPU_INDEX=0 scripts/run_exp3.sh --teacher teachers/weak.npz --batch 1     # 6. 第二階段第一批
 LAB_GPU_INDEX=1 scripts/run_exp3.sh --teacher teachers/weak.npz --batch 2     #    第二階段第二批（可同時）
 LAB_GPU_INDEX=1 scripts/run_exp3.sh --teacher teachers/medium.npz --batch 4   # 7. A6（AEG k=1），54% 老師
 LAB_GPU_INDEX=1 bash -c 'scripts/run_exp3.sh --teacher teachers/medium.npz --batch 5 && scripts/run_exp3.sh --teacher teachers/weak.npz --batch 3'   # 8. E5、E6，兩個老師
-python experiments/exp3_results.py --root $SPRED_OUTPUT_ROOT/exp3-weak --out assets/exp3/weak \
+python experiments/exp3_results.py --root $SPRED_OUTPUT_ROOT/exp3-weak --out results/exp3/weak \
     --learner-root $SPRED_OUTPUT_ROOT/exp3-medium
 ```
 
@@ -576,7 +576,7 @@ python experiments/exp3_results.py --root $SPRED_OUTPUT_ROOT/exp3-weak --out ass
 
 ## 10. 第一階段結果：54% 老師，50 萬步，5 seeds
 
-> 資料：`assets/exp3/medium/summary.md`（總表、Q1 表、配對比較）、`per_seed.csv`（每個 seed 的指標）、三張圖。產生方式見 §8.4。所有「±」都是 5 個 seed 的 95% 信賴區間（$`t`$ 分布，自由度 4）。
+> 資料：`results/exp3/medium/summary.md`（總表、Q1 表、配對比較）、`per_seed.csv`（每個 seed 的指標）、三張圖。產生方式見 §8.4。所有「±」都是 5 個 seed 的 95% 信賴區間（$`t`$ 分布，自由度 4）。
 
 ### 10.0 先看這裡：怎麼讀這些數字
 
@@ -626,7 +626,7 @@ python experiments/exp3_results.py --root $SPRED_OUTPUT_ROOT/exp3-weak --out ass
 
 ### 10.2 圖一：學習曲線
 
-![學習曲線](../assets/exp3/medium/fig_curves.png)
+![學習曲線](../results/exp3/medium/fig_curves.png)
 
 左圖橫軸是訓練步數，右圖橫軸是老師步數 $`N^T`$；縱軸都是學生的成功率（最近 5 次評估的平均，再對 5 個 seed 平均）。
 
@@ -644,7 +644,7 @@ python experiments/exp3_results.py --root $SPRED_OUTPUT_ROOT/exp3-weak --out ass
 
 ### 10.3 圖二：預算對速度（Q1 的主要圖）
 
-![預算對速度](../assets/exp3/medium/fig_frontier.png)
+![預算對速度](../results/exp3/medium/fig_frontier.png)
 
 - **橫軸**：到 90% 時用掉的老師步數 $`N^T_{90}`$。**縱軸**：到 90% 的訓練步數。**越左下越好**。誤差棒是 5 個 seed 的標準差。
 - **藍色虛線是「隨機前緣」**：把「5 個 seed 都到 90%」的 Random 組畫出來，取出「沒有被別的點同時在左、下兩個方向贏過」的點，連成折線。這次是 R30 → R50 → R60。R20、R70 都被它們比下去，不在線上；R10 沒有任何 seed 到 90%，所以畫成上緣的空心點，不參與比較。這條線代表「只靠調整隨機比例，最好能做到的程度」。
@@ -694,7 +694,7 @@ E1 在 **5 個 seed 全部**比 R30 快、也全部比 R30 少用老師；和 R6
 
 ### 10.4 圖三：老師比例隨時間的變化
 
-![老師比例](../assets/exp3/medium/fig_share.png)
+![老師比例](../results/exp3/medium/fig_share.png)
 
 縱軸是老師執行的機率：AEG 和 C3 畫 $`\lambda`$，EMA 和 C2 畫 $`p`$（EMA 的 $`p`$ 是包含探測 episode 的平均，所以起點約 $`0.6 \times 4/5 = 0.48`$）。5 個 seed 平均。
 
@@ -754,7 +754,7 @@ E1 在 **5 個 seed 全部**比 R30 快、也全部比 R30 少用老師；和 R6
 
 ## 11. 第二階段結果：18% 老師，50 萬步，5 seeds（含 A6 的兩個老師比較）
 
-> 資料：`assets/exp3/weak/`（`summary.md`、`per_seed.csv`、三張圖）。A0 借用第一階段的結果（Learner only 和老師無關）。讀法和 §10.0 相同。
+> 資料：`results/exp3/weak/`（`summary.md`、`per_seed.csv`、三張圖）。A0 借用第一階段的結果（Learner only 和老師無關）。讀法和 §10.0 相同。
 >
 > 執行經過：2026-12-11 14:50 開跑，原本兩張 GPU 各一批。16:45 依實驗室「一次只用一張 GPU」的規定停掉 GPU 0：第一批 seed 0、1 已完成，seed 2 的 8 個 run 中止（移到 `artifacts/exp3-weak-aborted-20261211/`，不使用），seed 2–4 之後在 GPU 1 從頭補跑，19:41 全部完成。所有組都用同一版程式（`5f56255`）。
 
@@ -794,7 +794,7 @@ E1 在 **5 個 seed 全部**比 R30 快、也全部比 R30 少用老師；和 R6
 
 ### 11.2 圖一：學習曲線
 
-![學習曲線（18% 老師）](../assets/exp3/weak/fig_curves.png)
+![學習曲線（18% 老師）](../results/exp3/weak/fig_curves.png)
 
 - **形狀和 54% 老師相同，但整體往右移**：大部分組大約在 13–15 萬步才開始往上爬（54% 老師時約 10–11 萬）。
 - **最快的一群**：R60、R70，其次是 E1、E3、R50，大約 21–24 萬步到 90%。
@@ -804,7 +804,7 @@ E1 在 **5 個 seed 全部**比 R30 快、也全部比 R30 少用老師；和 R6
 
 ### 11.3 圖二：預算對速度
 
-![預算對速度（18% 老師）](../assets/exp3/weak/fig_frontier.png)
+![預算對速度（18% 老師）](../results/exp3/weak/fig_frontier.png)
 
 - **隨機前緣**：R30（114k、379k）→ R50（121k、241k）→ R60（129k、215k）。R10、R20 沒有到 90%，不參與。
 - 這次所有自適應組用的老師都**比 R30 還少**，所以都落在前緣的左邊，改成直接和前緣上的點比：
@@ -832,7 +832,7 @@ E1 在 5 個 seed 全部比 R50、R60 少用老師；速度上和 R50 互有勝�
 
 ### 11.4 圖三：老師比例隨時間的變化，以及 A6
 
-![老師比例（18% 老師）](../assets/exp3/weak/fig_share.png)
+![老師比例（18% 老師）](../results/exp3/weak/fig_share.png)
 
 **趨勢結論**：
 
@@ -882,7 +882,7 @@ E1 在 5 個 seed 全部比 R50、R60 少用老師；速度上和 R50 互有勝�
 
 ## 12. 第二階段後的補充實驗：$`p_0`$ 的敏感度（E5、E6）
 
-> 2026-12-11 20:58 – 23:05，在 GPU 1 依序跑 54% 老師、18% 老師，各 2 組 × 5 seeds = 20 個 run，全部完成。數字已併入 `assets/exp3/medium/`、`assets/exp3/weak/` 的 `summary.md` 與三張圖。
+> 2026-12-11 20:58 – 23:05，在 GPU 1 依序跑 54% 老師、18% 老師，各 2 組 × 5 seeds = 20 個 run，全部完成。數字已併入 `results/exp3/medium/`、`results/exp3/weak/` 的 `summary.md` 與三張圖。
 
 **為什麼做**：18% 老師下，E1 比 Random 60% 慢約 21k 步。E1 的實際起點是 $`0.6 \times 4/5 = 0.48`$（每 5 個 episode 有 1 個探測 episode），比 Random 60% 少，所以懷疑是前期老師給得不夠。
 

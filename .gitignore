@@ -4,7 +4,10 @@
 .envs/
 .venv/
 .cache/
-artifacts/
+runs/
+/runs
+/artifacts
 wandb/
 __pycache__/
 *.py[cod]
+/send_package

@@ -4,7 +4,7 @@
 
 ## 結果（9 組 × 5 seeds × 1M 步）
 
-![Exp 2](../assets/exp2/fig_exp2.png)
+![Exp 2](../results/exp2/fetchpush/fig_exp2.png)
 
 | 組別 | 整條曲線平均 | 到 50% | 到 90% | 1M 成功率 |
 | --- | --- | --- | --- | --- |
@@ -24,7 +24,7 @@
 4. **模仿組後段進步慢。** 到 50% 最快，到 90% 卻比所有「老師執行、不模仿」的組慢。可能是持續模仿 54% 的老師拖住學生，這個原因還沒有直接驗證。
 5. **模仿之外再加 hard 執行，沒有額外幫助**（+0.001 ± 0.022）。
 
-完整數字、同 seed 比較和總覽圖：[assets/exp2/summary.md](../assets/exp2/summary.md)。「到 90%」標 4/5 的，平均只算有到的 seeds。
+完整數字、同 seed 比較和總覽圖：[results/exp2/fetchpush/summary.md](../results/exp2/fetchpush/summary.md)。「到 90%」標 4/5 的，平均只算有到的 seeds。
 
 ## 每一組對應到 research plan 的哪裡
 

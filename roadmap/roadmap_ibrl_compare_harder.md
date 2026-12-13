@@ -106,7 +106,7 @@ C2 和 C3 **不能同時跑**：`exp3_adaptive.py` 每張 GPU 只允許一個 la
 - **預期**：E1 約用 74k 次，IBRL 每步約 2 次，所以大約 37k 步（全程的 7%）就用完。這是「以詢問次數為成本」這個假設下的必然結果，報告時要和 Part B 的不限預算結果並列。
 - 不加預算時（Part B 的 IH/IS、E1），程式行為完全不變；舊的 9 個測試和 repo 原本的單元測試都通過。
 
-**C3 結果（2026-12-12 18:02，3 seeds × 500k，加 `--eval-assisted`；預算 = E1 的 72.9k 次）**：`assets/ibrl_compare/fetchpush_c3/`（`fig_compare.png`、`fig_assisted.png`、`summary.md`）。
+**C3 結果（2026-12-12 18:02，3 seeds × 500k，加 `--eval-assisted`；預算 = E1 的 72.9k 次）**：`results/exp4/fetchpush_c3/`（`fig_compare.png`、`fig_assisted.png`、`summary.md`）。
 
 | 組別 | 平均成功率 | 到 90% 的步數（k） | 到 90% 的 seeds | 老師執行步數 N^T 總計（k） | 預算用完時（k 步） | 學生＋老師評估：到 90%（k） |
 |---|---|---|---|---|---|---|
@@ -124,7 +124,7 @@ C2 和 C3 **不能同時跑**：`exp3_adaptive.py` 每張 GPU 只允許一個 la
 
 # ⚠️ 尚未完成（C1）
 
-> **2026-12-12 21:37 暫停**（要 merge 進 main）。seeds 0、1 跑到 E1 約 520–530k、IBRL 約 405–410k（目標 1M）；seed 2 和 A0 沒跑。Exp 2 的 run 不能續跑，下次要從頭重跑。中途結果（不是最終結果）：`assets/ibrl_compare/pickandplace_partial/`（`fig_partial.png`、`partial.md`）；中途 run 存在 `artifacts/pickandplace-ibrl-compare.paused-2137`。
+> **2026-12-12 21:37 暫停**（要 merge 進 main）。seeds 0、1 跑到 E1 約 520–530k、IBRL 約 405–410k（目標 1M）；seed 2 和 A0 沒跑。Exp 2 的 run 不能續跑，下次要從頭重跑。中途結果（不是最終結果）：`results/exp4/pickandplace_partial/`（`fig_partial.png`、`partial.md`）；中途 run 存在 `artifacts/pickandplace-ibrl-compare.paused-2137`。
 >
 > 中途看到的（2 seeds，未完成，只供參考）：E1 學生 0.87／0.96、老師使用率降到 4–7%；IBRL-soft 0.61／0.96；IBRL-hard 0.52／0.56。
 >
@@ -135,13 +135,13 @@ C2 和 C3 **不能同時跑**：`exp3_adaptive.py` 每張 GPU 只允許一個 la
 - `configs/fetchpickandplace.yaml`（老師訓練）＝ `configs/fetchpush.yaml` 只改任務、demo 檔與 hash、demo 成功率、實驗名稱。
 - `configs/exp2/serial-pickandplace.yaml`（學生）＝ `configs/exp2/serial.yaml` 只改同樣幾項；測試確認 methods、shared、evaluation、stages 等設定和 FetchPush 完全相同（γ 0.98）。
 - `exp3_adaptive.py`：老師檔名 `pickandplace_medium` → 用上面的學生 config、1M 步；batch 1 = E1、IH、IS，batch 2 = A0。
-- `scripts/train_pickandplace_teacher.sh`：`smoke`／`full` 在 GPU 1 訓練（`--share-gpu`，可以和自己其他的 GPU 1 工作同時跑），快照用 CPU 評估 100 個 episode；`pick` 用 `experiments/pick_teacher.py` 挑最接近 50% 和 20% 的快照，複製成 `teachers/pickandplace_medium.npz`、`teachers/pickandplace_weak.npz`，紀錄寫在 `assets/ibrl_compare/pickandplace/teacher_pick.json`。
+- `scripts/train_pickandplace_teacher.sh`：`smoke`／`full` 在 GPU 1 訓練（`--share-gpu`，可以和自己其他的 GPU 1 工作同時跑），快照用 CPU 評估 100 個 episode；`pick` 用 `experiments/pick_teacher.py` 挑最接近 50% 和 20% 的快照，複製成 `teachers/pickandplace_medium.npz`、`teachers/pickandplace_weak.npz`，紀錄寫在 `results/exp4/pickandplace/teacher_pick.json`。
 
 ### C2：弱老師
 
 - 學生設定和 Part B 完全相同，只換 `teachers/weak.npz`；輸出在 `fetchpush-ibrl-compare-weak`。
 
-**C2 結果（2026-12-12 17:16，3 seeds × 500k，都加 `--eval-assisted`）**：`assets/ibrl_compare/fetchpush_weak/`（`fig_compare.png`、`fig_assisted.png`、`summary.md`）。
+**C2 結果（2026-12-12 17:16，3 seeds × 500k，都加 `--eval-assisted`）**：`results/exp4/fetchpush_weak/`（`fig_compare.png`、`fig_assisted.png`、`summary.md`）。
 
 | 組別 | 平均成功率 | 到 90% 的步數（k） | 到 90% 時老師執行步數 N^T（k） | 老師總執行步數（k） | 學生＋老師評估：到 90%（k） |
 |---|---|---|---|---|---|
@@ -344,7 +344,7 @@ scripts/run_maniskill_compare.sh --arms lqbc,e1_k1 --seeds 0,1,2 --max-steps 300
   --no-demos --teacher teachers/stackcube_18pct.pt --run-root $MANISKILL_OUTPUT_ROOT/c5-weak --wandb-group maniskill-c5-weak
 scripts/run_maniskill_compare.sh --arms ibrl_soft --seeds 0,1,2 --max-steps 3000000 --max-concurrent 1 --allow-busy-gpu \
   --no-demos --teacher teachers/stackcube_18pct.pt --run-root $MANISKILL_OUTPUT_ROOT/c5-weak-ibrl --wandb-group maniskill-c5-weak
-scripts/run_maniskill_compare.sh results --root $MANISKILL_OUTPUT_ROOT/c5-weak --seeds 0,1,2 --out assets/ibrl_compare/stackcube_c5
+scripts/run_maniskill_compare.sh results --root $MANISKILL_OUTPUT_ROOT/c5-weak --seeds 0,1,2 --out results/exp4/stackcube_c5
 ```
 排程腳本：`artifacts/c5_chain.sh`（第一版）、`artifacts/c5b_chain.sh`（改版：IBRL soft smoke → 檢查 → 正式；另一邊等 seed 0 跑完再跑 seeds 1–2），狀態寫在 `artifacts/c5_chain.status`；GPU 0 監看：`artifacts/gpu0_watchdog_c5.sh`（只停自己 uid 的程式，紀錄在 `artifacts/gpu-watchdog.log`，跑完自己結束）。
 
@@ -358,9 +358,9 @@ scripts/run_maniskill_compare.sh results --root $MANISKILL_OUTPUT_ROOT/c5-weak -
 
 ### 9.6 結果（2026-12-13 00:35，3 seeds × 3M，全部 completed）
 
-完整整理：`assets/ibrl_compare/stackcube_c5/summary.md`。圖和表：`assets/ibrl_compare/stackcube_c5/fig_c5.png`、`results.md`（`experiments/maniskill_c5_plot.py` 產生）。成功率是 trailing-5 平均。
+完整整理：`results/exp4/stackcube_c5/summary.md`。圖和表：`results/exp4/stackcube_c5/fig_c5.png`、`results.md`（`experiments/maniskill_c5_plot.py` 產生）。成功率是 trailing-5 平均。
 
-![C5](../assets/ibrl_compare/stackcube_c5/fig_c5.png)
+![C5](../results/exp4/stackcube_c5/fig_c5.png)
 
 | 組 | 最後 5 次平均 | 曲線平均 | 到 0.6（s0／s1／s2） | 到 0.9（s0／s1／s2） | 最後老師執行比例 | 老師執行步數 N^T | 老師詢問次數 |
 |---|---|---|---|---|---|---|---|
@@ -440,7 +440,7 @@ scripts/run_maniskill_compare.sh results --root $MANISKILL_OUTPUT_ROOT/c5-weak -
 | S0 | 程式：`ActionSelector` 加 `geo2` 段落（`experiments/maniskill_core.py`）、`--segment geo2`（`maniskill_exp2_run.py`）、launcher 組別 `e1_k2`、`e1_k3`、`e1_geo2`（`C6_ARMS`）；CPU 單元測試（GPU 隱藏） | `scripts/run_maniskill_compare.sh test` 11/11 通過（新測試：段落 2、3 每段內不變；geo2 長度分布 0.5／0.25／0.125、平均約 2；老師比例和段落 1 接近） |
 | S1 | Smoke：3 組 × seed 0 × 102,400 步，run root `c6-weak-smoke` | 自動檢查：completed、有 50k 和 100k 評估、loss 沒有 NaN、老師比例 0.3–0.6、平均段落長度 k2 1.8–2.05、k3 2.6–3.05、geo2 1.7–2.2 |
 | S2 | 正式：3 組 × seeds 0、1、2 × 3M ＝ 9 個 run，同時 3 個，run root `c6-weak`（S1 通過才跑） | 9 個 run completed |
-| S3 | 畫圖和整理：`experiments/maniskill_c6_plot.py` → `assets/ibrl_compare/stackcube_c6/`（`fig_c6.png`、`results.md`、`summary.md`），圖上加 C5 的 `e1_k1`（綠）和 `lqbc`（紫） | 用 10.5 判讀，寫進 §10.7 |
+| S3 | 畫圖和整理：`experiments/maniskill_c6_plot.py` → `results/exp4/stackcube_c6/`（`fig_c6.png`、`results.md`、`summary.md`），圖上加 C5 的 `e1_k1`（綠）和 `lqbc`（紫） | 用 10.5 判讀，寫進 §10.7 |
 
 GPU：只用 GPU 1（wrapper 拒絕 GPU 0）。GPU 0 監看程式 `artifacts/gpu0_watchdog_c6.sh`：每 15 秒看一次，GPU 0 上如果出現**自己 uid** 的程式就馬上停掉；別人的程式不碰；紀錄在 `artifacts/gpu-watchdog.log`；跑完自己結束。預計時間：smoke 約 5 分鐘，正式 3 批 × 約 40 分鐘 ≈ 2 小時。
 
@@ -455,9 +455,9 @@ CUDA_VISIBLE_DEVICES="" .envs/spred-fetchpush/bin/python experiments/maniskill_c
 
 ### 10.7 結果（2026-12-13 14:32，3 seeds × 3M）
 
-完整整理：`assets/ibrl_compare/stackcube_c6/summary.md`。圖和表：`fig_c6.png`、`results.md`（`experiments/maniskill_c6_plot.py` 產生）。
+完整整理：`results/exp4/stackcube_c6/summary.md`。圖和表：`fig_c6.png`、`results.md`（`experiments/maniskill_c6_plot.py` 產生）。
 
-![C6](../assets/ibrl_compare/stackcube_c6/fig_c6.png)
+![C6](../results/exp4/stackcube_c6/fig_c6.png)
 
 | 組 | 最後 5 次平均 | 前 1.5M 曲線平均 | 到 0.6（s0／s1／s2） | 到 0.9（平均） | 最後老師比例 | N^T | H6（成立的 seed） |
 |---|---|---|---|---|---|---|---|
@@ -517,7 +517,7 @@ RPD 論文（Octo 老師，約 10%）的圖：PPO sparse 到 23M 步都約 0；P
 | S1 | Smoke：4 組 × seed 0 × 102,400 步 | completed、有 50k／100k 評估、沒有 NaN、老師比例合理（e1 0.3–0.6、lqbc 0、IBRL 0.1–0.9、PPO 0）、有階段指標、IBRL 有 bootstrap、lqbc 有 BC loss |
 | S2a | 正式 seed 0：4 組 × 6M | **可行性關卡**：3M 以前，有老師的三組至少一組 trailing-5 成功率 > 0.1；不過就不跑 seeds 1–2 |
 | S2b | 正式 seeds 1、2 | 12 個 run 都 completed |
-| S3 | 畫圖、整理：`assets/ibrl_compare/pokecube_c6b/`（`fig_c6b.png`、`results.md`、`summary.md`） | 寫進 §11.5 |
+| S3 | 畫圖、整理：`results/exp4/pokecube_c6b/`（`fig_c6b.png`、`results.md`、`summary.md`） | 寫進 §11.5 |
 
 排程腳本：`artifacts/c6b_chain.sh`（T1 → 檢查 → S1 → 檢查 → S2a → 關卡 → S2b），狀態在 `artifacts/c6b_chain.status`。GPU 0 監看：`artifacts/gpu0_watchdog_c6b.sh`（只停自己 uid 在 GPU 0 上的程式，別人的不碰；每 10 分鐘在 `artifacts/gpu-watchdog.log` 記一行 GPU 和 CPU 使用率）。
 
@@ -534,7 +534,7 @@ taskset -c 0-9 scripts/run_maniskill_compare.sh $C --seeds 0,1,2 --max-steps 600
 
 ### 11.5 部分結果（停止時：seed 0、2.75M／6M；不完整，不做判讀）
 
-圖和表：`assets/ibrl_compare/pokecube_c6b_partial/`（`fig_partial.png`、`partial.md`，`experiments/maniskill_c6b_plot.py` 產生）；老師訓練曲線 `teacher_progress.png`。run root：`$ARTIFACTS/maniskill-pokecube/c6b`（`run.json` 狀態 `stopped_by_user`）。
+圖和表：`results/exp4/pokecube_c6b_partial/`（`fig_partial.png`、`partial.md`，`experiments/maniskill_c6b_plot.py` 產生）；老師訓練曲線 `teacher_progress.png`。run root：`$ARTIFACTS/maniskill-pokecube/c6b`（`run.json` 狀態 `stopped_by_user`）。
 
 | 組（seed 0） | 成功率（trailing-5） | 到 0.1 | 到 0.3 | 夾到棍子 | 對準 | 方塊曾經到位 | 老師執行比例 | critic Q（2M 時） |
 |---|---|---|---|---|---|---|---|---|

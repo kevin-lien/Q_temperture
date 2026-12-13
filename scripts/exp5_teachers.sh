@@ -3,6 +3,7 @@
 # GPU 1 ONLY. Fetch picking runs on the CPU (GPU hidden). CPU pinned to cores 0-9 (AGENTS.md §1).
 #
 #   scripts/exp5_teachers.sh test                    # CPU tests (GPU hidden), SPReD python
+#   scripts/exp5_teachers.sh demos stackcube [N]     # official demos -> ${MANISKILL_OUTPUT_ROOT}/demos/stackcube_rl_demosN.pt (GPU 1)
 #   scripts/exp5_teachers.sh train stackcube [args]  # BC snapshots -> runs/exp5-teachers/stackcube (GPU 1)
 #   scripts/exp5_teachers.sh train fetchpush [args]  # (GPU 1; add --device cpu to stay on the CPU)
 #   scripts/exp5_teachers.sh train fetchslide [args]
@@ -52,6 +53,19 @@ case "${cmd}" in
         CUDA_VISIBLE_DEVICES="" VK_ICD_FILENAMES=/usr/share/vulkan/icd.d/lvp_icd.json \
             exec taskset -c "${CPUS}" "${PY}" experiments/test_bc_teacher.py "$@"
         ;;
+    demos)
+        # demos stackcube [N]: official StackCube-v1 'rl' demos -> first N (default 200) successful episodes with
+        # state obs (as run_maniskill_compare.sh demos N, with this script's GPU 1 check for either machine).
+        [[ "${task}" == stackcube ]] || { echo "usage: $0 demos stackcube [N]" >&2; exit 2; }
+        N="${3:-200}"
+        use_gpu1; maniskill_env
+        D="${MANISKILL_OUTPUT_ROOT:?set MANISKILL_OUTPUT_ROOT in .env}/demos"
+        H5="${D}/StackCube-v1/rl/trajectory.none.pd_ee_delta_pos.physx_cuda.h5"
+        mkdir -p "${D}"
+        [[ -f "${H5}" ]] || CUDA_VISIBLE_DEVICES="" "${PY}" -m mani_skill.utils.download_demo StackCube-v1 -o "${D}"
+        exec taskset -c "${CPUS}" "${PY}" experiments/maniskill_demos.py --traj "${H5}" \
+            --out "${D}/stackcube_rl_demos${N}.pt" --num-demos "${N}" --reward-mode sparse
+        ;;
     train|pick)
         shift 2 || { echo "usage: $0 ${cmd} {stackcube|fetchpush|fetchslide} [args]" >&2; exit 2; }
         script="experiments/bc_teacher.py"; [[ "${cmd}" == pick ]] && script="experiments/pick_bc_teacher.py"
@@ -74,5 +88,5 @@ case "${cmd}" in
         exec taskset -c "${CPUS}" "${PY}" "${script}" --task "${task}" "${extra[@]}" "$@"
         ;;
     *)
-        sed -n '2,13p' "$0"; exit 2 ;;
+        sed -n '2,14p' "$0"; exit 2 ;;
 esac

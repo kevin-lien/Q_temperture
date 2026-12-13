@@ -1,18 +1,21 @@
 """CPU tests for the exp5 BC teachers (bc_teacher_common.py, bc_teacher.py, pick_bc_teacher.py, repro/teacher.py).
 
-  CUDA_VISIBLE_DEVICES="" python -m pytest -q experiments/test_bc_teacher.py
+  CUDA_VISIBLE_DEVICES="" python experiments/test_bc_teacher.py      (no pytest needed, as test_fetchpush_ibrl.py)
+  CUDA_VISIBLE_DEVICES="" python -m pytest -q experiments/test_bc_teacher.py   (also works)
 The end-to-end Fetch test needs gymnasium-robotics + MuJoCo (SPReD python); it is skipped without them.
 No ManiSkill import: StackCube compatibility is checked through the saved payload and state_dict keys.
 """
 from __future__ import annotations
 
+import importlib.util
+import inspect
 import json
 import os
 from pathlib import Path
 import sys
 
 import numpy as np
-import pytest
+import tempfile
 import torch
 
 ROOT = Path(__file__).resolve().parents[1]
@@ -116,8 +119,9 @@ def test_teacher_record_has_identical_keys():
 
 
 def test_end_to_end_fetchslide_tiny(tmp_path):
-    pytest.importorskip("gymnasium_robotics")
-    pytest.importorskip("mujoco")
+    if not all(importlib.util.find_spec(m) for m in ("gymnasium_robotics", "mujoco")):
+        print("SKIP test_end_to_end_fetchslide_tiny (no gymnasium_robotics / mujoco)")
+        return
     from experiments import bc_teacher, pick_bc_teacher
     out = tmp_path / "run"
     bc_teacher.main(["--task", "fetchslide", "--out-dir", str(out), "--device", "cpu", "--steps", "40",
@@ -135,3 +139,21 @@ def test_end_to_end_fetchslide_tiny(tmp_path):
     assert tuple(rec) == C.TEACHER_JSON_KEYS and rec["eval_episodes"] == 3 and rec["screen_episodes"] == 2
     assert rec["num_demos"] == 53 and rec["input_normalizer"] == "demo_welford"
     assert Teacher(teachers / "fetchslide_bc50.npz", load_config(ROOT / "configs/fetchslide.yaml")).layers
+
+
+if __name__ == "__main__":
+    tests = [(k, v) for k, v in sorted(globals().items()) if k.startswith("test_") and callable(v)]
+    failed = 0
+    for name, fn in tests:
+        try:
+            if "tmp_path" in inspect.signature(fn).parameters:
+                with tempfile.TemporaryDirectory() as d:
+                    fn(Path(d))
+            else:
+                fn()
+            print("PASS", name)
+        except Exception as exc:  # noqa: BLE001
+            failed += 1
+            print("FAIL", name, repr(exc))
+    print(f"{len(tests) - failed} passed, {failed} failed")
+    sys.exit(1 if failed else 0)

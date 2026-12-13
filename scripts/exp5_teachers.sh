@@ -50,7 +50,7 @@ case "${cmd}" in
     test)
         shift; fetch_env
         CUDA_VISIBLE_DEVICES="" VK_ICD_FILENAMES=/usr/share/vulkan/icd.d/lvp_icd.json \
-            exec taskset -c "${CPUS}" "${PY}" -m pytest -q experiments/test_bc_teacher.py "$@"
+            exec taskset -c "${CPUS}" "${PY}" experiments/test_bc_teacher.py "$@"
         ;;
     train|pick)
         shift 2 || { echo "usage: $0 ${cmd} {stackcube|fetchpush|fetchslide} [args]" >&2; exit 2; }

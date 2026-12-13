@@ -10,7 +10,7 @@
 | C4 段落執行 | ⚠️ **尚未完成**：程式和 StackCube smoke 完成，正式實驗暫停 |
 | C5 IBRL soft vs Live BC vs E1（StackCube 弱老師） | ✅ 完成（§9.6） |
 | C6 短段落：E1 段落 2、3、幾何平均 2（StackCube 弱老師） | ✅ 完成（§10.7） |
-| C6-b PokeCube：E1、Live Q-filter BC、IBRL soft、PPO（之後再加段落 2／3／幾何平均 2） | 🔄 進行中（§11） |
+| C6-b PokeCube：E1、Live Q-filter BC、IBRL soft、PPO | ⏸️ **使用者停止**（seed 0 跑到 2.75M／6M，§11.5） |
 >
 > **GPU 規則（見 `CLAUDE.md`）：只用 GPU 1（`GPU-c8a07b96-f3f6-7cf0-a329-3ec69caa4a7e`），不碰 GPU 0，不同時用兩張。**
 
@@ -474,7 +474,7 @@ CUDA_VISIBLE_DEVICES="" .envs/spred-fetchpush/bin/python experiments/maniskill_c
 
 ## 11. C6-b：PokeCube-v1（組合技任務）上的老師使用方式 ＋ PPO 對照
 
-> 狀態（2026-12-13 16:13）：🔄 **進行中**（老師 17.4%，smoke 16:12 開始）。第一階段只跑 4 組（使用者指定）：E1（段落 1）、Live Q-filter BC、IBRL soft、PPO。段落 2／3／幾何平均 2 和「TD3 不用老師」之後再加。
+> 狀態（2026-12-13 16:52）：⏸️ **使用者決定放棄 PokeCube、改試別的任務，實驗停止**。seed 0 的三組 TD3 跑到 2.75M／6M；PPO 和 seeds 1–2 沒跑。部分結果在 §11.5。第一階段只跑 4 組（使用者指定）：E1（段落 1）、Live Q-filter BC、IBRL soft、PPO。段落 2／3／幾何平均 2 和「TD3 不用老師」之後再加。
 
 ### 11.1 為什麼用 PokeCube
 
@@ -532,7 +532,22 @@ taskset -c 0-9 scripts/run_maniskill_compare.sh $C --seeds 0 --max-steps 102400 
 taskset -c 0-9 scripts/run_maniskill_compare.sh $C --seeds 0,1,2 --max-steps 6000000 --run-root $ARTIFACTS/maniskill-pokecube/c6b
 ```
 
-### 11.5 結果
+### 11.5 部分結果（停止時：seed 0、2.75M／6M；不完整，不做判讀）
 
-（跑完後填）
+圖和表：`assets/ibrl_compare/pokecube_c6b_partial/`（`fig_partial.png`、`partial.md`，`experiments/maniskill_c6b_plot.py` 產生）；老師訓練曲線 `teacher_progress.png`。run root：`$ARTIFACTS/maniskill-pokecube/c6b`（`run.json` 狀態 `stopped_by_user`）。
+
+| 組（seed 0） | 成功率（trailing-5） | 到 0.1 | 到 0.3 | 夾到棍子 | 對準 | 方塊曾經到位 | 老師執行比例 | critic Q（2M 時） |
+|---|---|---|---|---|---|---|---|---|
+| E1 | 0.03（1.25M 起到 0.15，1.7M 掉回 0） | 1.25M | — | 0.02 | 0.00 | 0.07 | 0.48（p 卡在 0.6） | 0.02 |
+| Live Q-filter BC | 0.12（一直在 0.1–0.16） | 0.30M | — | 1.00 | 0.63 | 0.13 | 0 | 0.04 |
+| IBRL soft | **0.63**（2.0M 0.55 → 2.45M 0.42 → 2.75M 0.63） | 0.35M | 0.85M | 0.81 | 0.36 | 0.72 | 0.71（一直上升） | 3.3 |
+| PPO | 沒跑 | | | | | | | |
+
+觀察（只有 1 個 seed、不到一半，不能下結論）：
+- 和 StackCube 診斷（`roadmap_ibrl_compare.md` §13）相同的現象：E1 和 Live BC 的 critic Q 一直接近 0（sparse reward，學生自己幾乎不成功），只有 IBRL 的 TD-target bootstrap 讓 Q 上升（3.3），學生才超過老師。
+- E1 的探測 EMA 約 0，p 一直是 0.6（老師比例 0.48），沒有撤掉老師的機會。
+- Live BC 學會了老師的前兩個階段（夾 100%、對準約 60%），成功率卻停在老師以下。
+- 可能的捷徑：E1 的「方塊曾經到位」比「夾到棍子」高（例如 1.6M：0.26 vs 0.17），推測有些成功沒用棍子、直接推方塊（沒有驗證）；PokeCube 的成功條件不檢查有沒有用棍子。
+- 老師只有 17.4%（25–45% 的老師訓練沒成功，TD3 在 2M 後卡在局部最佳）。
+- 如果之後要回來：先加 E1-QB（hard bootstrap ＋ noise-free 探測），它在 StackCube 上解決了同樣的 Q 崩塌。
 

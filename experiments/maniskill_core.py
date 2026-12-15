@@ -59,6 +59,8 @@ def make_stackcube_env(
     ignore_terminations: bool = True,
     reconfiguration_freq: Optional[int] = None,
     render_backend: Optional[str] = None,
+    sim_backend: str = "gpu",
+    max_episode_steps: Optional[int] = None,
 ) -> ManiSkillVectorEnv:
     # State observations never render. "cpu" (with VK_ICD_FILENAMES pointing at the CPU Vulkan
     # driver, set by run_maniskill_compare.sh) keeps SAPIEN's Vulkan off every GPU, so only the CUDA
@@ -70,11 +72,13 @@ def make_stackcube_env(
         obs_mode="state",
         control_mode=control_mode,
         reward_mode=reward_mode,
-        sim_backend="gpu",
+        sim_backend=sim_backend,
         render_backend=render_backend,
     )
     if reconfiguration_freq is not None:
         kwargs["reconfiguration_freq"] = reconfiguration_freq
+    if max_episode_steps is not None:  # Exp 5: horizon follows the demos' length (ManiSkill IL baselines do the same)
+        kwargs["max_episode_steps"] = int(max_episode_steps)
     raw = gym.make(env_id, **kwargs)
     env = ManiSkillVectorEnv(
         raw,
@@ -84,6 +88,8 @@ def make_stackcube_env(
     )
     from mani_skill.utils.registration import REGISTERED_ENVS
     reg_steps = getattr(REGISTERED_ENVS.get(env_id), "max_episode_steps", None)
+    if max_episode_steps is not None:
+        reg_steps = int(max_episode_steps)
     env._max_episode_steps = int(reg_steps) if reg_steps is not None else 50
     env.reset(seed=seed)
     return env

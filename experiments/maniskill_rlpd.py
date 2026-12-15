@@ -34,6 +34,10 @@ def _xavier_linear(n_in: int, n_out: int) -> nn.Linear:
     return layer
 
 
+# Distribution argument validation runs host-side checks (.item()) that are not allowed inside CUDA-graph capture.
+torch.distributions.Distribution.set_default_validate_args(False)
+
+
 class TanhGaussianActor(nn.Module):
     """forward() = deterministic tanh(mean), so evaluate_policy() can use it like the TD3 Actor."""
 
@@ -148,6 +152,7 @@ class RLPDAgent:
         actor_every: int = 2,
         online_batch: int = 128,
         offline_batch: int = 128,
+        compile_updates: bool = True,
     ) -> None:
         self.device = device
         self.offline = offline
@@ -162,12 +167,21 @@ class RLPDAgent:
         for p in self.critic_target.parameters():
             p.requires_grad_(False)
         self.log_alpha = torch.tensor(math.log(initial_temperature), device=device, requires_grad=True)
-        self.actor_opt = torch.optim.Adam(self.actor.parameters(), lr=lr)
-        self.critic_opt = torch.optim.Adam(self.critic.parameters(), lr=lr)
-        self.alpha_opt = torch.optim.Adam([self.log_alpha], lr=lr)
+        use_fused = device.type == "cuda"
+        self.actor_opt = torch.optim.Adam(self.actor.parameters(), lr=lr, capturable=use_fused, fused=use_fused)
+        self.critic_opt = torch.optim.Adam(self.critic.parameters(), lr=lr, capturable=use_fused, fused=use_fused)
+        self.alpha_opt = torch.optim.Adam([self.log_alpha], lr=lr, capturable=use_fused, fused=use_fused)
         self.critic_updates = 0
         self.actor_updates = 0
         self.last_metrics: Dict[str, float] = {}
+        # Exp 5: the whole update_many call is captured into one CUDAGraph (same idea as TD3Agent._init_cudagraph):
+        # `actor_every` critic steps + 1 actor/temperature step, repeated n_pairs times, replayed with fresh indices.
+        self.use_cudagraph = bool(compile_updates and device.type == "cuda")
+        self._cg_graph: Optional[torch.cuda.CUDAGraph] = None
+        self._cg_meta = None
+        self._cg_bufs: Dict[str, torch.Tensor] = {}
+        self._critic_params = list(self.critic.parameters())
+        self._critic_target_params = list(self.critic_target.parameters())
 
     @torch.no_grad()
     def act(self, obs: torch.Tensor, expl_noise: float = 0.0, random_eps: float = 0.0) -> torch.Tensor:
@@ -178,14 +192,104 @@ class RLPDAgent:
         on, off = replay.sample(self.online_batch), self.offline.sample(self.offline_batch)
         return {k: torch.cat([on[k], off[k]], 0) for k in on}
 
+    def _gather(self, replay, on_idx: torch.Tensor, off_idx: torch.Tensor) -> Dict[str, torch.Tensor]:
+        off = self.offline
+        return {"obs": torch.cat([replay.obs[on_idx], off.obs[off_idx]], 0),
+                "act": torch.cat([replay.act[on_idx], off.act[off_idx]], 0),
+                "rew": torch.cat([replay.rew[on_idx], off.rew[off_idx]], 0),
+                "next_obs": torch.cat([replay.next_obs[on_idx], off.next_obs[off_idx]], 0),
+                "mask": torch.cat([replay.mask[on_idx], off.mask[off_idx]], 0)}
+
+    def _critic_step(self, b: Dict[str, torch.Tensor]):
+        with torch.no_grad():
+            next_a, _ = self.actor.sample(b["next_obs"])
+            idx = torch.rand(self.num_critics, device=self.device).argsort()[: self.subset_size]  # graph-safe randperm
+            next_q = self.critic_target(b["next_obs"], next_a, idx).min(0).values
+            target = b["rew"] + self.gamma * b["mask"] * next_q
+        current = self.critic(b["obs"], b["act"])
+        critic_loss = (current - target.unsqueeze(0)).square().mean()
+        self.critic_opt.zero_grad(set_to_none=False)
+        critic_loss.backward()
+        self.critic_opt.step()
+        with torch.no_grad():
+            torch._foreach_lerp_(self._critic_target_params, self._critic_params, self.tau)
+        return critic_loss.detach(), current.detach().mean(), target.mean()
+
+    def _actor_step(self, obs: torch.Tensor):
+        for p in self._critic_params:
+            p.requires_grad_(False)
+        a, log_prob = self.actor.sample(obs)
+        q = self.critic(obs, a).mean(0)
+        actor_loss = (self.log_alpha.exp().detach() * log_prob - q).mean()
+        self.actor_opt.zero_grad(set_to_none=False)
+        actor_loss.backward()
+        self.actor_opt.step()
+        for p in self._critic_params:
+            p.requires_grad_(True)
+        entropy = -log_prob.detach().mean()
+        alpha_loss = self.log_alpha.exp() * (entropy - self.target_entropy)
+        self.alpha_opt.zero_grad(set_to_none=False)
+        alpha_loss.backward()
+        self.alpha_opt.step()
+        return actor_loss.detach(), entropy, self.log_alpha.detach().exp()
+
+    def _init_cudagraph(self, replay, n_pairs: int) -> None:
+        dev = self.device
+        on_idx = torch.zeros((n_pairs, self.actor_every, self.online_batch), dtype=torch.long, device=dev)
+        off_idx = torch.zeros((n_pairs, self.actor_every, self.offline_batch), dtype=torch.long, device=dev)
+        outs = {k: torch.zeros((), dtype=torch.float32, device=dev) for k in ("cl", "qm", "tqm", "al", "ent", "alpha")}
+
+        def body() -> None:
+            for p in range(n_pairs):
+                for d in range(self.actor_every):
+                    b = self._gather(replay, on_idx[p, d], off_idx[p, d])
+                    cl, qm, tqm = self._critic_step(b)
+                al, ent, alpha = self._actor_step(b["obs"])
+            outs["cl"].copy_(cl); outs["qm"].copy_(qm); outs["tqm"].copy_(tqm)
+            outs["al"].copy_(al); outs["ent"].copy_(ent); outs["alpha"].copy_(alpha)
+
+        on_idx.copy_(torch.randint(0, replay.size, on_idx.shape, device=dev))
+        off_idx.copy_(torch.randint(0, self.offline.size, off_idx.shape, device=dev))
+        s = torch.cuda.Stream()
+        s.wait_stream(torch.cuda.current_stream())
+        with torch.cuda.stream(s):
+            for _ in range(3):
+                body()
+        torch.cuda.current_stream().wait_stream(s)
+        graph = torch.cuda.CUDAGraph()
+        with torch.cuda.graph(graph):
+            body()
+        self._cg_graph, self._cg_meta = graph, n_pairs
+        self._cg_bufs = {"on": on_idx, "off": off_idx, **outs}
+
     def update_many(self, replay, num_critic_updates: int, batch_size: int,
                     collect_metrics: bool = False, log_grads: bool = False) -> Dict[str, float]:
         del batch_size, log_grads  # minibatch is always online_batch + offline_batch
+        if self.use_cudagraph and num_critic_updates >= self.actor_every and num_critic_updates % self.actor_every == 0:
+            n_pairs = num_critic_updates // self.actor_every
+            if self._cg_graph is None or self._cg_meta != n_pairs:
+                self._init_cudagraph(replay, n_pairs)
+            on, off = self._cg_bufs["on"], self._cg_bufs["off"]
+            on.copy_(torch.randint(0, replay.size, on.shape, device=self.device))
+            off.copy_(torch.randint(0, self.offline.size, off.shape, device=self.device))
+            self._cg_graph.replay()
+            self.critic_updates += num_critic_updates
+            self.actor_updates += n_pairs
+            if collect_metrics:
+                self.last_metrics.update({
+                    "train/critic_loss": float(self._cg_bufs["cl"].item()),
+                    "train/q_mean": float(self._cg_bufs["qm"].item()),
+                    "train/target_q_mean": float(self._cg_bufs["tqm"].item()),
+                    "train/actor_loss": float(self._cg_bufs["al"].item()),
+                    "train/entropy": float(self._cg_bufs["ent"].item()),
+                    "train/temperature": float(self._cg_bufs["alpha"].item()),
+                })
+            return self.last_metrics
         for _ in range(num_critic_updates):
             b = self._batch(replay)
             with torch.no_grad():
                 next_a, _ = self.actor.sample(b["next_obs"])
-                idx = torch.randperm(self.num_critics, device=self.device)[: self.subset_size]
+                idx = torch.rand(self.num_critics, device=self.device).argsort()[: self.subset_size]  # graph-safe randperm
                 next_q = self.critic_target(b["next_obs"], next_a, idx).min(0).values
                 target = b["rew"] + self.gamma * b["mask"] * next_q
             current = self.critic(b["obs"], b["act"])

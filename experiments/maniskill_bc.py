@@ -19,7 +19,7 @@ if str(ROOT) not in sys.path:
     sys.path.insert(0, str(ROOT))
 
 from experiments.maniskill_core import (  # noqa: E402
-    DEFAULT_CONTROL_MODE, Actor, evaluate_policy, make_stackcube_env, save_teacher_checkpoint, seed_everything)
+    DEFAULT_CONTROL_MODE, DEFAULT_ENV_ID, Actor, evaluate_policy, make_stackcube_env, save_teacher_checkpoint, seed_everything)
 
 
 def main() -> None:
@@ -39,6 +39,9 @@ def main() -> None:
     ap.add_argument("--eval-episodes", type=int, default=128)
     ap.add_argument("--final-eval-episodes", type=int, default=512)
     ap.add_argument("--seed", type=int, default=1)
+    ap.add_argument("--env-id", default=DEFAULT_ENV_ID)
+    ap.add_argument("--control-mode", default=DEFAULT_CONTROL_MODE)
+    ap.add_argument("--max-episode-steps", type=int, default=None)
     args = ap.parse_args()
 
     seed_everything(args.seed)
@@ -48,8 +51,8 @@ def main() -> None:
     n = obs.shape[0]
     actor = Actor(obs.shape[1], act.shape[1], (args.hidden,) * args.layers, dropout=args.dropout).to(dev)
     opt = torch.optim.Adam(actor.parameters(), lr=args.lr)
-    eval_env = make_stackcube_env(num_envs=args.eval_envs, seed=20_000 + args.seed, reward_mode=args.reward_mode,
-                                  ignore_terminations=True)
+    eval_env = make_stackcube_env(num_envs=args.eval_envs, seed=20_000 + args.seed, env_id=args.env_id, control_mode=args.control_mode, reward_mode=args.reward_mode,
+                                  ignore_terminations=True, max_episode_steps=args.max_episode_steps)
     out = Path(args.out)
     out.parent.mkdir(parents=True, exist_ok=True)
     log = (out.parent / f"{out.stem}_train.jsonl").open("w")
@@ -79,7 +82,7 @@ def main() -> None:
     final = evaluate_policy(actor, eval_env, args.final_eval_episodes, eval_seed=90_000)
     meta = {"kind": "bc_teacher_ibrl_recipe", "demos": str(Path(args.demos).resolve()),
             "demo_meta": {k: v for k, v in data.get("meta", {}).items() if k not in ("episodes", "lengths")},
-            "control_mode": DEFAULT_CONTROL_MODE, "reward_mode": args.reward_mode, "best_step": best_step,
+            "control_mode": args.control_mode, "env_id": args.env_id, "max_episode_steps": args.max_episode_steps, "reward_mode": args.reward_mode, "best_step": best_step,
             "eval_success_rate_128": best, "eval_success_rate": final["eval/success_rate"],
             "eval_success_once": final["eval/success_once"], "eval_episodes_verified": args.final_eval_episodes,
             "recipe": {k: getattr(args, k) for k in ("steps", "batch_size", "lr", "hidden", "layers", "dropout", "grad_clip", "seed")}}

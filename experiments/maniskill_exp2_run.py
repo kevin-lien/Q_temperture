@@ -106,6 +106,7 @@ def main() -> None:
     parser.add_argument("--env-id", default=DEFAULT_ENV_ID)
     parser.add_argument("--control-mode", default=DEFAULT_CONTROL_MODE)
     parser.add_argument("--reward-mode", default=DEFAULT_REWARD_MODE)
+    parser.add_argument("--max-episode-steps", type=int, default=None, help="Exp 5: override the task's horizon")
     # IBRL bootstrap proposal (TD target chooses between target actor and teacher)
     parser.add_argument("--bootstrap", choices=BOOTSTRAP_RULES, default="none")
     # EMA schedule (Exp 3 section 3; parallel-env rounds, roadmap section 3)
@@ -165,6 +166,7 @@ def main() -> None:
         control_mode=args.control_mode,
         reward_mode=args.reward_mode,
         ignore_terminations=True,
+        max_episode_steps=args.max_episode_steps,
     )
     eval_env = make_stackcube_env(
         num_envs=args.eval_envs,
@@ -173,6 +175,7 @@ def main() -> None:
         control_mode=args.control_mode,
         reward_mode=args.reward_mode,
         ignore_terminations=True,
+        max_episode_steps=args.max_episode_steps,
     )
 
     obs, _ = train_env.reset(seed=args.seed)
@@ -235,6 +238,7 @@ def main() -> None:
             actor_every=args.rlpd_actor_every,
             online_batch=args.batch_size // 2,
             offline_batch=args.batch_size - args.batch_size // 2,
+            compile_updates=not args.no_cudagraph,
         )
     else:
         agent = TD3Agent(
@@ -307,6 +311,7 @@ def main() -> None:
         "env_id": args.env_id,
         "control_mode": args.control_mode,
         "reward_mode": args.reward_mode,
+        "max_episode_steps": int(getattr(train_env, "_max_episode_steps", 50)),
         "use_fixed_demos": bool(args.demo_data or args.offline_data),
         "max_env_steps": args.max_steps,
         "train_env_steps": 0,

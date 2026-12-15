@@ -11,6 +11,7 @@
 | [exp2](#exp2老師直接執行動作無-demo) | 老師直接執行一部分動作（無 demo） | FetchPush、StackCube | ✅ |
 | [exp3](#exp3自適應的老師執行比例) | 老師比例隨學生進步自動下降（EMA） | FetchPush | ✅ |
 | [exp4](#exp4ibrl--rlpd--e1-比較) | IBRL / RLPD / Live Q-filter BC / E1 比較 | StackCube、FetchPush、PokeCube | 🔄 部分完成 |
+| [exp5](#exp5少量示範--線上互動--新-ilrl-方法-vs-rlpdibrl) | 少量示範 + 1M 步線上互動：新 IL+RL 方法 vs RLPD／IBRL（凍結協定） | PickCube、StackCube、PegInsertionSide | 🔄 Phase 0 進行中 |
 
 ---
 
@@ -88,3 +89,15 @@
 ![exp4 C5](exp4/stackcube_c5/fig_c5.png)
 
 ![exp4 C6](exp4/stackcube_c6/fig_c6.png)
+
+## exp5：少量示範 + 線上互動 —— 新 IL+RL 方法 vs RLPD／IBRL
+
+| 項目 | 內容 |
+|---|---|
+| 問題 | 只有 10／50 條 motion-planning 示範 + 1M 步 sparse-reward 線上互動時，能不能設計出勝過 RLPD、IBRL 的 IL+RL 方法？ |
+| 任務／設定 | ManiSkill3 PickCube／StackCube／PegInsertionSide，10 與 50 條 demo，1M 步，5 seeds，64 envs／UTD 0.5（校準後凍結，所有方法共用） |
+| 狀態 | 🔄 2026-12-14 Phase 0（RLPD、IBRL baseline，60 runs）進行中；研究迴圈尚未開始 |
+| 主要結果 | 校準：PickCube d50 RLPD 500k 步，64 envs／UTD 0.5 達 0.995 ± 0.007（2 seeds），256／0.125 只有 0.005。BC 老師（IBRL recipe）在三任務成功率全部 ≤ 1.6%。StackCube d10 的 RLPD、IBRL 目前全部 0（未完成）。 |
+| 詳細 | [`exp5/summary.md`](exp5/summary.md)、[`../roadmap/exp5_protocol.md`](../roadmap/exp5_protocol.md)、[`../research_log.md`](../research_log.md)、W&B `Brasil_volleyball/exp5-il-rl` |
+
+![exp5 校準](exp5/fig_calib_pickcube_d50.png)

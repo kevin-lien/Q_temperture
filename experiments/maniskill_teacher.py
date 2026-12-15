@@ -76,6 +76,8 @@ def main() -> None:
         default=str(Path(os.environ.get("SPRED_OUTPUT_ROOT", str(ROOT / "artifacts"))) / "maniskill-stackcube" / "teachers"),
     )
     parser.add_argument("--tag", default="teacher_40pct")
+    parser.add_argument("--max-episode-steps", type=int, default=None, help="episode horizon for training and eval (Exp 5: 100/200/300)")
+    parser.add_argument("--wandb-group", default="maniskill-stackcube-teacher")
     args = parser.parse_args()
 
     torch.set_float32_matmul_precision("high")
@@ -96,6 +98,7 @@ def main() -> None:
         control_mode=args.control_mode,
         reward_mode=args.reward_mode,
         ignore_terminations=True,
+        max_episode_steps=args.max_episode_steps,
     )
     eval_env = make_stackcube_env(
         num_envs=args.eval_envs,
@@ -104,6 +107,7 @@ def main() -> None:
         control_mode=args.control_mode,
         reward_mode=args.reward_mode,
         ignore_terminations=True,
+        max_episode_steps=args.max_episode_steps,
     )
 
     obs, _ = train_env.reset(seed=args.seed)
@@ -129,9 +133,9 @@ def main() -> None:
         entity=os.environ.get("WANDB_ENTITY", "Brasil_volleyball"),
         mode=os.environ.get("WANDB_MODE", "online"),
         dir=os.environ.get("WANDB_DIR", str(Path(os.environ.get("SPRED_OUTPUT_ROOT", str(ROOT / "artifacts"))) / "wandb")),
-        group="maniskill-stackcube-teacher",
+        group=args.wandb_group,
         job_type="teacher-training",
-        name=f"stackcube-{args.tag}-s{args.seed}",
+        name=f"{args.env_id}-{args.tag}-s{args.seed}",
         config={
             **vars(args),
             "env_id": args.env_id,
@@ -216,6 +220,7 @@ def main() -> None:
                 "env_id": args.env_id,
                 "control_mode": args.control_mode,
                 "reward_mode": args.reward_mode,
+                "max_episode_steps": args.max_episode_steps,
                 "seed": args.seed,
                 "train_env_steps": env_steps,
                 "eval_success_rate_128": sr,

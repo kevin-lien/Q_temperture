@@ -42,6 +42,8 @@ GPU0_UUID = "GPU-e210c744-ce0f-b76f-fb00-ef838c014d81"  # the senior's GPU: neve
 MAX_ALLOWED_CONCURRENT = 4
 ROUND_STEPS = 256 * 50
 
+OQ_BC = ["--imitate", "--lambda1", "1.0", "--lambda2", "1.0", "--bc-filter-mode", "random", "--bc-accept-prob", "0.3"]
+
 ARMS = {
     "ibrl_hard": ("IBRL (hard)", "hard", ["--bootstrap", "hard"]),
     "ibrl_soft": ("IBRL (soft, T=0.2)", "soft", ["--temperature", "0.2", "--bootstrap", "soft"]),
@@ -90,13 +92,38 @@ ARMS = {
                       ["--p0", "0.6", "--ema-form", "linear", "--bootstrap", "hard", "--probe-noise-free"]),
     "d_e1_lboot_nf": ("EMA linear + lazy bootstrap, noise-free probes", "ema",
                       ["--p0", "0.6", "--ema-form", "linear", "--bootstrap", "lazy", "--probe-noise-free"]),
+    # Experiment 4 (roadmap/exp4_oq_schedule.md section 4): OQ-EMA on the weak-teacher StackCube setting (C5:
+    # teachers/stackcube_18pct.pt, no demos, 3M). BC = lambda1 = lambda2 = 1 with random 30% acceptance (the best
+    # rule of exp2_stackcube_bc_ablation.md); the bootstrap proposal is the queried answer at s' (lazy rule).
+    "o1": ("OQ p0=0.6 u=1 boot (ours)", "oq", ["--p0", "0.6", "--u", "1.0", "--probe-noise-free", "--bootstrap", "lazy"] + OQ_BC),
+    "o3": ("OQ p0=0.6 u=0 boot (lazy)", "oq", ["--p0", "0.6", "--u", "0.0", "--probe-noise-free", "--bootstrap", "lazy"] + OQ_BC),
+    "o4": ("OQ p0=0.6 u=1 no boot", "oq", ["--p0", "0.6", "--u", "1.0", "--probe-noise-free"] + OQ_BC),
+    "o5": ("OQ p0=0.3 u=1 boot", "oq", ["--p0", "0.3", "--u", "1.0", "--probe-noise-free", "--bootstrap", "lazy"] + OQ_BC),
+    "o6": ("OQ p0=0.6 u=1 boot, BC not decayed", "oq",
+           ["--p0", "0.6", "--u", "1.0", "--probe-noise-free", "--bootstrap", "lazy", "--no-bc-decay"] + OQ_BC),
+    "o7": ("OQ p0=0.6 disagreement rule, boot", "oq",
+           ["--p0", "0.6", "--u", "1.0", "--probe-noise-free", "--bootstrap", "lazy", "--exec-rule", "disagree"] + OQ_BC),
+    "j1": ("JSRL (probe EMA prefix)", "jsrl", ["--probe-noise-free"]),
+    "b30": ("Live BC random 30% (learner executes)", "learner", OQ_BC),
+    # RLPD-T (P2): RLPD on 1,000 episodes (50k steps) of the SAME teacher's rollouts, generated with
+    # experiments/maniskill_teacher_rollout.py --steps 50000 and passed as --demos.
+    "rlpd_t1k": ("RLPD-T, 1,000 teacher episodes", "rlpd", ["--offline-steps", "50000"]),
 }
+EXP4_ARMS = ("o1", "o3", "o4", "o5", "o6", "j1", "rlpd_t1k")
 C5_ARMS = ("qs_k1", "lqbc", "e1_k1")
 C6_ARMS = ("e1_k2", "e1_k3", "e1_geo2")
 C4_WEAK_ARMS = ("e1_k1", "e1_k10", "e1_mix", "qh_k1", "qh_k10", "qh_mix", "qs_k1", "qs_k10", "qs_mix")
 C4_ARMS = ("e1_k1", "ibrl_hard_k1", "e1_k10", "e1_mix", "ibrl_hard_k10", "ibrl_hard_mix")
 DEFAULT_ARMS = ("ibrl_hard", "ibrl_soft", "e1", "rlpd")
 DEFAULT_SEEDS = (0, 1, 2)
+
+
+def local_gpu_uuids():
+    try:
+        out = subprocess.run(["nvidia-smi", "--query-gpu=uuid", "--format=csv,noheader"], capture_output=True, text=True, check=True).stdout
+    except (OSError, subprocess.CalledProcessError):
+        return []
+    return [line.strip() for line in out.splitlines() if line.strip()]
 
 
 def e1_budget(out_root: Path, seeds) -> int:
@@ -147,6 +174,9 @@ def main() -> None:
     parser.add_argument("--reward-mode", default="sparse")
     parser.add_argument("--env-id", default="StackCube-v1")
     parser.add_argument("--control-mode", default="pd_ee_delta_pos")
+    parser.add_argument("--max-episode-steps", type=int, default=None, help="Exp 5: horizon override passed to every worker")
+    parser.add_argument("--num-envs", type=int, default=None, help="Exp 5: passed to every worker")
+    parser.add_argument("--utd", type=float, default=None, help="Exp 5: passed to every worker")
     parser.add_argument("--max-steps", type=int, default=5_000_000)
     parser.add_argument("--eval-every", type=int, default=50_000)
     parser.add_argument("--max-concurrent", type=int, default=2)
@@ -157,12 +187,17 @@ def main() -> None:
     parser.add_argument("--validate-only", action="store_true")
     args = parser.parse_args()
 
-    # ---- GPU 1 only
+    # ---- GPU rule. Lab machine (its GPUs are listed by nvidia-smi): GPU 1 only, GPU 0 is never used.
+    # Any other machine: SPRED_GPU_UUID must be one of that machine's own GPUs.
     uuid = os.environ.get("SPRED_GPU_UUID", "")
     visible = os.environ.get("CUDA_VISIBLE_DEVICES", "")
-    if uuid != GPU1_UUID or GPU0_UUID in visible or visible.strip() in ("0", ""):
-        parser.error(f"Refusing to run: SPRED_GPU_UUID must be GPU 1 ({GPU1_UUID}); got SPRED_GPU_UUID={uuid!r}, "
-                     f"CUDA_VISIBLE_DEVICES={visible!r}. GPU 0 is never used.")
+    local = local_gpu_uuids()
+    lab = GPU0_UUID in local or GPU1_UUID in local
+    allowed = uuid == GPU1_UUID if lab else uuid in local
+    if not allowed or GPU0_UUID in visible or visible.strip() in ("0", "") or uuid not in visible:
+        parser.error(f"Refusing to run: SPRED_GPU_UUID must be {'GPU 1 (' + GPU1_UUID + ')' if lab else 'a GPU of this machine'}; "
+                     f"got SPRED_GPU_UUID={uuid!r}, CUDA_VISIBLE_DEVICES={visible!r}; local GPUs {local}. GPU 0 is never used.")
+    selected = uuid
     python = os.environ.get("MANISKILL_PYTHON")
     if not python or not Path(python).exists():
         parser.error("Set MANISKILL_PYTHON in .env (see scripts/setup_maniskill.sh)")
@@ -210,7 +245,7 @@ def main() -> None:
                              "seed": seed, "max_steps": args.max_steps, "extra_args": extra,
                              "directory": str(out_root / f"s{seed}-{arm}")})
 
-    summary = {"status": "VALIDATED_NO_TRAINING", "gpu": f"GPU 1 ({GPU1_UUID})", "teacher": str(teacher_path),
+    summary = {"status": "VALIDATED_NO_TRAINING", "gpu": selected, "teacher": str(teacher_path),
                "demos": demos, "teacher_success": args.teacher_success, "reward_mode": args.reward_mode,
                "env_id": args.env_id, "control_mode": args.control_mode, "arms": arms, "seeds": seeds,
                "max_steps": args.max_steps, "max_concurrent": args.max_concurrent, "total_runs": len(schedule),
@@ -220,7 +255,7 @@ def main() -> None:
         print(json.dumps(summary, indent=2))
         return
 
-    busy = gpu_compute_processes(GPU1_UUID)
+    busy = gpu_compute_processes(selected)
     if busy and not args.allow_busy_gpu:
         parser.error(f"GPU 1 already runs compute processes ({'; '.join(busy)}); pass --allow-busy-gpu to share it")
 
@@ -257,7 +292,7 @@ def main() -> None:
         signal.signal(signal.SIGINT, _stop)
 
         env = os.environ.copy()
-        env.update({"CUDA_VISIBLE_DEVICES": GPU1_UUID, "OMP_NUM_THREADS": "1", "MKL_NUM_THREADS": "1",
+        env.update({"CUDA_VISIBLE_DEVICES": selected, "OMP_NUM_THREADS": "1", "MKL_NUM_THREADS": "1",
                     "OPENBLAS_NUM_THREADS": "1",
                     # keep SAPIEN's Vulkan off all GPUs (it would open GPU 0 too); physics stays CUDA on GPU 1
                     "VK_ICD_FILENAMES": "/usr/share/vulkan/icd.d/lvp_icd.json", "MANISKILL_RENDER_BACKEND": "cpu"})
@@ -283,13 +318,19 @@ def main() -> None:
                        "--wandb-group", args.wandb_group, "--max-steps", str(args.max_steps),
                        "--eval-every", str(args.eval_every), "--reward-mode", args.reward_mode,
                        "--env-id", args.env_id, "--control-mode", args.control_mode, *row["extra_args"]]
+                if args.max_episode_steps is not None:
+                    cmd += ["--max-episode-steps", str(args.max_episode_steps)]
+                if args.num_envs is not None:
+                    cmd += ["--num-envs", str(args.num_envs)]
+                if args.utd is not None:
+                    cmd += ["--utd", str(args.utd)]
                 (run_dir / "command.txt").write_text(" ".join(cmd) + "\n")
                 logs[key] = (run_dir / "worker.log").open("a")
                 children[key] = subprocess.Popen(cmd, env=env, stdout=logs[key], stderr=subprocess.STDOUT)
                 running += 1
                 time.sleep(2.0)
             if time.time() - last >= args.status_interval:
-                print(status_block(schedule, children, done, GPU1_UUID), flush=True)
+                print(status_block(schedule, children, done, selected), flush=True)
                 last = time.time()
             time.sleep(2.0)
 
@@ -299,7 +340,7 @@ def main() -> None:
             if key in logs:
                 logs.pop(key).close()
         write_summary(out_root, arms, seeds)
-        print(status_block(schedule, children, done, GPU1_UUID), flush=True)
+        print(status_block(schedule, children, done, selected), flush=True)
         if any(v.startswith("FAILED") for v in done.values()):
             sys.exit(1)
 

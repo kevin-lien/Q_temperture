@@ -16,11 +16,20 @@ source "${ROOT}/.env"
 set +a
 
 GPU1_UUID="GPU-c8a07b96-f3f6-7cf0-a329-3ec69caa4a7e"
-if [[ "${SPRED_GPU_UUID:-}" != "${GPU1_UUID}" ]]; then
-    echo "Refusing: SPRED_GPU_UUID in .env must be GPU 1 (${GPU1_UUID}). GPU 0 is never used." >&2
+GPU0_UUID="GPU-e210c744-ce0f-b76f-fb00-ef838c014d81"
+# Lab machine (its GPUs are listed by nvidia-smi): GPU 1 only, GPU 0 is never used. Elsewhere: one of this
+# machine's own GPUs (experiments/maniskill_compare.py checks the same rule).
+local_gpus="$(nvidia-smi --query-gpu=uuid --format=csv,noheader 2>/dev/null || true)"
+if grep -q "${GPU0_UUID}\|${GPU1_UUID}" <<<"${local_gpus}"; then
+    if [[ "${SPRED_GPU_UUID:-}" != "${GPU1_UUID}" ]]; then
+        echo "Refusing: SPRED_GPU_UUID in .env must be GPU 1 (${GPU1_UUID}). GPU 0 is never used." >&2
+        exit 1
+    fi
+elif ! grep -qx "${SPRED_GPU_UUID:-none}" <<<"${local_gpus}"; then
+    echo "Refusing: SPRED_GPU_UUID '${SPRED_GPU_UUID:-}' is not a GPU of this machine." >&2
     exit 1
 fi
-export CUDA_VISIBLE_DEVICES="${GPU1_UUID}"
+export CUDA_VISIBLE_DEVICES="${SPRED_GPU_UUID}"
 # SAPIEN's Vulkan would otherwise open a graphics context on EVERY GPU (incl. GPU 0). Load only the
 # CPU Vulkan driver; ManiSkill renders on CPU (never needed for state obs), physics stays CUDA on GPU 1.
 export VK_ICD_FILENAMES=/usr/share/vulkan/icd.d/lvp_icd.json

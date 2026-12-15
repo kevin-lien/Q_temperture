@@ -185,6 +185,52 @@ def test_arms_pass_every_run_exp2_check():
             assert (got['lambda2'] > 0) == (r['arm'] == 'lqbc'), (r['arm'], got)
 
 
+def _fake_batch(root, done_steps):
+    """plan.json + metrics.jsonl like a real batch: arm e1 (teacher share 0.5) and lqbc (no teacher), seeds 0-1."""
+    rec = json.loads((ROOT / 'teachers/fetchpush_bc50.json').read_text())
+    (root / 'plan.json').write_text(json.dumps({'steps': 20000, 'seeds': [0, 1], 'arms': ['e1', 'lqbc'],
+                                                'teacher': 'teachers/fetchpush_bc50.npz', 'teacher_record': rec}))
+    for arm, share in (('e1', 0.5), ('lqbc', 0.0)):
+        for seed in (0, 1):
+            d = root / '{}-s{}'.format(arm, seed)
+            d.mkdir()
+            rows = []
+            for step in range(1000, done_steps[(arm, seed)] + 1, 1000):
+                row = {'train_env_steps': step, 'exec/teacher_steps_total': share * step,
+                       'exec/teacher_queries': step if arm == 'lqbc' else share * step}
+                if step % 5000 == 0:
+                    row['eval/success_rate'] = min(1.0, step / 10000) * (0.9 if seed else 1.0)
+                rows.append(row)
+            (d / 'metrics.jsonl').write_text('\n'.join(json.dumps(r) for r in rows) + '\n')
+
+
+def test_results_figure_and_table():
+    from experiments import exp5_fetch_results as R
+    with tempfile.TemporaryDirectory() as tmp:
+        root = Path(tmp) / 'bc50'
+        root.mkdir()
+        _fake_batch(root, {('e1', 0): 20000, ('e1', 1): 20000, ('lqbc', 0): 20000, ('lqbc', 1): 10000})
+        try:
+            R.main(['--teacher', 'bc50', '--run-root', str(root), '--final'])
+        except SystemExit as exc:
+            assert 'lqbc-s1' in str(exc)
+        else:
+            raise AssertionError('--final must refuse a partial batch')
+        R.main(['--teacher', 'bc50', '--run-root', str(root)])  # progress figure while running
+        out = root / 'progress'
+        assert (out / 'fig_compare.png').stat().st_size > 10000
+        s = json.loads((out / 'summary.json').read_text())
+        assert s['state'].startswith('IN PROGRESS') and abs(s['teacher_success'] - 0.508) < 0.01
+        e1 = s['arms']['e1']['per_seed']['0']
+        # evals at 5k,10k,15k,20k = 0.5,1,1,1: average 0.875; trailing-5 = 0.5, 0.75, 0.833, 0.875
+        assert abs(e1['average'] - 0.875) < 1e-9 and e1['steps_0.5'] == 5000 and e1['steps_0.8'] == 15000
+        assert not e1['reached_0.9'] and e1['steps_0.9'] == 20000 and e1['teacher_0.8'] == 7500
+        assert e1['teacher_total'] == 10000 and s['arms']['lqbc']['per_seed']['0']['teacher_total'] == 0
+        assert '| EMA linear (ours) − Live Q-filter BC | 2 |' in (out / 'summary.md').read_text()
+        run = R.load_run(root / 'e1-s0', 20000)
+        np.testing.assert_allclose(run['frac'], 0.5)  # per-interval teacher share from the running total
+
+
 if __name__ == '__main__':
     tests = [(k, v) for k, v in sorted(globals().items()) if k.startswith('test_') and callable(v)]
     failed = 0

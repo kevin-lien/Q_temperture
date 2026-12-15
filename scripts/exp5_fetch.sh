@@ -5,6 +5,7 @@
 #   scripts/exp5_fetch.sh test                         # CPU tests (GPU hidden)
 #   scripts/exp5_fetch.sh plan --teacher bc50 [args]   # dry run: print the commands
 #   scripts/exp5_fetch.sh run  --teacher bc50 [args]   # start detached; log runs/exp5-fetchpush/<teacher>.log
+#   scripts/exp5_fetch.sh plot --teacher bc50 [--final] # figure + table (CPU; partial runs allowed without --final)
 #
 # args go to experiments/exp5_fetch.py: --arms e1,lqbc,ibrl_soft,jsrl_curriculum (+a0)  --seeds 0,1,2,3
 #   --steps 1000000 (20000 for a smoke run)  --max-concurrent 10  --run-root DIR
@@ -27,6 +28,9 @@ cmd="${1:-}"; shift || true
 case "${cmd}" in
     test)
         CUDA_VISIBLE_DEVICES="" SPRED_DEVICE=cpu exec taskset -c "${CPUS}" "${PY}" experiments/test_exp5_fetch.py "$@"
+        ;;
+    plot)
+        CUDA_VISIBLE_DEVICES="" MPLBACKEND=Agg exec taskset -c "${CPUS}" "${PY}" experiments/exp5_fetch_results.py "$@"
         ;;
     plan|run)
         case "${SPRED_GPU_UUID:-}" in
@@ -51,5 +55,5 @@ case "${cmd}" in
         echo "started (pid $!): tail -f ${log}"
         ;;
     *)
-        sed -n '2,10p' "$0"; exit 2 ;;
+        sed -n '2,11p' "$0"; exit 2 ;;
 esac

@@ -223,7 +223,7 @@ D1 定案：**demo 也預先放進學生的 replay**（IBRL 的做法），兩�
 | 同時跑 | 最多 10 個 serial worker（`--max-concurrent`），CPU 綁 0–9；GPU 1 |
 
 兩點要寫進限制：
-- **warmup 提早**：`warmup_unit = replay_rows_including_her`，預先放的 5000 列也算，所以更新大約在第 2.6k 個環境步就開始（沒有 demo 時約 5.1k 步）。所有組一樣。
+- **warmup 不算預先放的 demo**（2026-12-15 修正）：Fetch 的 warmup 原本以 replay 列數計（`replay_rows_including_her` > 10240），會把預先放的 5000 列算進去、讓更新提早到約第 2.6k 步。改成只算線上收集的列（`ready_for_update(..., preloaded_rows)`），更新和沒有 demo 時一樣約在第 5.1k 步開始；這和 StackCube 一致（ManiSkill 的 `--learning-starts 10000` 只算環境步）。
 - **demo 會被擠出 replay**：replay 是 1M 列的 FIFO，每個環境步寫 2 列（原本＋HER），所以 demo 大約在第 50 萬個環境步後被擠掉。StackCube 的 replay 也是 1M 列 FIFO（每步 1 列），demo 大約在第 100 萬步後被擠掉。兩個任務都是「預先放進去、照 FIFO 自然淘汰」，沒有另外保留。
 
 ## 5. 判讀標準（事先定好，跑完不改）

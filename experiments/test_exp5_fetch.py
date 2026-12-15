@@ -59,6 +59,24 @@ def test_preload_fills_replay_and_normaliser():
         raise AssertionError('preload into a filled replay must fail')
 
 
+def test_preloaded_rows_do_not_count_toward_warmup():
+    """Warmup (10240 replay rows incl. HER, 'gt') counts online rows only, as ManiSkill's --learning-starts."""
+    from repro.train import ready_for_update
+    config = load_config(CONFIG)
+    rows, _ = load_preload_demos(EXPERT, 50)
+    replay, norm = Replay(config['shared']['replay']['capacity_rows']), Normalizer(config)
+    preload_replay(replay, norm, rows, 50)
+    pre = len(replay)
+    row = rows[0]
+    for _ in range(10240):
+        replay.add(*row)
+    assert ready_for_update(config, 'qfilter', 5120, replay, True) is True      # old count: 15240 rows
+    assert ready_for_update(config, 'qfilter', 5120, replay, True, pre) is False  # online rows: 10240, not > 10240
+    replay.add(*row)
+    assert ready_for_update(config, 'qfilter', 5121, replay, True, pre) is True
+    assert ready_for_update(config, 'qfilter', 5121, replay, False, pre) is False  # episode_end schedule
+
+
 def test_train_run_rejects_bad_preload_combinations():
     from repro.train import run
     for kwargs, msg in [({'use_fixed_demos': True}, 'replace the fixed demo buffer'),

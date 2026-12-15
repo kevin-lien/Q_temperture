@@ -1,0 +1,62 @@
+{
+  "pilot_B_ibrl_soft": {
+    "0": {
+      "status": "running",
+      "last_step": 550144,
+      "completed": false,
+      "AUC": 0.0003720238095238095,
+      "AUC_deployed": 0.04352678571428571,
+      "SR100K": 0.0,
+      "SR300K": 0.0,
+      "SR1M": null,
+      "S50": null,
+      "S80": null,
+      "last3": null,
+      "F512": null,
+      "teacher_frac_first": 0.49980070153061223,
+      "teacher_frac_last": 0.49497767857142855,
+      "teacher_exec_M": null,
+      "teacher_queries_M": null
+    }
+  },
+  "pilot_B_e1": {
+    "0": {
+      "status": "running",
+      "last_step": 650240,
+      "completed": false,
+      "AUC": 0.1953125,
+      "AUC_deployed": null,
+      "SR100K": 0.0,
+      "SR300K": 0.0078125,
+      "SR1M": null,
+      "S50": 600064,
+      "S80": null,
+      "last3": null,
+      "F512": null,
+      "teacher_frac_first": 0.48082748724489793,
+      "teacher_frac_last": 0.15290178571428573,
+      "teacher_exec_M": null,
+      "teacher_queries_M": null
+    }
+  },
+  "pilot_C_ibrl_soft": {
+    "0": {
+      "status": "running",
+      "last_step": 525056,
+      "completed": false,
+      "AUC": 0.003515625,
+      "AUC_deployed": 0.078515625,
+      "SR100K": 0.0,
+      "SR300K": 0.0,
+      "SR1M": null,
+      "S50": null,
+      "S80": null,
+      "last3": null,
+      "F512": null,
+      "teacher_frac_first": 0.48879942602040816,
+      "teacher_frac_last": 0.4840931056701031,
+      "teacher_exec_M": null,
+      "teacher_queries_M": null
+    }
+  }
+}

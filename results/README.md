@@ -13,6 +13,10 @@
 | [exp4](#exp4ibrl--rlpd--e1-比較) | IBRL / RLPD / Live Q-filter BC / E1 比較 | StackCube、FetchPush、PokeCube | 🔄 部分完成 |
 | [EXP_B1](EXP_B1/summary.md) | Dual-Critic IBRL 的學生獨立能力 | StackCube | ✅ |
 | [EXP_B2](EXP_B2/summary.md) | TIGER＋IBRL 對 IBRL（含 3 個拆解實驗） | StackCube | ✅ |
+| [EXP_B3](EXP_B3/partial/summary.md) | Q2RL 對 IBRL | StackCube | ⏸️ 3 / 6 個 run |
+| [EXP_B4](EXP_B4/partial/summary.md) | 弱老師 0.35、100 demos 下 7 種方法 | StackCube | ⏸️ seed 0 |
+| [EXP_B5](EXP_B5/partial/summary.md) | 很爛的老師 0.09、50 demos ＋ Explore；B5-2 MLP 老師 | StackCube | ⏸️ seed 0（B5-2 ✅） |
+| [EXP_B6](EXP_B6/partial/summary.md) | 學生沒有 demo、只能查詢 25% / 50% 老師 | StackCube | 🔄 學習器試驗 |
 | [EXP_X1](exp_x1/partial/summary.md) | 進度加權 Self-BC | StackCube | ⏸️ G4 未過 |
 | [EXP_X1.1](exp_x1/weighting/summary.md) | 回升動作計分驗證 | StackCube | ✅ |
 
@@ -116,6 +120,54 @@
 | 詳細 | [摘要](EXP_B2/summary.md)、[計畫](../roadmap/EXP_B2_tiger_vs_ibrl.md) |
 
 ![EXP_B2](EXP_B2/fig_EXP_B2.png)
+
+## EXP_B3：Q2RL 對 IBRL（尚未完成／NOT FINISHED）
+
+| 項目 | 內容 |
+|---|---|
+| 問題 | Q2RL 是否比 IBRL 起步好、更快達到 BC 的水準？ |
+| 任務／設定 | StackCube，200 demos，共用 BC-RNN-GMM 老師 0.32，2 組 × 3 seeds × 1M，16 envs |
+| 狀態 | ⏸️ 2026-12-15 10:34 暫停，3 / 6 個 run 完成 |
+| 主要結果 | Q2RL 第 0 步 0.16–0.27（IBRL 約 0），但 100K 時 0.42–0.53 低於 IBRL 的 0.62–0.67；1M 部署 0.55（n=1）vs IBRL 0.905 ± 0.007（n=2）。Q2RL 的 gate 偏向老師，學生單獨 0.83。H1、H2、H4 不成立（初步）。 |
+| 詳細 | [摘要](EXP_B3/partial/summary.md)、[計畫](../roadmap/EXP_B3_q2rl_vs_ibrl.md) |
+
+![EXP_B3 尚未完成](EXP_B3/partial/fig_success.png)
+
+## EXP_B4：弱老師 0.35、100 demos（尚未完成／NOT FINISHED）
+
+| 項目 | 內容 |
+|---|---|
+| 問題 | 老師只有 30–50% 時，IBRL soft、TIGER、隨機選擇、E1、LQBC 誰比較好？ |
+| 任務／設定 | StackCube，flow BC 老師 0.35，replay 100 條 demo，寬度 256、UTD 0.5，7 組 × 1M（只跑 seed 0） |
+| 狀態 | ⏸️ 2026-12-15 14:18 暫停，7 / 21 個 run 完成；插隊 67（不放 demo）完成 |
+| 主要結果 | 7 組學生 AUC 0.79–0.85、最後都 0.95–0.99，沒有差別；Q soft 的 p(老師) 約 85% 落在 0.4–0.6。E1 0.844，老師只執行 A 的 24%。replay 不放 demo 時 IBRL soft 1M 只有 0.03。 |
+| 詳細 | [摘要](EXP_B4/partial/summary.md)、[計畫](../roadmap/EXP_B4_weak_teacher.md) |
+
+![EXP_B4 尚未完成](EXP_B4/partial/fig_EXP_B4.png)
+
+## EXP_B5：很爛的老師 0.09、50 demos ＋ Explore（尚未完成／NOT FINISHED）
+
+| 項目 | 內容 |
+|---|---|
+| 問題 | 老師約 0.1 時哪種方法最好？在老師附近探索（Explore）有沒有幫助？ |
+| 任務／設定 | StackCube，flow BC 老師 0.09，replay 50 條 demo，10 組 × 1M（A–G 只跑 seed 0；H、I、J 沒跑） |
+| 狀態 | ⏸️ 2026-12-15 16:49 暫停，7 / 30 個 run 完成 |
+| 主要結果 | 7 組學生 AUC 0.70–0.77（E1 0.773 最高、LQBC 0.702 最低），最後都 0.95–0.98，n=1；Explore 沒有結果。子實驗 B5-2：老師換成 MLP BC 0.50，AUC 0.839 vs flow 0.846 ± 0.013，沒有差別。 |
+| 詳細 | [摘要](EXP_B5/partial/summary.md)、[B5-2 摘要](EXP_B5/mlp_teacher/summary.md)、[計畫](../roadmap/EXP_B5_explore.md) |
+
+![EXP_B5 尚未完成](EXP_B5/partial/fig_EXP_B5.png)
+
+## EXP_B6：學生沒有 demo、只能查詢爛老師（尚未完成／NOT FINISHED）
+
+| 項目 | 內容 |
+|---|---|
+| 問題 | 沒有 demo、只有 25% / 50% 的 BC 老師時，後期拋棄老師的 E1 是否比 IBRL 好？ |
+| 任務／設定 | StackCube，同一次 flow BC 訓練的快照 p50 0.535、p25 0.291，replay 一開始是空的；學習器試驗 4 個 run，之後 6 組 × 2 老師 × 3 seeds × 1M |
+| 狀態 | 🔄 2026-12-15 學習器試驗中，正式還沒開始 |
+| 主要結果 | BC 老師 25% 的步驟換成隨機動作就 0 成功。試驗（p50，seed 0）：E1 625K 時學生 0.68，超過老師，老師執行比例降到 0.19；IBRL soft 525K 時仍 0–0.03。 |
+| 詳細 | [摘要](EXP_B6/partial/summary.md)、[計畫](../roadmap/EXP_B6_no_demo.md) |
+
+![EXP_B6 尚未完成](EXP_B6/partial/fig_EXP_B6.png)
 
 ## EXP_X1：進度加權 Self-BC（尚未完成／NOT FINISHED）
 

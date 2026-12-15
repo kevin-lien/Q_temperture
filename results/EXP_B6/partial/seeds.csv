@@ -1,0 +1,4 @@
+group,seed,status,last_step,AUC,SR100K,SR300K,S50,S80,last3,F512,teacher_frac_last,teacher_exec_M,teacher_queries_M,AUC_deployed
+pilot_B_ibrl_soft,0,running,550144,0.0003720238095238095,0.0,0.0,,,,,0.49497767857142855,,,0.04352678571428571
+pilot_B_e1,0,running,650240,0.1953125,0.0,0.0078125,600064,,,,0.15290178571428573,,,
+pilot_C_ibrl_soft,0,running,525056,0.003515625,0.0,0.0,,,,,0.4840931056701031,,,0.078515625

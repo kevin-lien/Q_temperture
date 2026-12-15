@@ -1,0 +1,142 @@
+{
+  "ibrl_soft": {
+    "0": {
+      "status": "completed",
+      "last_step": 1000192,
+      "completed": true,
+      "AUC": 0.7297676282051282,
+      "AUC_deployed": 0.7860576923076923,
+      "SR100K": 0.0703125,
+      "SR300K": 0.609375,
+      "SR1M": 0.984375,
+      "S50": 275200,
+      "S80": 475136,
+      "last3": 0.9739583333333334,
+      "F512": 0.953125,
+      "teacher_frac_first": 0.48604910714285715,
+      "teacher_frac_last": 0.4736926020408163,
+      "teacher_exec_M": 0.479958,
+      "teacher_queries_M": 1.000192
+    }
+  },
+  "tiger_soft": {
+    "0": {
+      "status": "completed",
+      "last_step": 1000192,
+      "completed": true,
+      "AUC": 0.7191506410256411,
+      "AUC_deployed": 0.7433894230769231,
+      "SR100K": 0.0078125,
+      "SR300K": 0.6796875,
+      "SR1M": 0.96875,
+      "S50": 300032,
+      "S80": 475136,
+      "last3": 0.9791666666666666,
+      "F512": 0.9765625,
+      "teacher_frac_first": 0.49808673469387754,
+      "teacher_frac_last": 0.4733338647959184,
+      "teacher_exec_M": 0.479263,
+      "teacher_queries_M": 1.000192
+    }
+  },
+  "rand_rand": {
+    "0": {
+      "status": "completed",
+      "last_step": 1000192,
+      "completed": true,
+      "AUC": 0.7151442307692307,
+      "AUC_deployed": 0.7530048076923077,
+      "SR100K": 0.0390625,
+      "SR300K": 0.7734375,
+      "SR1M": 0.96875,
+      "S50": 275200,
+      "S80": 500224,
+      "last3": 0.9296875,
+      "F512": 0.974609375,
+      "teacher_frac_first": 0.5010762117346939,
+      "teacher_frac_last": 0.49545599489795916,
+      "teacher_exec_M": 0.498934,
+      "teacher_queries_M": 1.000192
+    }
+  },
+  "rand_qboot": {
+    "0": {
+      "status": "completed",
+      "last_step": 1000192,
+      "completed": true,
+      "AUC": 0.7289663461538461,
+      "AUC_deployed": 0.7592147435897436,
+      "SR100K": 0.0546875,
+      "SR300K": 0.640625,
+      "SR1M": 0.953125,
+      "S50": 275200,
+      "S80": 525056,
+      "last3": 0.9661458333333334,
+      "F512": 0.96484375,
+      "teacher_frac_first": 0.5010762117346939,
+      "teacher_frac_last": 0.49545599489795916,
+      "teacher_exec_M": 0.498934,
+      "teacher_queries_M": 1.000192
+    }
+  },
+  "q_randboot": {
+    "0": {
+      "status": "completed",
+      "last_step": 1000192,
+      "completed": true,
+      "AUC": 0.7654246794871795,
+      "AUC_deployed": 0.8016826923076923,
+      "SR100K": 0.0390625,
+      "SR300K": 0.703125,
+      "SR1M": 0.984375,
+      "S50": 250112,
+      "S80": 375040,
+      "last3": 0.9765625,
+      "F512": 0.96875,
+      "teacher_frac_first": 0.48879942602040816,
+      "teacher_frac_last": 0.46986607142857145,
+      "teacher_exec_M": 0.477277,
+      "teacher_queries_M": 1.000192
+    }
+  },
+  "e1": {
+    "0": {
+      "status": "completed",
+      "last_step": 1000192,
+      "completed": true,
+      "AUC": 0.7728365384615384,
+      "AUC_deployed": null,
+      "SR100K": 0.015625,
+      "SR300K": 0.78125,
+      "SR1M": 0.984375,
+      "S50": 250112,
+      "S80": 400128,
+      "last3": 0.9895833333333334,
+      "F512": 0.98046875,
+      "teacher_frac_first": 0.48082748724489793,
+      "teacher_frac_last": 0.014150191326530613,
+      "teacher_exec_M": 0.142873,
+      "teacher_queries_M": 0.142873
+    }
+  },
+  "lqbc": {
+    "0": {
+      "status": "completed",
+      "last_step": 1000192,
+      "completed": true,
+      "AUC": 0.702323717948718,
+      "AUC_deployed": null,
+      "SR100K": 0.0078125,
+      "SR300K": 0.5859375,
+      "SR1M": 0.9921875,
+      "S50": 325120,
+      "S80": 500224,
+      "last3": 0.984375,
+      "F512": 0.958984375,
+      "teacher_frac_first": 0.0,
+      "teacher_frac_last": 0.0,
+      "teacher_exec_M": 0.0,
+      "teacher_queries_M": 1.000192
+    }
+  }
+}

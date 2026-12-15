@@ -207,6 +207,25 @@ LiftPegUpright 的成功不要求夾著、也不要求靜止，所以一定要�
 
 ---
 
+### 4.4 FetchPush 的學生設定（2026-12-15 定案，和 StackCube BC-50 那次一致）
+
+D1 定案：**demo 也預先放進學生的 replay**（IBRL 的做法），兩個任務都一樣。種子改成 **4 個（0–3）**，和 StackCube 一致。
+
+| 項目 | FetchPush（`experiments/exp5_fetch.py`、`scripts/exp5_fetch.sh`） |
+|---|---|
+| 組別 | E1（EMA linear）、Live Q-filter BC、IBRL soft（T = 0.2）、JSRL curriculum；A0 選配（`--arms ...,a0`） |
+| 老師 | `teachers/fetchpush_bc50.npz`（50.8%），之後 `fetchpush_bc25.npz`（25.0%） |
+| Demo | `DemoQuality/FetchPush-v2_expert.pkl` 裡最後一步成功的 episode（100 條、5000 列）＝訓練 BC 老師的同一份 |
+| Demo 怎麼進去 | 新選項 `repro.run_exp2 --no-fixed-demos --preload-demos <pkl>`：開始前把這些列寫進學生的 online replay（episode id 為負數、不做 HER），並用它們初始化 normalizer。SPReD 原本的固定 demo buffer（`Main/FetchPush-v2.pkl`、每次更新抽 128 筆）**不使用** |
+| 設定檔 | E1、IBRL、JSRL、A0：`configs/exp2/serial.yaml`；LQBC：`configs/exp2/serial-imitate-eq.yaml`（λ₁ = λ₂ = 1，BC 標籤＝學生到過的狀態上的老師動作，Q-filter 用 min(Q₁, Q₂)） |
+| 學習器 | TD3、2 個 critic、γ 0.98、batch 1024、HER（final）、探索高斯 σ = 0.1，所有組相同 |
+| 步數 | 1M（D9）；每 5k 步評估 25 個 episode |
+| 同時跑 | 最多 10 個 serial worker（`--max-concurrent`），CPU 綁 0–9；GPU 1 |
+
+兩點要寫進限制：
+- **warmup 提早**：`warmup_unit = replay_rows_including_her`，預先放的 5000 列也算，所以更新大約在第 2.6k 個環境步就開始（沒有 demo 時約 5.1k 步）。所有組一樣。
+- **demo 會被擠出 replay**：replay 是 1M 列的 FIFO，每個環境步寫 2 列（原本＋HER），所以 demo 大約在第 50 萬個環境步後被擠掉。StackCube 的 replay 也是 1M 列 FIFO（每步 1 列），demo 大約在第 100 萬步後被擠掉。兩個任務都是「預先放進去、照 FIFO 自然淘汰」，沒有另外保留。
+
 ## 5. 判讀標準（事先定好，跑完不改）
 
 **到達門檻 θ**：StackCube 0.6、FetchPush 0.9；FetchSlide 和 LiftPegUpright 在 pilot 關卡（S4）訂好、**寫進本檔後**才跑正式。

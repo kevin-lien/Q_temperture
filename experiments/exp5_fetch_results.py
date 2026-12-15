@@ -103,6 +103,17 @@ def main(argv=None) -> None:
     complete = not missing
     if a.final and not complete:
         raise SystemExit("not complete yet: " + ", ".join(missing))
+    cut = None
+    if not complete:
+        # Arms run at different speeds (IBRL and LQBC ask the teacher every step): compare every run only up to
+        # the step all of them have reached, otherwise "Final (last 5)" mixes different training lengths.
+        cut = min(int(r["steps"][-1]) for runs in data.values() for r in runs.values())
+        for runs in data.values():
+            for r in runs.values():
+                keep = r["steps"] <= cut
+                for k in ("steps", "sr", "teacher", "frac"):
+                    r[k] = r[k][keep]
+                r["max_steps"] = cut
     out = Path(a.out) if a.out else (ROOT / "results" / "exp5" / f"fetchpush_{a.teacher}" if a.final else root / "progress")
     out.mkdir(parents=True, exist_ok=True)
     styles = {arm: (label, color) for arm, label, color in ARMS}
@@ -130,7 +141,8 @@ def main(argv=None) -> None:
                      str(np.round([summary[x]["per_seed"][s]["teacher_total"] / v for s, v in zip(common, den)], 2).tolist()))
             plines.append(f"| {styles[x][0]} − {styles[y][0]} | {len(common)} | {dd.mean():+.3f} | "
                           f"{int((dd > 0).sum())}/{len(common)} | {ratio} |")
-    state = "complete" if complete else "IN PROGRESS (partial runs: " + ", ".join(missing) + ")"
+    state = ("complete" if complete else "IN PROGRESS: every run cut at the common step {:,} "
+             "(partial runs: {})".format(cut, ", ".join(missing)))
     md = [f"# FetchPush: method comparison ({a.teacher}, {state})", "",
           f"Seeds: {seeds}. Mean ± sample SD over seeds. Teacher: `{plan['teacher']}` "
           f"({teacher_sr:.1%}); {n_demos} expert demos preloaded into every arm's replay and not counted. "
@@ -170,7 +182,7 @@ def main(argv=None) -> None:
     title = (f"FetchPush-v2 (Sparse) — BC-{a.teacher[2:]} Teacher + {n_demos} Preloaded Demos "
              f"({n_seeds} seeds × {max_steps / 1e6:g}M)")
     if not complete:
-        title += "  [IN PROGRESS]"
+        title += "  [IN PROGRESS, up to {:.2f}M]".format(cut / 1e6)
     fig.suptitle(title, fontsize=13, fontweight="bold")
     fig.tight_layout(rect=(0, 0, 1, 0.94))
     fig.savefig(out / "fig_compare.png", dpi=130)

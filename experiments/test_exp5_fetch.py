@@ -221,11 +221,20 @@ def test_results_figure_and_table():
         assert (out / 'fig_compare.png').stat().st_size > 10000
         s = json.loads((out / 'summary.json').read_text())
         assert s['state'].startswith('IN PROGRESS') and abs(s['teacher_success'] - 0.508) < 0.01
+        # lqbc-s1 is at 10k: every run is cut at 10k while in progress (evals 5k, 10k = 0.5, 1.0)
+        assert 'common step 10,000' in s['state']
         e1 = s['arms']['e1']['per_seed']['0']
-        # evals at 5k,10k,15k,20k = 0.5,1,1,1: average 0.875; trailing-5 = 0.5, 0.75, 0.833, 0.875
-        assert abs(e1['average'] - 0.875) < 1e-9 and e1['steps_0.5'] == 5000 and e1['steps_0.8'] == 15000
+        assert e1['last_step'] == 10000 and abs(e1['average'] - 0.75) < 1e-9 and e1['teacher_total'] == 5000
+        assert not e1['reached_0.8'] and e1['steps_0.8'] == 10000  # unreached: censored at the cut
+        assert s['arms']['lqbc']['per_seed']['0']['teacher_total'] == 0
+        # complete batch: no cut; evals 0.5,1,1,1 -> average 0.875, trailing-5 = 0.5, 0.75, 0.833, 0.875
+        _fake_batch(Path(tmp) / 'done', {(a, sd): 20000 for a in ('e1', 'lqbc') for sd in (0, 1)}) \
+            if (Path(tmp) / 'done').mkdir() is None else None
+        R.main(['--teacher', 'bc50', '--run-root', str(Path(tmp) / 'done'), '--final', '--out', str(Path(tmp) / 'fin')])
+        f = json.loads((Path(tmp) / 'fin' / 'summary.json').read_text())
+        e1 = f['arms']['e1']['per_seed']['0']
+        assert f['state'] == 'complete' and abs(e1['average'] - 0.875) < 1e-9 and e1['steps_0.8'] == 15000
         assert not e1['reached_0.9'] and e1['steps_0.9'] == 20000 and e1['teacher_0.8'] == 7500
-        assert e1['teacher_total'] == 10000 and s['arms']['lqbc']['per_seed']['0']['teacher_total'] == 0
         assert '| EMA linear (ours) − Live Q-filter BC | 2 |' in (out / 'summary.md').read_text()
         run = R.load_run(root / 'e1-s0', 20000)
         np.testing.assert_allclose(run['frac'], 0.5)  # per-interval teacher share from the running total

@@ -34,6 +34,8 @@ IBRL_RECIPE = {
 TASKS: Dict[str, Dict] = {
     "stackcube": {"codebase": "maniskill", "env_id": "StackCube-v1", "control_mode": "pd_ee_delta_pos",
                   "suffix": ".pt"},
+    "liftpeg": {"codebase": "maniskill", "env_id": "LiftPegUpright-v1", "control_mode": "pd_ee_delta_pose",
+                "suffix": ".pt"},
     "fetchpush": {"codebase": "fetch", "env_id": "FetchPush-v2", "config": "configs/fetchpush.yaml",
                   "demos": "DemoQuality/FetchPush-v2_expert.pkl", "suffix": ".npz"},
     "fetchslide": {"codebase": "fetch", "env_id": "FetchSlide-v2", "config": "configs/fetchslide.yaml",

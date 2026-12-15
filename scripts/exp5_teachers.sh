@@ -22,6 +22,7 @@ set +a
 # GPU 0 of either machine is never used, and never two GPUs at once.
 GPU1_LAB1011="GPU-c8a07b96-f3f6-7cf0-a329-3ec69caa4a7e"   # lab-1011, RTX 4070 Ti (CLAUDE.md)
 GPU1_3080="GPU-55c00979-9658-3e7c-daa9-8289ef5fe362"      # 3080 Ti server (ssh lab3080); its GPU 0 is GPU-683c27b3-...
+GPU1_USER3080="GPU-47502714-7697-fd8b-5049-e1d212ef36a7"  # user 3080 Ti server; its GPU 0 is GPU-0fee4c4c-...
 cd "${ROOT}"
 export OMP_NUM_THREADS=1 MKL_NUM_THREADS=1 OPENBLAS_NUM_THREADS=1
 export SPRED_DATA_ROOT="${SPRED_DATA_ROOT:-${ROOT}/Demonstrations}"
@@ -30,9 +31,9 @@ mkdir -p "${ROOT}/runs/exp5-teachers"
 
 use_gpu1() {
     case "${SPRED_GPU_UUID:-}" in
-        "${GPU1_LAB1011}"|"${GPU1_3080}") ;;
-        *) echo "Refusing: SPRED_GPU_UUID in .env must be GPU 1 of lab-1011 (${GPU1_LAB1011}) or of the" \
-                "3080 Ti server (${GPU1_3080}). GPU 0 is never used." >&2; exit 1 ;;
+        "${GPU1_LAB1011}"|"${GPU1_3080}"|"${GPU1_USER3080}") ;;
+        *) echo "Refusing: SPRED_GPU_UUID in .env must be a known GPU 1 (${GPU1_LAB1011}, ${GPU1_3080}, or" \
+                "${GPU1_USER3080}). GPU 0 is never used." >&2; exit 1 ;;
     esac
     if command -v nvidia-smi >/dev/null && ! nvidia-smi -L | grep -q "${SPRED_GPU_UUID}"; then
         echo "Refusing: ${SPRED_GPU_UUID} is not on this machine (nvidia-smi -L)." >&2; exit 1
@@ -76,6 +77,14 @@ case "${cmd}" in
                 if [[ "${cmd}" == train ]]; then
                     demos="${EXP5_STACKCUBE_DEMOS:-${MANISKILL_OUTPUT_ROOT:?set MANISKILL_OUTPUT_ROOT in .env}/demos/stackcube_rl_demos200.pt}"
                     [[ -f "${demos}" ]] || { echo "Missing ${demos}: run scripts/run_maniskill_compare.sh demos 200" >&2; exit 1; }
+                    extra=(--demos "${demos}")
+                fi
+                ;;
+            liftpeg)
+                use_gpu1; maniskill_env
+                if [[ "${cmd}" == train && " $* " != *" --demos "* ]]; then
+                    demos="${EXP5_LIFTPEG_DEMOS:-/tmp2/${USER}/Q_temperture/artifacts/maniskill-liftpeg/demos/liftpeg_rl_demos200.pt}"
+                    [[ -f "${demos}" ]] || { echo "Missing ${demos}" >&2; exit 1; }
                     extra=(--demos "${demos}")
                 fi
                 ;;

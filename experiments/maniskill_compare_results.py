@@ -34,6 +34,7 @@ NEW_ARMS = [
     ("e1_k1", "E1 EMA linear p0=0.6 (ours)", "#2ca02c", "-"),
     ("qs_k1", "Q-filter (soft, T=0.2)", "#ff7f0e", "-"),
     ("lqbc", "Live Q-filter BC", "#9467bd", "-"),
+    ("td3", "TD3 (no teacher)", "#7f7f7f", "--"),
     ("qh_k1", "Q-filter (hard)", "#d62728", "-"),
 ]
 EXP2_ARMS = [

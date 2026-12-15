@@ -25,7 +25,7 @@ ROOT = Path(__file__).resolve().parents[1]
 if str(ROOT) not in sys.path:
     sys.path.insert(0, str(ROOT))
 
-from experiments.maniskill_core import DEFAULT_CONTROL_MODE, make_stackcube_env  # noqa: E402
+from experiments.maniskill_core import DEFAULT_CONTROL_MODE, DEFAULT_ENV_ID, make_stackcube_env  # noqa: E402
 
 
 def load_states(group: h5py.Group) -> dict:
@@ -43,12 +43,15 @@ def main() -> None:
     ap.add_argument("--out", required=True)
     ap.add_argument("--num-demos", type=int, default=50)
     ap.add_argument("--reward-mode", required=True)
+    ap.add_argument("--env-id", default=DEFAULT_ENV_ID)
+    ap.add_argument("--control-mode", default=DEFAULT_CONTROL_MODE)
     args = ap.parse_args()
 
     meta_json = json.loads(Path(args.traj).with_suffix(".json").read_text())
-    if meta_json["env_info"]["env_kwargs"]["control_mode"] != DEFAULT_CONTROL_MODE:
-        sys.exit("demo control mode differs from the experiment's")
-    env = make_stackcube_env(num_envs=1, seed=0, reward_mode=args.reward_mode, ignore_terminations=True)
+    if meta_json["env_info"]["env_kwargs"]["control_mode"] != args.control_mode:
+        sys.exit(f"demo control mode {meta_json['env_info']['env_kwargs']['control_mode']!r} != {args.control_mode!r}")
+    env = make_stackcube_env(num_envs=1, seed=0, env_id=args.env_id, control_mode=args.control_mode,
+                             reward_mode=args.reward_mode, ignore_terminations=True)
     env.reset(seed=0)
     base = env.unwrapped
     dev = base.device
@@ -90,7 +93,7 @@ def main() -> None:
     err = np.asarray(step_err)
     meta = {"source": str(Path(args.traj).resolve()), "source_desc": meta_json.get("source_desc"),
             "episodes": used, "num_demos": len(used), "lengths": lengths, "steps": int(sum(lengths)),
-            "reward_mode": args.reward_mode, "control_mode": DEFAULT_CONTROL_MODE,
+            "env_id": args.env_id, "reward_mode": args.reward_mode, "control_mode": args.control_mode,
             "obs_dim": int(data["obs"].shape[1]), "success_at_end_fraction": float(np.mean([c[-1].item() > 0 for c in chunks["rew"]])),
             "mean_reward": float(data["rew"].mean()),
             "replay_check_obs_abs_err": {"mean": float(err.mean()), "p99": float(np.percentile(err, 99)), "max": float(err.max())}}

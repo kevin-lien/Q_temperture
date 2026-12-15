@@ -92,6 +92,7 @@ ARMS = {
     # (learner executes, lambda1 = lambda2 = 1, BC on live teacher labels kept only where Q(teacher) > Q(student)).
     # C6-b (roadmap_ibrl_compare_harder.md §11, PokeCube-v1): PPO without a teacher (ManiSkill PPO baseline).
     "ppo_sparse": ("PPO (no teacher)", "ppo", []),
+    "td3": ("TD3 (no teacher)", "learner", []),
     "lqbc": ("Live Q-filter BC (lambda1 = lambda2 = 1)", "learner", ["--imitate", "--lambda1", "1.0", "--lambda2", "1.0"]),
     "d_e1_sboot": ("EMA linear + IBRL soft bootstrap", "ema", ["--p0", "0.6", "--ema-form", "linear", "--bootstrap", "soft", "--temperature", "0.2"]),
     "d_e1_lboot": ("EMA linear + lazy bootstrap (no extra query)", "ema", ["--p0", "0.6", "--ema-form", "linear", "--bootstrap", "lazy"]),

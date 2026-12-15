@@ -38,7 +38,8 @@ case "${cmd}" in
         fi
         # GPU 1 is physical index 1 on both machines (EGL device for MuJoCo; no videos are recorded).
         export CUDA_VISIBLE_DEVICES="${SPRED_GPU_UUID}" MUJOCO_EGL_DEVICE_ID=1 MUJOCO_GL=egl SPRED_DEVICE=cuda:0
-        export WANDB_MODE=online WANDB_PROJECT="${EXP5_WANDB_PROJECT:-exp5-fetchpush}"
+        # Same W&B project as the other Fetch runs (.env); EXP5_WANDB_PROJECT overrides it. Run names start with "exp5 <teacher>".
+        export WANDB_MODE=online WANDB_PROJECT="${EXP5_WANDB_PROJECT:-${WANDB_PROJECT:?set WANDB_PROJECT in .env}}"
         mkdir -p "${WANDB_DIR:?set WANDB_DIR in .env}" "${ROOT}/runs/exp5-fetchpush"
         if [[ "${cmd}" == plan ]]; then
             exec taskset -c "${CPUS}" "${PY}" experiments/exp5_fetch.py "$@"

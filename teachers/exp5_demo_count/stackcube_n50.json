@@ -1,0 +1,50 @@
+{
+  "kind": "bc_ibrl",
+  "task": "stackcube",
+  "env_id": "StackCube-v1",
+  "control_mode": "pd_ee_delta_pos",
+  "obs_dim": 48,
+  "act_dim": 4,
+  "input_normalizer": "none",
+  "arch": {
+    "hidden_dims": [
+      1024,
+      1024,
+      1024
+    ],
+    "activation": "relu",
+    "output": "tanh",
+    "dropout_train_only": 0.5
+  },
+  "recipe": {
+    "hidden": 1024,
+    "layers": 3,
+    "dropout": 0.5,
+    "lr": 0.0001,
+    "batch_size": 256,
+    "grad_clip": 100.0,
+    "steps": 200000,
+    "seed": 1
+  },
+  "demo_file": "/tmp2/kevinlien/Q_temperture/artifacts/maniskill-stackcube/demos/stackcube_rl_demos50.pt",
+  "demo_sha256": "a6c550f3083c833acc96235dc3a3cc2f1cc8b5191d747b974cf8bd9eaf930f26",
+  "num_demos": 50,
+  "num_demos_in_file": 50,
+  "num_transitions": 2409,
+  "bc_step": 30000,
+  "bc_loss": 0.15543709695339203,
+  "target_success": "max",
+  "success_at_end": 0.06640625,
+  "success_once": 0.078125,
+  "eval_episodes": 512,
+  "eval_seed": 90000,
+  "screen_success_at_end": 0.03125,
+  "screen_episodes": 128,
+  "screen_eval_seed": 20000,
+  "source_snapshot": "runs/exp5-teachers/stackcube_n50/snapshots/step0030000.pt",
+  "train_machine": "server1008 / NVIDIA GeForce RTX 3080 Ti",
+  "eval_machine": "server1008 / NVIDIA GeForce RTX 3080 Ti",
+  "git_commit": "574399e",
+  "created_at_taipei": "2026-12-15T22:28:17+08:00",
+  "selection": "highest success_at_end over all snapshots: screen 128 eps (seed 20000) -> top-5 confirmed with 512 eps (seed 90000)"
+}

@@ -110,6 +110,10 @@ def main() -> None:
     ap.add_argument("--exp2-root", default=None)
     ap.add_argument("--seeds", default="0,1,2")
     ap.add_argument("--out", default="results/exp4")
+    ap.add_argument("--title", default=None, help="optional figure suptitle")
+    ap.add_argument("--teacher-success", type=float, default=None,
+                    help="optional teacher success rate (0..1) drawn as a horizontal dotted line")
+    ap.add_argument("--teacher-label", default="Teacher", help="legend label for --teacher-success")
     a = ap.parse_args()
     seeds = [int(s) for s in a.seeds.split(",")]
     out = Path(a.out)
@@ -182,13 +186,21 @@ def main() -> None:
         frac = np.stack([r["frac"][:n] for r in runs.values()])
         if np.isfinite(frac).any():
             axes[2].plot(steps, np.nanmean(frac, 0), color=color, ls=ls, label=label)
+    if a.teacher_success is not None:
+        tlabel = f"{a.teacher_label} ({a.teacher_success:.1%})"
+        axes[0].axhline(a.teacher_success, color="#444444", ls=":", lw=1.6, label=tlabel)
+        axes[1].axhline(a.teacher_success, color="#444444", ls=":", lw=1.6)
     axes[0].set(xlabel="Train env steps (M)", ylabel="Eval success (trailing-5)", title="Learning curves")
     axes[1].set(xlabel="Teacher steps executed (M)", ylabel="Eval success (trailing-5)", title="Success vs teacher budget")
     axes[2].set(xlabel="Train env steps (M)", ylabel="Teacher execution fraction", title="Teacher execution fraction")
     for ax in axes:
         ax.grid(alpha=0.3)
     axes[0].legend(fontsize=8, loc="lower right")
-    fig.tight_layout()
+    if a.title:
+        fig.suptitle(a.title, fontsize=13, fontweight="bold")
+        fig.tight_layout(rect=(0, 0, 1, 0.94))
+    else:
+        fig.tight_layout()
     fig.savefig(out / "fig_compare.png", dpi=150)
     print("\n".join(md))
     print(f"wrote {out}/summary.md, summary.json, fig_compare.png")

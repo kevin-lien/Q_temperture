@@ -1,0 +1,974 @@
+                                               When Life Gives You BC, Make Q-functions:
+                                               Extracting Q-values from Behavior Cloning for
+                                                     On-Robot Reinforcement Learning
+                                                          Lakshita Dodeja1,2 , Ondrej Biza1 , Shivam Vats2 , Stephen Hart1 , Stefanie Tellex1,2 ,
+                                                                     Robin Walters3 , Karl Schmeckpeper1 , and Thomas Weng1
+                                                                 1                                2                       3
+                                                                     Robotics and AI Institute     Brown University           Northeastern University
+                                                                      Cambridge, MA, USA         Providence, RI, USA           Boston, MA, USA
+arXiv:2605.05172v3 [cs.RO] 27 Jun 2026
+
+
+
+
+                                         Fig. 1: Q2RL consists of Q-Estimation and Q-Gating. Q-Estimation extracts a Q-function from a BC Policy. Then, during RL
+                                         policy training, Q-Gating selects and executes the BC or RL action with highest respective Q-value, updating the RL policy
+                                         on the collected interactions. Q2RL learns contact-rich manipulation tasks in 1-2 hours of online interaction.
+                                            Abstract—Behavior Cloning (BC) has emerged as a highly          ting, in 1-2 hours of online interaction, achieving success rates of
+                                         effective paradigm for robot learning. However, BC lacks a self-   up to 100% and up to 3.75x improvement against the original BC
+                                         guided mechanism for online improvement after demonstrations       policy. Code and video are available at https://q2rl.rai-inst.com/.
+                                         have been collected. Existing offline-to-online learning methods
+                                         often cause policies to replace previously learned good actions                             I. I NTRODUCTION
+                                         due to a distribution mismatch between offline data and online
+                                         learning. In this work, we propose Q2RL, Q-Estimation and Q-          Behavior Cloning (BC) has been highly successful in robot
+                                         Gating from BC for Reinforcement Learning, an algorithm for        learning due to its simple supervised training objective, which
+                                         efficient offline-to-online learning. Our method consists of two   directly models an action distribution conditioned on observed
+                                         parts: (1) Q-Estimation extracts a Q-function from a BC policy
+                                         using a few interaction steps with the environment, followed by    states. However, BC does not have a mechanism for self-
+                                         online RL with (2) Q-Gating, which switches between BC and         guided online improvement. When the training data for a BC
+                                         RL policy actions based on their respective Q-values to collect    policy is insufficient for the scope of the task, and/or changes
+                                         samples for RL policy training. Across manipulation tasks from     in the environment induce even subtle distribution shifts, BC
+                                         D4RL and robomimic benchmarks, Q2RL outperforms SOTA               policy performance can collapse due to compounding errors
+                                         offline-to-online learning baselines on success rate and time to
+                                         convergence. Q2RL is efficient enough to be applied in an on-      from covariate shift [33].
+                                         robot RL setting, learning robust policies for contact-rich and       Several research directions have been proposed to address
+                                         high precision manipulation tasks such as pipe assembly and kit-   the shortcomings of behavior cloning. Interactive imitation
+learning approaches finetune BC policies online, but require             provides action likelihoods and entropy.
+expert annotators [16]. Offline reinforcement learning (RL)            • “Q-Gating”, an algorithm that guides online reinforce-
+learns a value function offline [1, 18] to guide online learn-           ment learning via a gating mechanism to select between
+ing, but require pretraining on large datasets of positive and           BC and RL actions.
+negative offline samples [21] for good performance. Offline-to-        • Experiments demonstrating that Q2RL, which combines
+online learning approaches have also been proposed, but they             Q-Estimation and Q-Gating, outperforms baselines on
+often result in unlearning good BC actions [30, 43]. Another             D4RL and robomimic benchmarks.
+challenge faced by offline-to-online methods is the tendency           • Real-world, on-robot reinforcement learning experiments
+to produce unsafe behaviors due to training an RL policy from            with Q2RL that surpass the original BC policy’s perfor-
+scratch. In the on-robot RL setting in which online RL is                mance on contact-rich manipulation tasks and adapt to
+trained directly on the robot, executing random exploratory              task distribution shifts unseen by the BC policy, in 1-2
+actions is unsafe, causing significant wear and tear on the              hours of environment interaction.
+robot, workspace, and manipulated objects.
+   In this paper, our objective is to combine the benefits                                 II. R ELATED W ORK
+of pre-training a BC policy with the iterative improvement             We review existing approaches to offline learning such
+capability of online RL. We aim to keep good BC policy               as Behavior Cloning and offline RL, as well as offline-to-
+behavior, and when BC performs poorly, post-train with RL            online approaches that combine offline learning with online
+to find better actions. We propose Q-Estimation and Q-Gating         RL. Then, we review on-robot reinforcement learning, which
+from BC for Reinforcement Learning (Q2RL), an algorithm              require sample-efficient techniques for real-world learning.
+for efficient offline-to-online learning. In the Q-Estimation
+phase, we estimate the Q-function of the pretrained BC policy        A. Offline Learning
+from initial online rollouts, then use it to initialize off-policy      Offline learning in robotics is broadly divided into Imitation
+reinforcement learning. We are able to derive these estimated        Learning based approaches [42, 28] and Offline Reinforcement
+Q-values with just the action selection probability and entropy      Learning approaches [18, 21]. Imitation learning approaches
+of the BC policy, without any additional information of the          that train policies via supervised learning (i.e., Behavior
+underlying policy class or training distribution. To ensure a        Cloning) learn a direct mapping from states to an action
+stable transition from offline pretraining to online RL, we          distribution using demonstration data. Offline RL methods
+propose Q-Gating, which takes the Q-function from the Q-             learn value functions that estimate expected returns from
+Estimation phase and uses it to guide online reinforcement           data generated by a behavior policy. Offline RL techniques
+learning. Two copies of the Q-function are used: the initially       like CQL [18] penalize out-of-distribution actions to address
+extracted Q function is kept frozen to preserve good BC              dataset shift, but this can introduce pessimistic bias in value
+actions, and a learnable RL Q-function is optimized to search        estimates. IQ-Learn [10] learns soft Q-functions directly from
+for potentially better actions. At each state, Q2RL compares         demonstrations, enabling policy extraction through RL ob-
+these Q-estimates to selectively execute BC or RL actions,           jectives. In contrast, our approach does not learn a new Q-
+ensuring that the RL policy is able to initialize learning from      function from demonstrations, but instead estimates the Q-
+good BC actions and explore online to improve beyond the             values of an existing black-box BC policy to guide online im-
+BC policy.                                                           provement. Furthermore, offline RL methods are more suited
+   We provide extensive experiments in simulation and real-          to learn from large and potentially suboptimal datasets [9],
+world on-robot RL to validate the method. Q2RL outperforms           and not necessarily from robotics datasets where successful
+SOTA offline RL and offline-to-online methods across D4RL            demonstrations are easier to curate [31, 5]. BC approaches
+and robomimic benchmark tasks, improving the success rates           can further be divided into policy classes that explicitly param-
+from 50-60% for the original BC policy up to 80-100%                 eterize the action distribution, such as Gaussian or Gaussian
+for most environments. Ablation experiments show that both           mixture heads paired with any network backbone [29, 35], and
+Q-Estimation and Q-Gating are valuable components of the             policy classes that implicitly represent the action distribution
+algorithm. Our real-world experiments show that Q2RL learns          using generative denoising processes such as diffusion [6, 38]
+contact-rich, high-precision manipulation tasks in 1-2 hours         or flow-based models [22, 14]. Q2RL only requires access to
+of online interaction, outperforming baselines especially as         the action selection probabilities and the entropy, which is
+tasks increase in difficulty, and improving the success rate         easier to obtain for policy classes that explicitly parameterize
+compared to the original BC policies by up to 100% and up to         the action distribution.
+3.75x improvement. Furthermore, our real-world experiments
+demonstrate that Q2RL can recover from distribution shifts in        B. Offline-to-Online Learning
+the environment.                                                        Offline learning can provide strong initial performance from
+   Our contributions are as follows:                                 readily available datasets, but policies trained purely offline
+   • “Q-Estimation”, an algorithm for estimating a Q-function        cannot improve further without additional supervision or on-
+      from a behavior cloning policy and a few online rollouts.      line interaction [16, 34]. Calibrated Q-Learning (CalQL) [30]
+      Q-Estimation can be applied to any policy class that           aims to enable a smooth transition from offline to online RL
+by calibrating offline Q-values against a reference policy, but     changes in environment conditions such as lighting variations,
+can struggle with limited offline data. WSRL [43] mitigates         the presence of visual distractors, modified robot hardware or
+this by adding a warm-up phase that seeds the online replay         controllers, or other changes to environment dynamics.
+buffer with rollouts from the offline policy. In contrast, other       Our objective is to improve performance on task Mtest
+methods bypass offline RL by first pretraining an IL policy,        beyond the original BC policy’s performance. To achieve
+then updating the behavior of the agent by adding corrective        this, we assume access to the test environment for online
+residual terms to the output action [36, 15, 41, 7]. These          interactions and a sparse reward signal. For this online phase,
+approaches require task-specific tuning of the residual action      we formulate the task as a Markov Decision Process (MDP)
+scale to ensure that the residual policy does not deviate from      M = {S, A, R, T , ρ0 , γ}, where S ∈ Rn and A ∈ Rm
+the BC policy, and can fail to optimize large action param-         represent states and actions, R : S × A → R is the reward
+eterizations. Q2RL does not use a residual formulation and          function, ρ0 is the probability distribution over initial states,
+allows the RL policy to learn completely different actions from     and γ ∈ [0, 1) is a discount factor.
+the original BC policy, while still relying on the BC policy
+                                                                    A. Background
+for guidance. Imitation Bootstrapped RL (IBRL) [13], most
+closely related to our approach, also combines a pretrained            Our proposed approach will involve estimating a Q-
+IL/BC policy with an RL policy and selects between their            function, or the expected return from taking an action a ∈ A
+actions using a randomly initialized critic. A key benefit of       from state s ∈ S, then following a policy π thereafter:
+                                                                                         "∞                                 #
+Q2RL is that it estimates the Q-function of the BC policy                                 X
+                                                                                                t
+from early online interaction, and uses it in conjunction with         Qπ (s, a) = Eτ ∼π      γ r(st , at ) | s0 = s, a0 = a . (2)
+an RL Q-function to evaluate actions during online, off-policy                                 t=0
+
+reinforcement learning. In our evaluations, we show that Q2RL         The value function for policies is defined as the expectation
+outperforms IBRL in simulated and real-world experiments,           over Q-values:
+and that Q2RL does not require seeding the online replay                                  V (s) = Ea∼π [Q(s, a)] .                      (3)
+buffer with high quality demonstrations, unlike IBRL.
+                                                                      Although Qπ (s, a) is a standard action-value function, it
+C. On-Robot Reinforcement Learning                                  can also be interpreted as defining an energy-based model
+   Online reinforcement learning on a real robot is a chal-         over actions. In particular, treating E(s, a) = −Q(s, a) as
+lenging but promising post-training strategy for achieving          an energy yields a Boltzmann policy
+robust robotic policies [20]. Since random exploration is costly                                               
+                                                                                                       1
+on hardware, practical methods must begin with reasonable                           π(a | s) ∝ exp       Q(s, a) ,          (4)
+initial performance and adapt sample-efficiently. SERL [24]                                            α
+introduces a system designed specifically for on-robot RL. It       where α is a temperature parameter.
+provides a software suite to run online RL algorithms [11,               IV. Q2RL: Q-E STIMATION AND Q-G ATING FROM
+40, 2] using async actor and learner processes [37]. Exten-           B EHAVIOR C LONING FOR R EINFORCEMENT L EARNING
+sions like HIL-SERL [26] incorporate human interventions
+                                                                       In this section, we present Q2RL, an algorithm for esti-
+to further improve efficiency, while other approaches like
+                                                                    mating Q-values from a BC policy to guide online reinforce-
+GCR [3] use reward shaping to guide learning. Q2RL uses the
+                                                                    ment learning. Q2RL consists of two phases: Q-Estimation
+async framework for on-robot RL from SERL, but leverages
+                                                                    (Sec. IV-A) and Q-Gating (Sec. IV-B). See Alg. 1 for a high-
+readily available BC policies to provide strong initial behavior,
+                                                                    level description and Fig. 1 for a visual overview.
+without additional reward engineering or human intervention.
+                III. P ROBLEM F ORMULATION                          Algorithm 1 Q2RL
+   Assume we are given a behavior cloning policy πBC , pre-          1: Given: behavior cloning policy πBC
+trained on a dataset D of successful human demonstrations for
+a task Mtrain ∈ M. Here M denotes a class of tasks that share        2: Roll out πBC for N environment steps
+the same success condition; in the case of task distribution         3: Estimate Q̂BC using Eq. 6                            ▷ Q-Estimation
+                                                                     4: Initialize QRL with Q̂BC , Initialize πRL
+shift, Mtest and Mtrain are drawn from task class M. The
+dataset consists of M trajectories of observation-action tuples:     5: for t = 0 . . . T environment steps do
+                   M                                Tj               6:     aBC ∼ πBC (st )
+          D = {τj }j=1 ,       τj = {(oj,t , aj,t )}t=1 ,    (1)     7:     aRL ∼ πRL (st )
+where Tj is the length of trajectory τj , and oj,t , aj,t are the    8:     Select at using Eq. 10                              ▷ Q Gating
+observation and action, respectively.                                9:    Observe next state st+1 and reward rt
+   Assume the BC policy πBC performs sub-optimally at test          10:    Store (st , at , rt , st+1 ) in replay buffer B
+time (i.e. failing to achieve the success condition), because       11:    Sample a minibatch {(s, a, r, s′ )} ∈ B
+the amount of training data or number of training epochs            12:    Update QRL , πRL using off-policy RL
+                                                                    13: end for
+were insufficient, or due to distribution shifts induced by
+A. Q-Estimation from a Behavior Cloning Policy                         rollouts used for Q-Estimation. QRL then serves as the critic
+   In the first phase of our method, we estimate the Q-                for the RL policy, and is updated through online interaction.
+function of a pretrained BC policy πBC . We first derive an            During online training, we sample both the BC policy and
+analytic formula for the Q-function in terms of the value              RL policy for actions aBC and aRL , respectively. We evaluate
+function, policy likelihoods, and entropy. We assume the action        aBC using Q̂BC and aRL using QRL to get their estimated Q-
+distribution of the human demonstrations D used to train               values. The action corresponding to the greater of these two
+πBC is approximately a Boltzmann distribution, which has               values is executed:
+                                                                             (
+been widely used to model human actions [19, 23, 27, 4].                       aBC ∼ πBC (s), Q̂BC (s, aBC ) > QRL (s, aRL )
+Assuming the BC policy’s action distribution πBC (a | s) can            a=                                                      (10)
+                                                                               aRL ∼ πRL (st ), otherwise.
+be expressed as a Boltzmann distribution with respect to QBC
+gives:                                                                    We propose this Q-Gating mechanism to preserve good
+                               exp (QBC (s, a)/α)                      BC action proposals while still enabling policy improvement
+          πBC (a | s) ≈ R                              .         (5)   through RL. Q̂BC represents the (estimated) value of taking
+                              exp (QBC (s, a′ )/α) da′
+                                                                       an action in the current state, then following the BC policy
+  Using Eq. 3 and Eq. 5, we derive the equation for the Q-             thereafter. We evaluate BC actions through a frozen Q̂BC ,
+function QBC using the value function, log probability of the          so that BC actions with high value under Q̂BC are likely to
+action, and entropy:                                                   be executed. On the other hand, QRL is only initialized as
+  Q̂BC = VBC (s) + α log πBC (a | s) + αH[πBC (· | s)].          (6)   Q̂BC , and trains on samples with either BC or RL actions.
+                                                                       QRL therefore improves its estimate of both BC and RL
+Appendix A provides a complete derivation for Eq. 6.                   actions, enabling the reinforcement learning policy to surpass
+   Next, we detail how each term in Eq. 6 is computed or               BC performance through online exploration and interaction.
+approximated. First, we must estimate the value function VBC .         Note that our approach does not require access to the training
+We collect rollouts of the BC policy for a few initial online          data for πBC ; we rely on our Q-estimate Q̂BC to bootstrap
+interaction episodes {τi }N
+                          i=1 and calculate the Monte Carlo            online reinforcement learning.
+returns under the online reward function:
+                      N i τ                                            C. Implementation Details
+          (i)     1 XX         (i)
+   V̂BC (st ) =           γ k rt+k , for t ∈ {1, . . . , τi }.   (7)      We assume a temperature of α = 1 for the BC policy’s
+                  N i=1
+                          k=t                                          Boltzmann parameterization in Eq. 6. Q2RL can be applied to
+These Monte Carlo returns are used to train a value estimator.         any behavior cloning policy that provides log probabilities of
+   The remaining terms of Eq. 6 are derived from the BC                actions and entropy; in this work, we demonstrate the approach
+policy πBC . Our method is agnostic to the BC policy class,            using Gaussian policies and GMMs. Similarly, though Q2RL
+as long as it provides the log probabilities of actions and            is agnostic to the choice of off-policy RL algorithm, we use
+entropy. We provide the remaining components of Eq. 6 using            SAC optimized for real-world learning [11, 43].
+Gaussian policies as an illustrative case. The log probability            To prevent the RL policy from deviating too far from the
+of the actions log π(a | s) for Gaussian policies has a closed-        BC state-action distribution, we also weight the RL actor
+form expression:                                                       loss with an auxiliary BC loss [32]. While this regularization
+                     d 
+                                                                       term can occasionally prevent the policy from reaching perfect
+                 1 X (ai − µi (s))2
+                                                         
+                                                   2                   success rates, our experiments in the following section show
+  log π(a | s) =                       +  log(2πσ  i (s))  , (8)
+                 2 i=1        σi2 (s)                                  that training with BC regularization still outperforms baselines
+                                                                       and plays a crucial role in producing safe, smooth behaviors
+where (µ, σ) is Gaussian distribution output by the policy.            on real robotic systems.
+Finally, the entropy H[π(· | s)] for Gaussian policies also has
+a closed-form expression:                                                                    V. E XPERIMENTS
+                             1                                            Our experiments are designed to answer two key questions:
+               H[π(· | s)] = log 2πe σ 2 (s) .
+                                              
+                                                            (9)
+                             2                                         (i) does Q2RL improve performance beyond the BC policy
+See Appendix A for a similar treatment for Gaussian Mixture            faster and better than baseline approaches? (ii) Does Q2RL use
+Models (GMMs).                                                         high-value actions from the BC policy during online RL? To
+                                                                       provide a comprehensive evaluation, we conduct experiments
+B. Q-Gating for Online Reinforcement Learning                          across multiple simulation environments using BC policies
+   We now describe Q-Gating, our approach to using Q̂BC                parameterized by Gaussian and GMM-RNN architectures, and
+estimated from Eq. 6 to guide online reinforcement learning.           compare against offline-to-online RL and BC-to-RL baselines.
+We first initialize two separate Q-functions, both from Q̂BC :         Our evaluation spans both state-based and image-based obser-
+Q̂BC and QRL . Q̂BC is kept frozen to serve as a stable refer-         vation settings. Finally, we validate the practicality of our ap-
+ence for the BC policy. QRL initialization involves an initial         proach through real-world RL experiments, assessing whether
+supervised training period to match Q̂BC on the same BC                Q2RL can support online learning on physical hardware.
+   Fig. 2: Tasks from D4RL (Kitchen-Complete, Adroit-Pen, Adroit-Door) and robomimic (Lift, Can, Square).
+
+
+
+
+Fig. 3: Results on D4RL. Plots begin when a method starts online interaction. The dotted blue line signifies the end of the
+Q-Estimation phase and the start of online RL with Q-Gating for our method. Results are reported over 20 trajectories and 5
+seeds, with 95% confidence intervals.
+
+
+A. Simulation Environments                                           actions. This induces a pessimistic bias in the learned Q-
+                                                                     function, which often requires a recalibration phase during
+   We test Q2RL on tasks from the D4RL [8] and
+                                                                     online interaction.
+robomimic [29] benchmarks. All tasks are visualized in Fig 2.
+                                                                        2) CalQL: Calibrated Q-Learning [30] addresses the pes-
+   1) D4RL: We run experiments on two Adroit manipulation
+                                                                     simism of Q-value estimates in CQL by calibrating the critic
+tasks: Pen and Door. The Pen task involves dexterous in-hand
+                                                                     loss with respect to the value of a reference policy. However,
+manipulation, requiring the robotic hand to reorient a pen to a
+                                                                     despite this calibration, transitioning to online training can still
+target configuration, while Door consists of a standard door-
+                                                                     lead to unlearning of its offline pretraining.
+opening task. In addition, we evaluate performance on the
+                                                                        3) WSRL: Warm-Start RL [43] performs for offline-to-
+Kitchen environment, which features a Franka robot interacting
+                                                                     online RL without explicit data retention. To mitigate unlearn-
+with multiple objects to achieve a multi-stage goal config-
+                                                                     ing during the transition from offline to online training, WSRL
+uration. For these experiments, we use the offline Kitchen-
+                                                                     introduces a warm-up phase in which the online replay buffer
+Complete dataset, which contains 19 successful demonstra-
+                                                                     is seeded with rollouts generated by the offline pretrained
+tions which are representative of standard robot learning setups
+                                                                     policy. However, a key limitation of WSRL is its dependence
+where we only have access to a few successful trajectories.
+                                                                     on the quality of the offline pretraining data.
+We conduct all D4RL experiments without access to offline
+                                                                        4) RLPD: RL with Prior Demonstrations [2] incorporates
+training data during the online RL phase.
+                                                                     offline data directly into online learning by uniformly sampling
+   2) robomimic: We run experiments on three widely used
+                                                                     from both offline and online replay buffers during actor and
+robomimic tasks, Lift, Can, and Square, all featuring a Franka
+                                                                     critic updates.
+robotic arm. In the Lift task, the robot must lift a cube from a
+                                                                        5) IBRL: Imitation Bootstrapped RL [13] uses a pre-
+randomly sampled position on the table. The Can task requires
+                                                                     trained BC policy to bootstrap Q-value estimates and action
+the robot to grasp a can from one side of the table and place
+                                                                     proposals for RL. IBRL randomly initializes the Q-function
+it into the correct bin among four target bins located on the
+                                                                     and uses demonstration data to seed the online replay buffer.
+opposite side. The Square task involves picking up a square
+                                                                        Additional details on simulation experiments can be found
+nut from the table and inserting it onto a square peg. For
+                                                                     in Appendix B.
+robomimic tasks, we test both with and without access to
+offline training data during the online RL phase.                    C. Results on D4RL
+                                                                        We present the results for Kitchen, Door and Pen tasks
+B. Baselines
+                                                                     from D4RL in Fig 3. Offline RL methods perform poorly on
+  We compare Q2RL with the following baselines:                      the Kitchen task because the offline Kitchen-Complete dataset
+  1) CQL: Conservative Q-Learning [18] is an offline RL              only contains successful demonstrations. Even with online RL
+method that trains exclusively on an offline dataset by prioritiz-   after offline pre-training, these methods fail to improve over
+ing in-distribution actions while penalizing out-of-distribution     BC for the Kitchen task. Q2RL, on the other hand, starts
+                                         (a) Results with data seeded in the online replay buffer.
+
+
+
+
+                                       (b) Results without data seeded in the online replay buffer.
+Fig. 4: Robomimic Results. The plot for each method begins at the start of online interaction. The dotted blue line signifies
+the end of the Q-Estimation phase and the start of online RL with Q-Gating for our method. Results are reported over 20
+trajectories and 5 seeds, with 95% confidence intervals.
+
+
+with better initial performance than the baselines and improves       and comparisons fair. As these tasks are more challenging than
+beyond the BC policy, which we attribute to Q-Estimation and          the D4RL benchmarks, we consider two experimental settings:
+online RL with Q-Gating.                                              one in which training data is available in the online replay
+   In the Pen task, the offline data is able to provide sufficient    buffer, and another in which the policy does not have access
+pretraining for both BC and offline RL methods. We observe            to any offline training data during online learning.
+that Q2RL starts with near-optimal performance and maintains
+                                                                         1) Access to BC Training Data: Results for the robomimic
+it throughout online learning. WSRL and CalQL are also able
+                                                                      tasks with access to training data during online learning are
+to reach high performance with online interaction on Pen,
+                                                                      shown in Fig. 4a. When training data is available in the online
+whereas CQL experiences a drop in performance, likely due
+                                                                      replay buffer, IBRL performs competitively. IBRL randomly
+to its conservative Q-value estimates. IBRL is also eventually
+                                                                      initializes the critic for off-policy RL and has no mechanism
+able to reach high performance.
+                                                                      to preserve the initial performance of the BC policy, causing
+   For the Door task, WSRL converges to a higher success              online interaction to begin with limited or no meaningful
+rate than the baselines and Q2RL. However, from the rollout           performance. In contrast, Q2RL begins online interaction
+videos we observe that the behavior of the WSRL policy                with non-trivial initial performance rather than starting from
+diverged from the original human demonstrations, and that             near-zero success, which is particularly important for real-
+it has learned to exploit the simulator through online RL,            world deployment where unsafe or unproductive exploration
+resulting in actions that would not be feasible in the real world.    is costly. Moreover, by restricting learning to targeted policy
+(Fig. 15, Appendix C). Q2RL uses Q-Estimation and Q-Gating            improvements, Q2RL converges to high-performing policies
+to remain close to the BC policy, resulting in actions that can       more rapidly. We also observe that for Can-Image, a harder
+be realistically executed in the real world.                          high-dimensional task, IBRL is unable to reach base policy
+                                                                      performance. We note that in the original IBRL paper, IBRL
+D. Robomimic Results
+                                                                      is able to converge for the Can-Image task, but we hypothesize
+   Next, we evaluate Q2RL on both state-based and image-              that this is due to other optimizations used, such as specialized
+based robomimic tasks. We use two cameras for image-based             ViT encoders. Q2RL on the other hand is able to outperform
+tasks, the agentview of the workspace and wrist camera. We            the base policy with only the standard set of encoders. RLPD
+implement Q2RL and all baselines with a learnable CNN                 succeeds only on simpler tasks such as Lift and struggles to
+encoder for the images to keep the implementation standard            converge on the more challenging Can and Square tasks.
+   2) No Access to BC Training Data: BC policies are often
+provided by third parties without the data or infrastructure
+used to train them. Due to such occurrences, we evaluated our
+approach in cases where pre-training data was not accessible.
+Results for the robomimic tasks without access to training data
+during online learning are shown in Fig. 4b. Offline RL and
+offline-to-online RL methods are unable to learn for harder
+robotic tasks with limited offline datasets. Without access to
+data, IBRL is also unable to learn any meaningful perfor-
+                                                                                                 (a) Can-State
+mance. Early in training, the randomly initialized RL policy
+can propose arbitrary actions that may receive spuriously high
+Q-values from an untrained critic. To mitigate this issue, IBRL
+relies on seeding the replay buffer with training data, so that
+the critic learns to assign higher value to BC action proposals
+than to random RL actions. In the absence of a seeded replay
+buffer, IBRL loses this mechanism to stabilize initial Q-
+values, leading to unreliable action selection. Q2RL is able
+to continually improve performance even in the absence of
+training data. We attribute Q2RL’s strong performance without                                   (b) Square-State
+seeding to the effectiveness of the proposed Q-Estimation
+step. Q-Estimation computes QBC using BC policy rollouts               Fig. 5: BC vs. RL Actions Used During Online Training.
+only; it does not require expert demonstrations, nor a diverse         Q2RL optimizes BC vs. RL action selection via Q-Gating,
+offline dataset. Q2RL therefore has broad applicability in both        and achieves higher success rate earlier than IBRL.
+limited access, memory-constrained settings where expert data
+is unavailable, as well as in unconstrained settings where
+expert data can seed online RL. We also conduct a thorough
+evaluation for seeding the replay buffer with different amounts
+of data in Appendix C.
+
+E. Analysis of BC Actions Used During Online Training
+   Next, we investigate the relationship between success rate
+and the ratio of BC vs. RL actions used during online training.
+Fig. 5 shows the success rate and the fraction of BC actions                  Fig. 6: Q-Initialization and Q-Gating Ablations.
+selected by Q2RL vs. IBRL on Can-State and Square-State
+tasks. The vertical dotted line serves as a visual reference           from Q-Estimation, which is the algorithm for estimating Q̂BC
+indicating when Q2RL’s online performance approximately                (Sec. IV-A). In the No Q-Gating condition, BC and RL action
+matches the original BC policy performance.                            proposals are evaluated using the same Q-function during
+   We observe that Q2RL rapidly recovers the original BC per-          online RL. We see that Q-Gating is critical for achieving
+formance within only a few online interaction steps, demon-            high performance. When Q-Gating is enabled, Q-Initialization
+strating that it identified and exploited high-value actions of        yields performance comparable to a randomly initialized critic;
+the BC policy. This performance is achieved while using BC             however, we retain this initialization because it provides a safer
+actions less than half of the time, indicating that the RL policy      starting distribution that remains closer to the BC policy, which
+also learned to produce effective actions. With continued              is preferable for on-robot RL. See Appendix C for additional
+training, as QRL estimates improve, Q-Gating more reliably             ablation studies.
+identifies states where each policy has strong performance, so
+that Q2RL relies on BC for simple motions and reserves RL              G. Real World RL Experiments
+for difficult, contact-rich segments.                                     1) Experiment Setup: We run all experiments on a 7-DOF
+   In contrast, IBRL selects a similar fraction of BC actions,         Franka Panda Robot with a Robotiq 2F-85 gripper. For all
+but requires substantially more interaction to reach the same          tasks, the robot receives the end effector pose, gripper width,
+performance. Further, the ratio of BC actions used by IBRL             and 84 × 84 RGB images from a workspace camera and wrist
+during training stays relatively flat, indicating that it trades off   camera (see Fig. 7a). The robot outputs delta pose actions
+between BC and RL actions less efficiently than Q2RL.                  executed by a Cartesian impedance controller. We evaluate on
+                                                                       the following tasks (see Fig. 1):
+F. Ablations                                                              Peg Insertion. This insertion task from FMB [25] has been
+   We ablate Q-Initialization and Q-Gating in Fig. 6. Note             used in recent on-robot RL methods [24, 43]. Success occurs
+that Q-Initialization, or initializing QRL with Q̂BC , is distinct     when the peg is fully inserted into the board.
+      (a) On-Robot RL Setup.                                  (b) Trained Q2RL policies for pipe assembly and kitting tasks.
+Fig. 7: Real World Experiments. (a) A Franka Panda arm with a Robotiq 2F-85 gripper, with RGB images from wrist and
+workspace Intel RealSense D405s. (b) We analyze usage of BC (blue) vs. RL (yellow) actions in representative trajectories
+executed by trained Q2RL policies. For pipe assembly, Q2RL relies on BC for grasping and initial alignment, then switches
+to RL for high-precision, contact-rich insertion. For kitting, the BC policy was trained in a task setting with only one object
+present in each bin; Q2RL learns to complete the task with multiple objects in each bin. In the modified setting, Q2RL uses BC
+actions for behaviors common to both task settings (e.g. moving between bins), and uses RL for part grasping and placement.
+
+
+                                                                     sparse reward signal were provided by a human operator when
+                                                                     the task’s success conditions were met. Environment resets
+                                                                     were also handled by a human operator. Additional details on
+                                                                     the real experiment setup can be found in Appendix D.
+                                                                        2) Real World Results: For the Kitting task, all results
+                                                                     are for the modified setting (two parts in each bin instead
+                                                                     of one). The best checkpoint after up to 2.5 hours of on-
+                                                                     line training is used for each method, representing no more
+                                                                     than 170k gradient steps and 80k environment steps (much
+                                                                     fewer than in simulation). From Fig. 8, Q2RL significantly
+                                                                     improves performance compared to the original BC policy,
+Fig. 8: On-Robot RL Results. Task success is reported over           achieving a 1.4x improvement and 100% success on the
+20 trials per method. Q2RL significantly improves BC policy          Peg Insertion task, 3.75x improvement on Pipe Assembly,
+performance on every task. IBRL fails when (1) demonstra-            and 2x improvement on Modified Kitting. While IBRL
+tions are not seeded in the replay buffer (w/o Data), and            performed on par with Q2RL for the Peg Insertion task, it
+(2) when tasks involve large action spaces and long horizon          achieved zero success when demonstration samples were not
+manipulation (even with seeding).                                    seeded in the online replay buffer. Even with data seeding,
+                                                                     when tasks involved large action spaces or were long horizon,
+                                                                     IBRL had zero success, failing to recover BC performance.
+   Plumbing Pipe Assembly. This task involves both grasping          We attribute IBRL’s poor performance to its use of a single,
+and low tolerance insertion. Insertion requires rotating the         randomly initialized Q-function to select BC vs. RL actions,
+gripper to align the pipe with the fixture. Success occurs when      which hinders it from accurately rating BC actions, especially
+the pipe is fully inserted into the fixture.                         for long horizon, sparse reward tasks. In contrast, we initialize
+   Kitting with Task Distribution Shift. In this task, two           QRL from Q̂BC , and our proposed Q-Gating procedure uses
+parts must be retrieved from their respective bins and placed        both a frozen Q̂BC and trainable QRL to score respective
+in a kitting tray. As the longest horizon task, this task requires   actions more accurately.
+multiple picks and places. Success occurs when the robot has            Safety. During the course of training IBRL for Peg In-
+placed both parts in the kitting tray. The BC policy for this task   sertion, we noted two safety violations, in which the Franka
+was only trained on demonstrations with a single object per          exerted excessive force against the board and caused the robot
+bin. To evaluate robustness to task distribution shift, the test     to fault. These safety violations occurred despite careful tuning
+task setting has two objects per bin, placed in new locations.       of controller gains during preliminary testing that was subse-
+   GMM-RNN BC policies were trained for each task on                 quently kept fixed for all reported runs. Q2RL experienced
+50 to 100 demos collected by a human operator using a                no such safety violations, and we qualitatively observed that
+3D Connexion Spacemouse. We compare Q2RL with IBRL                   it produced relatively smoother and safer actions early in
+for offline-to-online improvement with the pre-trained BC            training: we attribute this behavior to a combination of the
+policies. During online learning, a termination signal and           auxiliary BC loss, Q-Gating, and QRL initialization with Q̂BC .
+   Qualitative Results. Fig. 7b shows frames from represen-
+tative rollouts of trained Q2RL policies, annotated to indicate
+BC vs. RL action selection. We observe that Q2RL selects BC
+actions to perform behaviors supported by the BC policy’s
+training data, e.g. initial pipe grasping and alignment for
+the Pipe Assembly task, before switching to RL actions for
+high-precision, contact-rich insertion. With Modified Kitting,
+BC actions were selected for moving between bins, with RL
+actions handling parts of the task that had shifted from their
+original setting, e.g. grasping parts from new locations. Other
+cases of switching between BC and RL actions corresponded
+to recovery behaviors, such as insertion re-alignment and re-
+grasping. Not all rollouts or trained Q2RL policies exhibit
+these behaviors exactly as described here, but we generally
+find meaningful switching between BC and RL actions. Please
+refer to the website for videos of annotated rollouts, and
+Appendix D for additional details on results.
+                      VI. C ONCLUSION
+   We presented Q2RL, an algorithm that improves the per-
+formance of a behavior cloning policy through online rein-
+forcement learning. Q2RL estimates a Q-function from the
+BC policy, then uses it to initialize and guide online RL. Our
+approach does not require access to the BC policy’s original
+training data, and is compatible with any BC policy class
+that provides action likelihoods and entropy. In on-robot rein-
+forcement learning experiments, Q2RL successfully improves
+performance on high precision, contact-rich manipulation tasks
+within a few hours of online interaction.
+   One limitation of our work is that Q2RL requires the BC
+policy to provide action likelihoods and entropy; as future
+work, we aim to extend Q2RL to other policy classes that
+do not provide these by default, such as diffusion and flow
+matching policies.
+                    ACKNOWLEDGMENTS
+  This work was supported in part by ONR grant N00014-
+22-1-2592 and ONR grant “Long-Term Autonomy for Ground
+and Aquatic Robotics” N00014-24-1-2784. The authors thank
+Justin Rojas, Will Heitman, and Steve Proulx for assistance
+with real robot experiments and hardware, Victoria Coleman
+and Colin Kohler for real robot infrastructure support, and Eric
+Rosen for helpful paper feedback.
+                         A PPENDIX A                                  2) Entropy: For a GMM, H[π(· | s)] is upper-bounded by
+                         D ERIVATIONS                              the sum of expected component entropy and discrete entropy
+A. Derivation for Estimating Q-values for BC: QBC                  of mixture weights [17]:
+  Assuming πBC is a Boltzmann policy that is defined by the                     H[π(· | s)] ≤ H[π(· | s) | C] + H(C)            (15)
+value function Q as follows,
+                                                                   where the expected component entropy can be defined as:
+                               1
+              πBC (a | s) = exp Q(s, a)/Z(s),              (11)
+                                                                                                 X
+                               α                                               H[π(· | s) | C] =   ci H[πi (· | s)]      (16)
+                         Z
+                               1                                                                          i
+          where Z(s) =      exp Q(s, a′ )da′ , a ∈ A       (12)
+                          A    α                                     We use this upper bound of entropy for our GMM policy
+where α is a temperature parameter, then we can re-arrange the     experiments.
+above equations to estimate Q(s, a) using only the state-value                            A PPENDIX B
+and the policy distribution.                                                 D ETAILS ON S IMULATION E XPERIMENTS
+Lemma A.1. Given a Boltzmann policy πBC and assuming                  We define the BC policy hyperparameters in Table I along
+Z(s) is finite for all s ∈ S, we can express the Boltzmann         with the BC loss weights. Table II contains hyperparameters of
+value function Q(s, a) of πBC as the following:                    the RL agent for Q2RL. We use the same RL hyperparameters
+                                                                   for IBRL and WSRL as used in their respective papers.
+ Q(s, a) = V (s) + α log πBC (a | s) + αH[πBC (· | s)], (13)
+for all s ∈ S and a ∈ A.                                            TABLE I: BC Epochs and Auxiliary Loss Weights for RL
+     Proof: Firstly, we derive an equation for the partition                                   BC Loss Weight   BC Epoch Used
+function log Z using the policy entropy H and Eq. 11:                          Kitchen              0.3             200k
+                                                                                Pen                 0.3             200k
+   H[πBC (· | s)] = −Ea∼πBC (·|s) [log πBC (a | s)]                             Door                0.3             100k
+                                                        
+                                     1                                       Lift-State             0.3              350
+                  = −Ea∼πBC (·|s)      Q(s, a) − log Z(s)
+                                     α                                       Can-State              0.3              250
+                                                                            Square-State            0.2             1000
+                     1                                                       Lift-Image             0.2              20
+                  = − V (s) + log Z(s).
+                     α                                                       Can-Image              0.2               15
+Rearranging,                                                                Peg Insertion           0.1              600
+                                                                           Pipe Assembly            0.1              600
+                         1                                                Kitting (Modified)        0.1              600
+              log Z(s) =   V (s) + H[πBC (· | s)]
+                         α
+Secondly, we substitute this equation into the definition of our
+Boltzmann policy,                                                  A. Simulation Hyperparameters
+                     1                                               We use the same reward shaping from WSRL, namely a
+     log πBC (a | s) = Q(s, a) − log Z(s)
+                     α                                             reward bias b at each timestep and scale factor a for nonzero
+                     1            1                                rewards. The transformed reward is:
+                    = Q(s, a) − V (s) − H[πBC (· | s)].
+                     α           α
+                                                                                               r̃ = ar + b                      (17)
+So
+                                                                   In our experiments, the only nonzero environment reward r
+     Q(s, a) = V (s) + α log πBC (a | s) + αH[πBC (· | s)]         is the sparse reward given upon success (r = 1). For D4RL
+as desired.                                                        tasks, we use the reward scale and bias values from WSRL.
+                                                                   For all other tasks (including Kitchen), bias b = −1, a negative
+B. Derivations for Gaussian Mixture Models                         per-step penalty that encourages the agent to complete the task
+  In this section, we provide additional details on using Q2RL     faster. Scale factor a helps with TD error propagation and its
+with Gaussian Mixture Model (GMM) based BC policies.               value in our experiments differs between simulation and the
+  1) Action Likelihoods: The probability density function of       real world (see Table II).
+a GMM with C components is defined as the weighted sum                We use the same Soft Actor-Critic implementation as
+of the probability density of each of the mixture component        WSRL [43] as our reinforcement learning algorithm. We use
+πi [17]:                                                           DrQ image augmentation for image-based environments as
+                              N
+                              X                                    implemented in SERL [40, 24].
+                   π(a | s) =    ci πi (a | s),            (14)
+                              i=1
+                                                       P
+where ci is the weight of each component i (ci ≥ 0,       i ci =
+1).
+                                      TABLE II: Reinforcement Learning Agent Hyperparameters
+                                                                Simulation (State)            Simulation (Image)   Real-world
+                                Batch Size                      256 (Kitchen: 1024)                  256               256
+                    Hidden Dimensions (Actor and Critic)          [512, 512, 512]                [1024, 1024]      [1024, 1024]
+                      Learning Rate (Actor and Critic)                  3e-4                         1e-4              1e-4
+                               Reward Scale                  5 (Adroit: 10, Kitchen: 4)               5                 10
+                    Num. Rollouts for Q-Estimation Phase   50 (D4RL), 100 (Robomimic)                100           See Table V
+                                Reward Bias                                             -1 (Adroit: 5)
+                      Num. Q-Estimation Training Steps                               20k (50k for Square)
+                                 UTD Ratio                                                     4
+                           Critic Ensemble Size                                               10
+                           Critic Subsample Size                                               2
+                              Discount Factor                                                0.99
+                          Soft Target Update Rate                                           0.005
+                           Layer Normalization                                               Yes
+                            Replay Buffer Size                                               2e6
+
+
+                                                  TABLE III: Simulation Results - State
+   Without Data                  Kitchen                                     Pen                                         Door
+   Method            100k          200k          300k           0           150k              300k          100k         200k        300k
+   BC Policy          0.69        0.69        0.69         0.9        0.9         0.9         0.5         0.5         0.5
+   WSRL           0.31 ± 0.09 0.65 ± 0.09 0.64 ± 0.08 0.78 ± 0.06 0.92 ± 0.05 0.98 ± 0.01 0.91 ± 0.11 0.98 ± 0.01     1.0
+   CQL                 0.0         0.0     .06 ± 0.08  0.7 ± 0.08 0.12 ± 0.03 0.05 ± 0.03     0.0     0.02 ± 0.03 0.31 ± 0.33
+   CalQL          0.07 ± 0.07 0.19 ± 0.07 0.23 ± 0.02 0.71 ± 0.11 0.87 ± 0.02 0.93 ± 0.03     0.0         0.0     0.15 ± 0.15
+   IBRL           0.35 ± 0.14 0.43 ± 0.18 0.50 ± 0.15 0.1 ± 0.15 0.82 ± 0.02 0.95 ± 0.05      0.0         0.0         0.0
+   Q2RL (Ours)    0.85 ± 0.06 0.87 ± 0.03 0.91 ± 0.01 0.88 ± 0.04 0.91 ± 0.05 0.93 ± 0.03 0.55 ± 0.15 0.73 ± 0.12 0.87 ± 0.08
+   With Data                     Lift-State                               Can-State                                   Square-State
+   Method            100k          200k          300k         100k          300k              500k          100k         300k        500k
+   BC Policy       0.58        0.58        0.58        0.6         0.6         0.6        0.58         0.58        0.58
+   RLPD        0.87 ± 0.07 0.98 ± 0.02 0.99 ± 0.01     0.0         0.0         0.0         0.0          0.0         0.0
+   IBRL        0.97 ± 0.03     1.0     0.98 ± 0.02 0.02 ± 0.02 0.32 ± 0.16 0.54 ± 0.18     0.0     0.72 ± 0.11 0.94 ± 0.01
+   Q2RL (Ours) 0.88 ± 0.06     1.0         1.0     0.76 ± 0.05 0.86 ± 0.03 0.85 ± 0.03 0.60 ± 0.07 0.78 ± 0.06 0.81 ± 0.08
+   Without Data                  Lift-State                               Can-State                                   Square-State
+   Method            100k          200k          300k         100k          300k              550k          100k         300k        550k
+   BC Policy       0.58        0.58              0.58          0.6         0.6         0.6        0.58         0.58        0.58
+   WSRL        0.01 ± 0.01      0.0               0.0          0.0         0.0         0.0         0.0         0.0         0.0
+   CQL              0.0         0.0               0.0          0.0         0.0         0.0         0.0          0.0        0.0
+   CalQL            0.0         0.0               0.0          0.0         0.0         0.0         0.0          0.0        0.0
+   IBRL        0.01 ± 0.01      0.0               0.0          0.0         0.0         0.0         0.0         0.0         0.0
+   Q2RL (Ours) 0.86 ± 0.08 0.96 ± 0.05           1.0       0.57 ± 0.12 0.75 ± 0.13 0.82 ± 0.10 0.51 ± 0.15 0.68 ± 0.06 0.76 ± 0.06
+
+
+
+B. Additional Details                                                    C. Details on Simulation Results
+                                                                            To support the plots in the main paper, we provide success
+   We provide some additional details on our simulation ex-
+                                                                         rate numbers and confidence intervals for state-based simula-
+periments:
+                                                                         tion tasks in Table III and image-based tasks in Table IV.
+   1) IBRL implementation: IBRL uses observation history                 All the evaluations are done for 20 rollouts and 5 seeds.
+(t − 2, t − 1, t) for their RL policy. To keep comparisons fair,         We do not evaluate offline RL-based methods in image-
+we implement our RL policy conditioned only on the current               based environments, as they failed to successfully pretrain and
+observation. Our results demonstrate that Q2RL performs well             already exhibited poor performance on the more challenging
+using a simple RL policy architecture that takes a single                state-based tasks.
+observation as input and outputs a single action.
+                                                                                                 A PPENDIX C
+   2) Sampling Actions: The Q-gating step in Q2RL selects
+                                                                                A DDITIONAL E XPERIMENTS AND A BLATIONS
+the action with the highest Q-value. Accordingly, in simulation
+experiments we evaluate RL actions using the mode of the                 A. Testing the Soft-Optimality Assumption
+policy distribution. In real-world settings, which are inherently           To test Q2RL’s sensitivity to the soft-optimality assump-
+more stochastic, we instead sample actions using the policy’s            tion, we provide experiments simulating other forms of sub-
+distributional standard deviation. Q2RL demonstrates good                optimality. We use a deterministic πBC plus ϵ noise sam-
+performance under both action sampling strategies.                       pled from Gaussian and uniform distributions. This non soft-
+                                             TABLE IV: Simulation Results - Image
+                            With Data           Lift-Image                       Can-Image
+                            Method          100k         200k          100k        300k         500k
+                            BC Policy       0.6              0.6        0.45        0.45        0.45
+                            RLPD            0.0              0.0         0.0         0.0        0.0
+                            IBRL            1.0              1.0    0.12 ± 0.13 0.01 ± 0.01 0.03 ± 0.05
+                            Q2RL (Ours) 0.93 ± 0.05          1.0    0.53 ± 0.07 0.63 ± 0.02 0.73 ± 0.06
+                            Without Data        Lift-Image                       Can-Image
+                            Method          100k         200k          100k        300k         550k
+                            BC Policy       0.6         0.6        0.45         0.45        0.45
+                            IBRL             0      0.01 ± 0.01     0.0          0.0         0.0
+                            Q2RL (Ours) 0.87 ± 0.05 0.98 ± 0.01 0.45 ± 0.07 0.57 ± 0.10 0.63 ± 0.05
+
+
+optimal πBC is used for both Q-Estimation and online RL.             C. Ablation: Seeding the Online Replay Buffer
+Fig. 9 shows that such policies suffer an initial drop in success      We analyze the effect of seeding the online replay buffer
+(performance at dotted line), but they recover during online         with different fractions of data for both Q2RL and IBRL
+RL, demonstrating the robustness of Q2RL.                            (Fig. 11). Q2RL maintains strong performance regardless of
+                                                                     whether offline training data is available in the replay buffer,
+                                                                     corroborating our real-world experiments. In contrast, IBRL
+                                                                     shows a strong dependence on replay buffer seeding.
+
+
+
+
+Fig. 9: Results with non soft-optimal BC policies for Lift-State
+on 20 trials.
+
+B. Baseline: Residual Reinforcement Learning
+                                                                     Fig. 11: Seeded Online Replay Buffer Ablation. Q2RL does
+   We compare Q2RL with Policy Decorator [41], a state-of-           not require seeding the online replay buffer with data.
+the-art residual learning method. Residual policy learning is
+another approach to improving a pre-trained BC policy by
+providing corrective adjustments to the BC actions. Policy           D. Ablation: BC Auxiliary Loss
+Decorator introduces two key enhancements to the Residual
+RL framework: (1) scaling the residual action added to the              Q2RL incorporates an auxiliary behavior cloning (BC) loss
+base policy, and (2) employing a uniform progressive explo-          to stabilize training, whereas IBRL relies on access to demon-
+ration schedule for the residual policy. The results are shown in    stration data. To ensure a fair comparison in settings without
+Fig. 10. We find that while Policy Decorator is able to recover      data access, we also evaluate IBRL with the same BC loss in
+and modestly improve upon the BC performance for the Can             Fig. 12. While the BC loss improves IBRL relative to the no-
+task, it requires significantly more interaction to recover the      BC loss variant, it does not lead to meaningful performance
+BC performance on more challenging Square task.                      gains compared to Q2RL.
+
+
+
+
+Fig. 10: Policy Decorator takes more online interaction to           Fig. 12: IBRL is not able to match the performance of Q2RL
+recover BC performance for challenging tasks like Square.            even with the BC auxiliary loss in the absence of training data.
+E. Ablation: Number of Rollouts used for Q-Estimation                                    A PPENDIX D
+                                                                           D ETAILS ON R EAL W ORLD E XPERIMENTS
+   We ablate the number of rollouts used during the Q-
+estimation phase in Fig. 13, using the Can-State task in the      A. Hardware
+with data setting. We observe that Q2RL achieves competitive        We conducted real world, on-robot experiments on a table-
+performance with as few as 25 rollouts. In our main simulation    top Franka FR3 arm. The arms is equipped with Robotiq
+experiments, we use 100 rollouts to obtain more reliable Q-       2F-85 gripper with 3D-printed, compliant “finray” fingertips.
+estimates and ensure stable performance.                          Two Realsense D405s provide RGB input, one providing the
+                                                                  workspace view, and the other the wrist view. See Fig. 7a for
+                                                                  an image of the robot and workspace. A force-torque sensor is
+                                                                  mounted on the wrist but is not used. A 3D Connexion Space-
+                                                                  mouse is used to collect teleoperated human demonstrations
+                                                                  and to assist with environment resets.
+
+                                                                  B. Software
+                                                                     The inputs for all policies are the end effector pose in the
+                                                                  robot base frame, and 84 x 84 RGB images (cropped and
+                                                                  resized from 480 x 848) from each of the two cameras. For
+                                                                  the FMB [25] peg insertion task, the gripper is disabled. The
+Fig. 13: Q2RL achieves competitive performance with as few        policy outputs delta end effector pose actions and gripper
+as 25 rollouts.                                                   commands (if relevant). The delta end effector actions are
+                                                                  scaled to metric range, clipped to be within safe limits,
+                                                                  converted to the robot base frame, and executed by a Cartesian
+                                                                  impedance controller. The stiffness and damping gains for the
+F. Ablation: Initial BC Performance                               controller were set prior to starting experiments and the values
+                                                                  were kept the same for all tasks. The policy maintains a 10
+  Next, we evaluate whether Q2RL can improve BC policies          Hz action frequency.
+with varying levels of initial performance. We use the same          Our on-robot RL system consists of an actor process and a
+experimental setup as in Sec. C-E and test Q2RL with different    learner process. The actor process collects transition samples
+BC checkpoints, with initial success rates ranging from 10% to    by executing actions on the robot. The learner process per-
+75%, as shown in Fig. 14. We observe that Q2RL consistently       forms gradient descent based on collected data. The actor and
+improves performance across all initializations.                  learner run as independent processes and communicate asyn-
+                                                                  chronously via ZeroMQ [37]. This asynchronous approach
+                                                                  allows both processes to run simultaneously, speeding up time
+                                                                  to convergence [24, 39]. For Q2RL, the actor process loads
+                                                                  the frozen BC policy and maintains a copy of the RL policy’s
+                                                                  weights. The learner process also maintains a copy of the RL
+                                                                  weights for updating via learning. The actor asynchronously
+                                                                  updates the learner’s replay buffer every 30 actor samples, and
+                                                                  the learner asynchronously updates the actor’s network every
+                                                                  30 learner training steps. On average, our system executes
+                                                                  around 13k RL actions and 44k RL learner steps per hour.
+
+                                                                  C. Task Descriptions
+Fig. 14: Q2RL is able to improve a wide range of initial BC
+performance.                                                         This section provides detailed descriptions for real world
+                                                                  tasks. For all tasks, we reset the environment via motion
+                                                                  planning to move to a fixed reset pose or a randomized reset
+                                                                  pose. During reset, spacemouse teleoperation is sometimes
+G. Qualitative Result: Door                                       used to move the arm into free-space before executing motion
+                                                                  planning (e.g., when a pipe is partially inserted at the end of
+   While Fig. 3 shows that WSRL achieves higher success           an episode). A human assists with resets and also provides
+rates than Q2RL for the Adroit-Door task, qualitative rollouts    the success signal based on the success conditions below. The
+(Fig. 15) reveal that Q2RL learns more realistic policies where   success signal terminates the episode; otherwise, the episode
+the hand first grabs the door handle and then opens the door.     is truncated upon reaching the max episode length. See Fig. 16
+On the other hand, the policies learned by WSRL are less          for key-frame images for each task and Tab. V for task
+feasible in the real world.                                       configuration parameters.
+                                                               WSRL rollout on Adroit-Door.
+
+
+
+
+                                                               Q2RL rollout on Adroit-Door.
+Fig. 15: Q2RL learns more realistic policies than WSRL, even though WSRL achieves higher success rate for Adroit-Door.
+
+                                                TABLE V: Real World Experiment Configurations
+                                                         Peg Insertion                          Pipe Assembly                      Kitting (Modified)
+    Initial Pose Distribution (m, rad)            ±0.045, ±0.07875                                 fixed                                  fixed
+      Delta Action Range (m, rad)                 ±0.015, ±0.02625                        ±0.015, ±0.02625                        ±0.015, ±0.02625
+          Safety Limit XYZ (m)         [-0.02, 0.05], [-0.1, 0.02], [-0.13, 0.02] [-0.2, 0.1], [-0.2, 0.2], [-0.4, 0.05] [-0.2, 0.3], [-0.2, 0.2], [-0.18, 0.05]
+          Safety Limit RPY (rad)               [-5, 5], [-5, 5], [-20, 20]             [-5, 5], [-5, 5], [-20, 20]             [-5, 5], [-5, 5], [-20, 20]
+      Num. Demos for BC Training                            50                                      100                                     50
+  Num. Rollouts for Q-Estimation Phase                     100                                      100                                     30
+            Max Episode Length                             200                                      200                                    500
+     Cartesian Stiffness (XYZRPY)                                                    [1024, 1024, 1024, 100, 100, 100]
+     Cartesian Damping (XYZRPY)                                                           [64, 64, 64, 10, 10, 10]
+               Policy Hz                                                                             10
+
+
+
+   Peg Insertion. In this task, the robot inserts a 3D-printed                        Success Condition: The peg is fully inserted into the board.
+peg into a board. The peg tolerance for mating is 1-2 mm                              Pipe Assembly. In this task, the robot picks up a PVC pipe
+and the insertion length is 50 mm. We evaluate on this task                        and inserts into a plumbing fixture. The tolerance for mating is
+using objects from the Functional Manipulation Assembly [25]                       1-2 mm and the insertion length is 57 mm. Besides evaluating
+benchmark to provide a comparison similar to recent work                           insertion with commercially available parts, this task differs
+that report real-world RL experiments [24, 43]. However, note                      from the prior Peg Insertion task in the following ways: (1)
+that differences in action space such as the size of the safety                    the PVC pipe starts on the table and must be grasped before
+box, range of allowed end effector position and orientation,                       attempting insertion; and (2) the fixture is not aligned with the
+and other task parameters mean the results across works are                        initial pose of the pipe, so inserting the pipe requires gripper
+not directly comparable. Hence we run baselines on our task                        rotation, or else the pipe will jam.
+configuration to provide a fair comparison.                                           Starting Configuration: The pipe, gripper, and fixture start
+   Starting Configuration: The board is fixed on the table for                     in the same poses for this task. Despite having less initial
+all episodes. The peg starts grasped by the gripper. Before                        variation in this task compared to Peg Insertion, we observe
+the start of every episode, the gripper pose is randomized by                      that this task has lower BC policy success rates as it requires
+sampling a random delta pose action and executing it three                         grasping followed by insertion. The average number of steps
+times.                                                                             required to achieve the task is double that of Peg Insertion.
+   (a) Peg Insert (start)          (b) Align              (c) Insert (done)
+
+
+
+
+ (d) Pipe Assembly (start)         (e) Grasp                  (f) Align              (g) Insert (done)
+
+
+
+
+(h) Kitting-Original (start)      (i) Pick #1               (j) Place #1               (k) Pick #2            (l) Place #2 (done)
+
+
+
+
+(m) Kitting-Modified (start)      (n) Pick #1               (o) Place #1               (p) Pick #2            (q) Place #2 (done)
+Fig. 16: Key-frame images for each task, showing important events in successful trajectories. In Kitting-Original (third row),
+one part is placed in the center of each bin. In Kitting-Modified (last row), two parts are placed in each bin, and neither are at
+the center location. Kitting-Modified tests adaptation to task distribution shift, where the goal of picking two pieces into the
+kitting tray is the same, but the task conditions have changed.
+
+
+   Success Condition: The pipe is fully inserted into the           vided with 50 episodes from the Kitting-Original setting, and
+fixture. A black line is drawn on the pipe to help the human        the online replay buffer is seeded with 30 episodes from the
+operator identify when the pipe is fully inserted.                  Kitting-Modified setting. For IBRL, which does not have an
+   Kitting. In this task, the robot takes a robot part from         initial Q-estimation phase, the online replay buffer is seeded
+each bin and places it into a kitting tray. Performing this task    with 30 episodes from the Kitting-Modified setting.
+requires two pick and place actions. This task is the longest of
+the three tasks, requiring on average nearly double the number         Starting Configuration: The bins and kitting tray start in the
+of steps as Pipe Assembly.                                          same location for both Kitting-Original and Kitting-Modified.
+   There are two versions of this task: Kitting-Original and        In Kitting-Original, the sole object part in each bin is placed
+Kitting-Modified. In Kitting-Original, only one object part is      approximately in the center of the bin with minimal rotation.
+in each bin at the start of an episode; in Kitting-Modified, each   In Kitting-Modified, the two parts in each bin are placed so
+bin starts with two identical parts. See Fig. 7 for key-frame       that the space in the bin is divided into thirds, so that neither
+images of Kitting-Original and Kitting-Modified.                    of the parts in each bin are in the same location as in Kitting-
+   The BC policy for this task is trained on demos from the         Original. The robot gripper starts at the same initial pose for
+Kitting-Original task. When evaluated on Kitting-Original, the      each episode.
+BC policy achieves 0.95 success rate, but in the modified
+setting, the success rate drops to 0.35. We evaluate on Kitting-       Success Condition: One of each part is placed in the kitting
+Modified to determine how well each method adapts to task           tray. In Modified Kitting, where there are two identical parts
+distribution shift. For Q2RL, the Q-estimation phase is pro-        in each bin, it does not matter which part is picked.
+                                                  TABLE VI: Real-World Evaluation Results
+                                         Peg Insertion                     Pipe Assembly                   Kitting-Modified
+              Method        Success Rate Online Learner Steps Success Rate Online Learner Steps Success Rate Online Learner Steps
+              BC Policy          0.70                 –             0.20               –            0.35                 –
+              IBRL [13]          0.95                40k            0.0               90k           0.0                165k
+              Q2RL (Ours)         1.0                60k            0.75              90k           0.70               165k
+
+                       Success Rate over 20 trials. Results are reported for the best evaluated checkpoint.
+
+
+
+D. Behavior Cloning Policy Details                                           Table VII. In this table, we include results for CalQL [30], an
+   The BC policies for real world tasks are all Gaussian                     offline RL baseline that estimates a conservative Q-function
+Mixture Models with ImageNet pre-trained ResNet-10 [12]                      from offline data. We train CalQL on the dataset of successful
+vision encoders. For training the BC policies, we use hyper-                 human demonstrations that we used to train the BC policy, as
+parameters provided by robomimic for the Can-Image task.                     that is the data that would be available in our setting. CalQL
+All BC policies were trained on a single v100 GPU. Table I                   was trained with 250k offline training steps. We evaluated
+contains hyperparameters for the BC policy and BC loss                       both stochastic and deterministic variants of CalQL. The
+weights.                                                                     success rates for both variants was much lower than training
+                                                                             a BC policy’s 70%. We also observe that stochastic CalQL
+E. Reinforcement Learning Agent Details                                      commanded high-jerk actions that were not in the original
+   All RL agents for real world tasks use a small convolutional              demonstration dataset. These high-jerk actions resulted in 4
+neural network as the vision encoder followed by a Gaussian                  safety violations during evaluation. These results suggest that
+MLP head. The agents were trained and evaluated using                        offline RL is unable to learn a good Q-function from small
+stochastic actions, i.e. the actions were sampled from the                   datasets of successful demonstrations that are commonly used
+Gaussian distribution output by the agent. We found that                     to train behavior cloning policies. Q2RL was able to improve
+stochastic actions performed better for our real-world, contact-             upon the performance of the original BC policy to achieve
+rich manipulation tasks. Table II contains hyperparameters for               100% success over 20 trials. Q2RL leverages the fact that BC
+RL agents. On-robot RL training was run on a single A6000                    policies only require successful demonstrations for training,
+GPU.                                                                         then uses the trained BC policy to estimate a Q-function Q̂BC
+                                                                             (Sec. IV-A). The estimated Q̂BC is used to train an improved
+F. Additional Real World Results
+                                                                             policy using online RL with Q-Gating (Sec. IV-B).
+   Tab. VI contains additional details for the results in Fig. 8.
+We report the best success rate per task for the evaluated
+                                                                                                     R EFERENCES
+checkpoints. Online learner steps reported in our tables corre-
+spond to a single high-UTD learner update. For example, with                  [1] Rishabh Agarwal, Dale Schuurmans, and Mohammad
+UTD = 4, one learner update consists of four critic updates                       Norouzi. An optimistic perspective on offline reinforce-
+and one actor update. The learner steps for Q2RL contains the                     ment learning. In International conference on machine
+Q-estimation steps as well. Refer to the supplementary video                      learning, pages 104–114. PMLR, 2020.
+for more qualitative results.                                                 [2] Philip J Ball, Laura Smith, Ilya Kostrikov, and Sergey
+                                                                                  Levine. Efficient online reinforcement learning with
+  TABLE VII: Peg Insertion without Seeded Replay Buffer                           offline data. In International Conference on Machine
+                                        Peg Insertion, No Data
+                                                                                  Learning, pages 1577–1594. PMLR, 2023.
+                                                                              [3] Ondrej Biza, Thomas Weng, Lingfeng Sun, Karl
+     Method                     Success Rate Online Learner Steps
+                                                                                  Schmeckpeper, Tarik Kelestemur, Yecheng Jason Ma,
+     BC Policy                      0.70                  –                       Robert Platt, Jan-Willem van de Meent, and Lawson L.S.
+     CalQL [30] Deterministic       0.10                  –
+     CalQL [30] Stochastic          0.20                  –                       Wong. On-robot reinforcement learning with goal-
+     IBRL [13]                       0.0                 20k                      contrastive rewards. In 2025 IEEE International Confer-
+     Q2RL (Ours)                    1.00                 20k                      ence on Robotics and Automation (ICRA), pages 4797–
+All methods either do not do online learning or start with no                     4805, 2025. doi: 10.1109/ICRA55743.2025.11128466.
+data in the online replay buffer. Success rate is over 20 trials.             [4] Andreea Bobu, Andrea Bajcsy, Jaime F Fisac, and
+Results are reported for the best evaluated checkpoint.                           Anca D Dragan. Learning under misspecified objective
+                                                                                  spaces. In Conference on Robot Learning, pages 796–
+                                                                                  805. PMLR, 2018.
+G. Baseline: Real World CalQL                                                 [5] Lawrence Yunliang Chen, Simeon Adebola, and Ken
+   We report results on the Peg Insertion task for methods                        Goldberg. Berkeley UR5 demonstration dataset. https:
+that don’t use prior data to seed the online replay buffer in                     //sites.google.com/view/berkeley-ur5/home.
+ [6] Cheng Chi, Zhenjia Xu, Siyuan Feng, Eric Cousineau,              Levine. Conservative q-learning for offline reinforcement
+     Yilun Du, Benjamin Burchfiel, Russ Tedrake, and Shuran           learning. Advances in neural information processing
+     Song. Diffusion policy: Visuomotor policy learning via           systems, 33:1179–1191, 2020.
+     action diffusion. The International Journal of Robotics     [19] Cassidy Laidlaw and Anca Dragan. The boltzmann pol-
+     Research, 44(10-11):1684–1704, 2025.                             icy distribution: Accounting for systematic suboptimality
+ [7] Lakshita Dodeja, Karl Schmeckpeper, Shivam Vats,                 in human models. In ICLR, 2022.
+     Thomas Weng, Mingxi Jia, George Konidaris, and              [20] Kun Lei, Huanyu Li, Dongjie Yu, Zhenyu Wei, Lingxiao
+     Stefanie Tellex. Accelerating residual reinforcement             Guo, Zhennan Jiang, Ziyu Wang, Shiyu Liang, and
+     learning with uncertainty estimation. arXiv preprint             Huazhe Xu. Rl-100: Performant robotic manipulation
+     arXiv:2506.17564, 2025.                                          with real-world reinforcement learning, 2026. URL
+ [8] Justin Fu, Aviral Kumar, Ofir Nachum, George                     https://arxiv.org/abs/2510.14830.
+     Tucker, and Sergey Levine. D4rl: Datasets for deep          [21] Sergey Levine, Aviral Kumar, George Tucker, and Justin
+     data-driven reinforcement learning.        arXiv preprint        Fu. Offline reinforcement learning: Tutorial, review,
+     arXiv:2004.07219, 2020.                                          and perspectives on open problems. arXiv preprint
+ [9] Scott     Fujimoto,    Edoardo      Conti,    Mohammad           arXiv:2005.01643, 2020.
+     Ghavamzadeh, and Joelle Pineau.             Benchmarking    [22] Yaron Lipman, Ricky TQ Chen, Heli Ben-Hamu, Maxim-
+     batch deep reinforcement learning algorithms. arXiv              ilian Nickel, and Matt Le. Flow matching for generative
+     preprint arXiv:1910.01708, 2019.                                 modeling. arXiv preprint arXiv:2210.02747, 2022.
+[10] Divyansh Garg, Shuvam Chakraborty, Chris Cundy, Ji-         [23] R Duncan Luce et al. Individual choice behavior,
+     aming Song, and Stefano Ermon. Iq-learn: Inverse soft-q          volume 4. Wiley New York, 1959.
+     learning for imitation. Advances in Neural Information      [24] Jianlan Luo, Zheyuan Hu, Charles Xu, You Liang Tan,
+     Processing Systems, 34:4028–4039, 2021.                          Jacob Berg, Archit Sharma, Stefan Schaal, Chelsea Finn,
+[11] Tuomas Haarnoja, Aurick Zhou, Pieter Abbeel, and                 Abhishek Gupta, and Sergey Levine. Serl: A software
+     Sergey Levine. Soft actor-critic: Off-policy maximum             suite for sample-efficient robotic reinforcement learning.
+     entropy deep reinforcement learning with a stochastic            In 2024 IEEE International Conference on Robotics and
+     actor. In International conference on machine learning,          Automation (ICRA), pages 16961–16969. IEEE, 2024.
+     pages 1861–1870. Pmlr, 2018.                                [25] Jianlan Luo, Charles Xu, Fangchen Liu, Liam Tan,
+[12] Kaiming He, Xiangyu Zhang, Shaoqing Ren, and Jian                Zipeng Lin, Jeffrey Wu, Pieter Abbeel, and Sergey
+     Sun. Deep residual learning for image recognition. In            Levine. Fmb: a functional manipulation benchmark for
+     Proceedings of the IEEE conference on computer vision            generalizable robotic learning. The International Journal
+     and pattern recognition, pages 770–778, 2016.                    of Robotics Research, 44(4):592–606, 2025.
+[13] Hengyuan Hu, Suvir Mirchandani, and Dorsa Sadigh.           [26] Jianlan Luo, Charles Xu, Jeffrey Wu, and Sergey Levine.
+     Imitation bootstrapped reinforcement learning. Robotics:         Precise and dexterous robotic manipulation via human-
+     Science and Systems XX, Delft, The Netherlands, July 15-         in-the-loop reinforcement learning. Science Robotics, 10
+     19, 2024, 2024. doi: 10.15607/RSS.2024.XX.056.                   (105):eads5033, 2025.
+[14] Sunshine Jiang, Xiaolin Fang, Nicholas Roy, Tomás          [27] Jim Mainprice, Rafi Hayne, and Dmitry Berenson. Pre-
+     Lozano-Pérez, Leslie Pack Kaelbling, and Siddharth An-          dicting human reaching motion in collaborative tasks
+     cha. Streaming flow policy: Simplifying diffusion / flow-        using inverse optimal control and iterative re-planning.
+     matching policies by treating action trajectories as flow        In 2015 IEEE International Conference on Robotics
+     trajectories. arXiv preprint arXiv:2505.21851, 2025.             and Automation (ICRA), pages 885–892, 2015. doi:
+[15] Tobias Johannink, Shikhar Bahl, Ashvin Nair, Jianlan             10.1109/ICRA.2015.7139282.
+     Luo, Avinash Kumar, Matthias Loskyll, Juan Aparicio         [28] Ajay Mandlekar, Danfei Xu, Roberto Martı́n-Martı́n,
+     Ojea, Eugen Solowjow, and Sergey Levine. Residual                Silvio Savarese, and Li Fei-Fei. Learning to generalize
+     reinforcement learning for robot control. In 2019 inter-         across long-horizon tasks from human demonstrations.
+     national conference on robotics and automation (ICRA),           arXiv preprint arXiv:2003.06085, 2020.
+     pages 6023–6029. IEEE, 2019.                                [29] Ajay Mandlekar, Danfei Xu, Josiah Wong, Soroush
+[16] Michael Kelly, Chelsea Sidrane, Katherine Rose Driggs-           Nasiriany, Chen Wang, Rohun Kulkarni, Li Fei-Fei,
+     Campbell, and Mykel J. Kochenderfer. Hg-dagger:                  Silvio Savarese, Yuke Zhu, and Roberto Martı́n-Martı́n.
+     Interactive imitation learning with human experts. In            What matters in learning from offline human demon-
+     International Conference on Robotics and Automation,             strations for robot manipulation.          arXiv preprint
+     ICRA 2019, Montreal, QC, Canada, May 20-24, 2019,                arXiv:2108.03298, 2021.
+     pages 8077–8083. IEEE, 2019.                                [30] Mitsuhiko Nakamoto, Simon Zhai, Anikait Singh, Max
+[17] Artemy Kolchinsky and Brendan D Tracey. Estimating               Sobol Mark, Yi Ma, Chelsea Finn, Aviral Kumar, and
+     mixture entropy with pairwise distances. Entropy, 19(7):         Sergey Levine. Cal-ql: Calibrated offline rl pre-training
+     361, 2017.                                                       for efficient online fine-tuning. Advances in Neural
+[18] Aviral Kumar, Aurick Zhou, George Tucker, and Sergey             Information Processing Systems, 36:62244–62269, 2023.
+[31] Soroush Nasiriany, Tian Gao, Ajay Mandlekar, and             ing fine-tuning need not retain offline data. In The
+     Yuke Zhu. Learning and retrieval from prior data             Thirteenth International Conference on Learning Repre-
+     for skill-based imitation learning.       arXiv preprint     sentations, 2025. URL https://openreview.net/forum?id=
+     arXiv:2210.11435, 2022.                                      HN0CYZbAPw.
+[32] Aravind Rajeswaran, Vikash Kumar, Abhishek Gupta,
+     Giulia Vezzani, John Schulman, Emanuel Todorov, and
+     Sergey Levine. Learning Complex Dexterous Manipula-
+     tion with Deep Reinforcement Learning and Demonstra-
+     tions. In Proceedings of Robotics: Science and Systems
+     (RSS), 2018.
+[33] Stéphane Ross and Drew Bagnell. Efficient reductions
+     for imitation learning. In Proceedings of the thirteenth
+     international conference on artificial intelligence and
+     statistics, pages 661–668. JMLR Workshop and Confer-
+     ence Proceedings, 2010.
+[34] Stéphane Ross, Geoffrey Gordon, and Drew Bagnell. A
+     reduction of imitation learning and structured prediction
+     to no-regret online learning. In Proceedings of the
+     fourteenth international conference on artificial intelli-
+     gence and statistics, pages 627–635. JMLR Workshop
+     and Conference Proceedings, 2011.
+[35] Ziyad Sheebaelhamd, Michael Tschannen, Michael
+     Muehlebach, and Claire Vernade. Quantization-free
+     autoregressive action transformer.        arXiv preprint
+     arXiv:2503.14259, 2025.
+[36] Tom Silver, Kelsey Allen, Josh Tenenbaum, and Leslie
+     Kaelbling. Residual policy learning. arXiv preprint
+     arXiv:1812.06298, 2018.
+[37] You Liang Tan. Agentlace, framework for distributed
+     agent policy, May 2024.          URL https://github.com/
+     youliangtan/agentlace.
+[38] Octo Model Team, Dibya Ghosh, Homer Walke, Karl
+     Pertsch, Kevin Black, Oier Mees, Sudeep Dasari, Joey
+     Hejna, Tobias Kreiman, Charles Xu, et al. Octo: An
+     open-source generalist robot policy. arXiv preprint
+     arXiv:2405.12213, 2024.
+[39] Philipp Wu, Alejandro Escontrela, Danijar Hafner, Ken
+     Goldberg, and Pieter Abbeel. Daydreamer: World mod-
+     els for physical robot learning. Conference on Robot
+     Learning, 2022.
+[40] Denis Yarats, Ilya Kostrikov, and Rob Fergus. Im-
+     age augmentation is all you need: Regularizing deep
+     reinforcement learning from pixels. In International
+     conference on learning representations, 2021.
+[41] Xiu Yuan, Tongzhou Mu, Stone Tao, Yunhao Fang,
+     Mengke Zhang, and Hao Su. Policy decorator: Model-
+     agnostic online refinement for large policy model. arXiv
+     preprint arXiv:2412.13630, 2024.
+[42] Tianhao Zhang, Zoe McCarthy, Owen Jow, Dennis Lee,
+     Xi Chen, Ken Goldberg, and Pieter Abbeel. Deep
+     imitation learning for complex manipulation tasks from
+     virtual reality teleoperation. In 2018 IEEE international
+     conference on robotics and automation (ICRA), pages
+     5628–5635. Ieee, 2018.
+[43] Zhiyuan Zhou, Andy Peng, Qiyang Li, Sergey Levine,
+     and Aviral Kumar. Efficient online reinforcement learn-
+

@@ -29,6 +29,7 @@ from experiments.maniskill_core import (
     FrozenTeacher,
     GPULabelBuffer,
     GPUReplayBuffer,
+    SelfBCBuffer,
     TD3Agent,
     BOOTSTRAP_RULES,
     EMA_FORMS,
@@ -38,6 +39,8 @@ from experiments.maniskill_core import (
     seed_everything,
 )
 from experiments.maniskill_rlpd import OfflineBuffer, RLPDAgent
+from experiments.progress_model import load_progress_model
+from experiments.self_bc import SELF_BC_MODES, SelfBCRound
 
 TAIPEI_TZ = timezone(timedelta(hours=8))
 
@@ -124,7 +127,22 @@ def main() -> None:
     parser.add_argument("--offline-steps", type=int, default=0, help="0 = all rows of --offline-data")
     parser.add_argument("--rlpd-critics", type=int, default=10)
     parser.add_argument("--rlpd-actor-every", type=int, default=2)
+    # exp_x1 (roadmap/exp_x1_progress_self_bc.md): self-BC on rows of finished rounds + final evaluation.
+    parser.add_argument("--self-bc", choices=SELF_BC_MODES, default="none")
+    parser.add_argument("--progress-model", default=None, help="experiments/progress_model.py output (.pt)")
+    parser.add_argument("--sbc-k", type=int, default=None, help="default: k stored in the progress model")
+    parser.add_argument("--sbc-g", type=float, default=None, help="default: g stored in the progress model")
+    parser.add_argument("--sbc-lambda", type=float, default=0.5)
+    parser.add_argument("--sbc-batch-size", type=int, default=128)
+    parser.add_argument("--sbc-buffer-size", type=int, default=1_000_000)
+    parser.add_argument("--final-eval-episodes", type=int, default=0,
+                        help="> 0: after training, evaluate the final student on this many episodes with new seeds")
+    parser.add_argument("--final-eval-seed", type=int, default=None, help="default 50000 + 100 * seed")
+    parser.add_argument("--exp-b1", choices=("hard", "shadow", "dual"))
     args = parser.parse_args()
+    if args.exp_b1 and (args.mode != "hard" or args.bootstrap != "hard" or args.imitate
+                        or args.self_bc != "none" or args.eval_envs != 64):
+        parser.error("EXP_B1 needs hard selection/bootstrap, no BC and 64 eval envs")
     if args.mode == "rlpd" and not args.offline_data:
         parser.error("--mode rlpd needs --offline-data")
     if args.bootstrap == "lazy" and args.mode != "ema":
@@ -140,6 +158,13 @@ def main() -> None:
             parser.error("--segment belongs to ema, hard and soft without --imitate")
     if args.mode == "rlpd" and args.bootstrap != "none":
         parser.error("RLPD has no teacher bootstrap")
+    if args.self_bc != "none":
+        if args.mode == "rlpd":
+            parser.error("--self-bc needs the TD3 learner (not rlpd)")
+        if args.self_bc not in ("none", "success") and not args.progress_model:
+            parser.error(f"--self-bc {args.self_bc} needs --progress-model")
+        if args.sbc_lambda <= 0.0:
+            parser.error("--self-bc needs --sbc-lambda > 0")
 
     torch.set_float32_matmul_precision("high")
     torch.backends.cuda.matmul.allow_tf32 = True
@@ -212,6 +237,15 @@ def main() -> None:
     )
 
     lambda2 = args.lambda2 if args.imitate else 0.0
+    progress_net, progress_meta = (None, {})
+    if args.progress_model:
+        progress_net, progress_meta = load_progress_model(args.progress_model, device)
+        if progress_net.obs_dim != obs_dim:
+            raise ValueError(f"progress model obs_dim {progress_net.obs_dim} != env {obs_dim}")
+    sbc_k = int(args.sbc_k if args.sbc_k is not None else progress_meta.get("k", 5))
+    sbc_g = float(args.sbc_g if args.sbc_g is not None else progress_meta.get("g", 1.0))
+    sbc_buffer = (SelfBCBuffer(args.sbc_buffer_size, obs_dim, act_dim, device=device, seed=args.seed)
+                  if args.self_bc != "none" else None)
     offline = None
     if args.mode == "rlpd":
         offline = OfflineBuffer(args.offline_data, device=device, max_steps=args.offline_steps)
@@ -252,12 +286,19 @@ def main() -> None:
             bootstrap_rule=args.bootstrap,
             boot_teacher=teacher.actor if args.bootstrap not in ("none", "lazy") else None,
             boot_temperature=args.temperature,
+            self_bc=sbc_buffer,
+            sbc_lambda=args.sbc_lambda if sbc_buffer is not None else 0.0,
+            sbc_batch_size=args.sbc_batch_size,
+            b1_mode=args.exp_b1 if args.exp_b1 != "hard" else None,
         )
     if args.bootstrap == "bernoulli":
         agent.set_boot_p(selector.p)
     replay = GPUReplayBuffer(args.buffer_size, obs_dim, act_dim, device=device)
     if args.bootstrap == "lazy":
         replay.enable_next_teacher(act_dim)  # demo rows stay invalid
+    horizon = int(getattr(train_env, "_max_episode_steps", 50))
+    sbc_round = (SelfBCRound(args.self_bc, horizon, args.num_envs, obs_dim, act_dim, device, progress=progress_net,
+                             k=sbc_k, g=sbc_g, seed=args.seed) if sbc_buffer is not None else None)
     demo_rows = 0
     if args.demo_data:
         if args.mode == "rlpd":
@@ -319,6 +360,11 @@ def main() -> None:
         "num_envs": args.num_envs,
         "eval_every": args.eval_every,
         "eval_episodes": args.eval_episodes,
+        "self_bc": args.self_bc,
+        "self_bc_config": ({"progress_model": args.progress_model, "k": sbc_k, "g": sbc_g, "lambda": args.sbc_lambda,
+                            "batch_size": args.sbc_batch_size, "buffer_size": args.sbc_buffer_size,
+                            "horizon": horizon} if args.self_bc != "none" else None),
+        "final_eval_episodes": args.final_eval_episodes,
         "git_commit": commit,
         "gpu_uuid": os.environ.get("CUDA_VISIBLE_DEVICES", ""),
         "wandb_url": run.url,
@@ -336,6 +382,7 @@ def main() -> None:
     last_eval_steps = 0
     last_progress_t = t0
     last_eval_sr = None
+    sbc_updates = first_sbc = warmups = 0
     prev_rows = None  # replay rows written at the last step (lazy bootstrap)
     prev_dones = None
 
@@ -360,6 +407,13 @@ def main() -> None:
             mask = 1.0 - term.float()
             replay.add_batch(obs, exec_act, rew.float(), real_next_obs, mask)
             prev_rows, prev_dones = replay.last_rows, dones.reshape(-1).to(device).bool()
+            if sbc_round is not None:
+                sbc_round.add_step(obs, exec_act, selector.last_exec_teacher, rew)
+                if dones.any():
+                    if not bool(dones.all()):
+                        raise RuntimeError("self-BC needs synchronous episode ends (ignore_terminations=True)")
+                    sbc_buffer.add_weighted(*sbc_round.finish(
+                        real_next_obs, infos["final_info"]["episode"]["success_at_end"]))
             obs = next_obs
             env_steps += args.num_envs
             if selector.segment is not None and dones.any():
@@ -374,7 +428,15 @@ def main() -> None:
 
             need_eval = env_steps >= next_eval or env_steps >= args.max_steps
             if env_steps >= args.learning_starts and replay.size >= args.batch_size:
-                if need_eval and updates_per_iter > 2:
+                if args.exp_b1 or args.wandb_group in ("exp_x1-psbc", "exp_x12"):
+                    if agent.use_cudagraph and agent._cg_graph is None:
+                        warmups += 3 * updates_per_iter
+                    if agent._use_sbc():
+                        sbc_updates += updates_per_iter // agent.policy_delay
+                        first_sbc = first_sbc or env_steps
+                    # Keep a single graph shape, avoiding new warmup updates at each evaluation.
+                    agent.update_many(replay, updates_per_iter, args.batch_size, collect_metrics=need_eval)
+                elif need_eval and updates_per_iter > 2:
                     agent.update_many(replay, updates_per_iter - 2, args.batch_size, collect_metrics=False, log_grads=False)
                     agent.update_many(replay, 2, args.batch_size, collect_metrics=True, log_grads=True)
                 else:
@@ -383,6 +445,12 @@ def main() -> None:
             now = time.perf_counter()
             if need_eval:
                 ev = evaluate_policy(agent.actor, eval_env, args.eval_episodes, eval_seed=eval_seed)
+                if args.exp_b1:
+                    probe_seed = 1000000 + 100000 * args.seed + (next_eval // args.eval_every) * 1000
+                    probe = evaluate_policy(agent.actor, eval_env, 64, eval_seed=probe_seed)
+                    ev["b1/probe"] = probe["eval/success_rate"]
+                    if agent.independent is not None:
+                        ev.update(agent.independent.probe(ev["b1/probe"]))
                 sel_m = selector.metrics()
                 sps = (env_steps - last_eval_steps) / max(now - last_eval_t, 1e-6)
                 avg_sps = env_steps / max(now - t0, 1e-6)
@@ -394,11 +462,17 @@ def main() -> None:
                     "train_env_steps": env_steps,
                     "perf/sps": sps,
                     "perf/avg_sps": avg_sps,
+                    **({"x1/critic_updates": agent.critic_updates + warmups,
+                        "x1/actor_updates": agent.actor_updates + warmups // agent.policy_delay,
+                        "x1/warmup_updates": warmups, "x1/sbc_updates": sbc_updates,
+                        "x1/first_sbc_step": first_sbc} if args.wandb_group in ("exp_x1-psbc", "exp_x12") else {}),
                     **ev,
                     **sel_m,
                     **(agent.boot_metrics() if hasattr(agent, "boot_metrics") else {}),
                     "exec/teacher_offline_steps": float(offline.size if offline is not None else 0),
                     **agent.last_metrics,
+                    **(sbc_round.metrics() if sbc_round is not None else {}),
+                    **({"sbc/buffer_size": float(sbc_buffer.size)} if sbc_buffer is not None else {}),
                 }
                 append_jsonl(metrics_path, row)
                 wandb.log(row, step=env_steps)
@@ -434,6 +508,12 @@ def main() -> None:
                 )
                 last_progress_t = now
 
+        final_eval = None
+        if args.final_eval_episodes > 0:
+            fe_seed = args.final_eval_seed if args.final_eval_seed is not None else 50_000 + 100 * args.seed
+            final_eval = {**evaluate_policy(agent.actor, eval_env, args.final_eval_episodes, eval_seed=fe_seed),
+                          "eval_seed": fe_seed, "train_env_steps": env_steps}
+            write_json(out_dir / "final_eval.json", final_eval)
         final_meta = {
                 "arm": args.arm,
                 "label": args.label,
@@ -462,6 +542,8 @@ def main() -> None:
                 "teacher_boot_queries": (agent.boot_metrics().get("exec/teacher_boot_queries", 0.0)
                                          if hasattr(agent, "boot_metrics") else 0.0),
                 "student_success_ema": selector.success_ema if selector.mode == "ema" else None,
+                "final_eval": final_eval,
+                "self_bc_rows_total": sbc_round.rows_total if sbc_round is not None else None,
                 "elapsed_seconds": time.perf_counter() - t0,
                 "finished_at_taipei": taipei_now(),
             }

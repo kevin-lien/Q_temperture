@@ -13,6 +13,8 @@ Shared by every arm: the same demos (MANISKILL_DEMOS) and the BC teacher trained
   r50        Random 50% (anchor: checks this machine reproduces Exp 2)
   e1b        e1 + TD target uses a^T with prob p
   e2 / e3    EMA teacher-relative (s_T) / square
+exp_x1 (roadmap/exp_x1_progress_self_bc.md): X1_ARMS = ibrl_hard, d_e1_hboot_nf and IBRL hard + self-BC
+  x1_rand_sbc / x1_prog_sbc / x1_succ_sbc   random matched / progress-weighted / success-only self-BC
 """
 from __future__ import annotations
 
@@ -88,7 +90,12 @@ ARMS = {
                       ["--p0", "0.6", "--ema-form", "linear", "--bootstrap", "hard", "--probe-noise-free"]),
     "d_e1_lboot_nf": ("EMA linear + lazy bootstrap, noise-free probes", "ema",
                       ["--p0", "0.6", "--ema-form", "linear", "--bootstrap", "lazy", "--probe-noise-free"]),
+    # exp_x1: IBRL hard + self-BC on rows of finished rounds (experiments/self_bc.py).
+    "x1_rand_sbc": ("IBRL (hard) + random matched self-BC", "hard", ["--bootstrap", "hard", "--self-bc", "random_matched"]),
+    "x1_prog_sbc": ("IBRL (hard) + progress self-BC", "hard", ["--bootstrap", "hard", "--self-bc", "progress"]),
+    "x1_succ_sbc": ("IBRL (hard) + success-only self-BC", "hard", ["--bootstrap", "hard", "--self-bc", "success"]),
 }
+X1_ARMS = ("ibrl_hard", "d_e1_hboot_nf", "x1_rand_sbc", "x1_prog_sbc", "x1_succ_sbc")
 C5_ARMS = ("qs_k1", "lqbc", "e1_k1")
 C6_ARMS = ("e1_k2", "e1_k3", "e1_geo2")
 C4_WEAK_ARMS = ("e1_k1", "e1_k10", "e1_mix", "qh_k1", "qh_k10", "qh_mix", "qs_k1", "qs_k10", "qs_mix")
@@ -153,6 +160,12 @@ def main() -> None:
     parser.add_argument("--wandb-group", default="maniskill-stackcube-ibrl-compare")
     parser.add_argument("--run-root", default=None)
     parser.add_argument("--validate-only", action="store_true")
+    # exp_x1
+    parser.add_argument("--progress-model", default=os.environ.get("MANISKILL_PROGRESS_MODEL"),
+                        help="progress model for the self-BC arms (also logs P for x1_succ_sbc)")
+    parser.add_argument("--sbc-lambda", type=float, default=None)
+    parser.add_argument("--sbc-k", type=int, default=None)
+    parser.add_argument("--final-eval-episodes", type=int, default=0, help="> 0: final student eval, new seeds")
     args = parser.parse_args()
 
     # ---- GPU 1 only
@@ -203,6 +216,16 @@ def main() -> None:
                 parser.error("rlpd needs demos as offline data; drop --no-demos")
             if demos is not None:
                 extra += ["--offline-data", demos] if mode == "rlpd" else ["--demo-data", demos]
+            if "--self-bc" in extra:
+                if not args.progress_model or not Path(args.progress_model).exists():
+                    parser.error(f"{arm} needs --progress-model (or MANISKILL_PROGRESS_MODEL); got {args.progress_model}")
+                extra += ["--progress-model", str(Path(args.progress_model).resolve())]
+                if args.sbc_lambda is not None:
+                    extra += ["--sbc-lambda", str(args.sbc_lambda)]
+                if args.sbc_k is not None:
+                    extra += ["--sbc-k", str(args.sbc_k)]
+            if args.final_eval_episodes > 0 and mode != "ppo":
+                extra += ["--final-eval-episodes", str(args.final_eval_episodes)]
             task = args.env_id.split("-")[0]
             schedule.append({"arm": arm, "label": f"{label} ({task}, {args.reward_mode})", "mode": mode,
                              "seed": seed, "max_steps": args.max_steps, "extra_args": extra,

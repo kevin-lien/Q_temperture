@@ -11,6 +11,10 @@
 | [exp2](#exp2老師直接執行動作無-demo) | 老師直接執行一部分動作（無 demo） | FetchPush、StackCube | ✅ |
 | [exp3](#exp3自適應的老師執行比例) | 老師比例隨學生進步自動下降（EMA） | FetchPush | ✅ |
 | [exp4](#exp4ibrl--rlpd--e1-比較) | IBRL / RLPD / Live Q-filter BC / E1 比較 | StackCube、FetchPush、PokeCube | 🔄 部分完成 |
+| [EXP_B1](EXP_B1/summary.md) | Dual-Critic IBRL 的學生獨立能力 | StackCube | ✅ |
+| [EXP_B2](EXP_B2/summary.md) | TIGER＋IBRL 對 IBRL（含 3 個拆解實驗） | StackCube | ✅ |
+| [EXP_X1](exp_x1/partial/summary.md) | 進度加權 Self-BC | StackCube | ⏸️ G4 未過 |
+| [EXP_X1.1](exp_x1/weighting/summary.md) | 回升動作計分驗證 | StackCube | ✅ |
 
 ---
 
@@ -88,3 +92,51 @@
 ![exp4 C5](exp4/stackcube_c5/fig_c5.png)
 
 ![exp4 C6](exp4/stackcube_c6/fig_c6.png)
+
+## EXP_B1：Dual-Critic IBRL
+
+| 項目 | 內容 |
+|---|---|
+| 問題 | 逐步增加學生獨立 critic 的權重能否加快學習？ |
+| 任務／設定 | StackCube sparse，200 demos，45.9% 老師，3 組 × 3 seeds × 1M |
+| 狀態 | ✅ 2026-12-13 |
+| 主要結果 | 3 seeds 終測成功率 hard、shadow 均為 0.9251 ± 0.0030，dual 為 0.8411 ± 0.0181。dual 的 AUC 配對差為 −0.0473 ± 0.0136，三項假設均未成立。 |
+| 詳細 | [摘要](EXP_B1/summary.md)、[計畫](../roadmap/EXP_B1_dual_critic.md) |
+
+![EXP_B1](EXP_B1/fig_EXP_B1.png)
+
+## EXP_B2：TIGER＋IBRL 對 IBRL
+
+| 項目 | 內容 |
+|---|---|
+| 問題 | TIGER 能否讓 IBRL 在 StackCube 學得更快，而且最終成功率不變差？ |
+| 任務／設定 | StackCube sparse，200 demos，flow BC 老師（一次一個動作 0.62），5 組 × 3 seeds × 1M；另有 IBRL soft 的 3 個拆解實驗 × 3 seeds |
+| 狀態 | ✅ 2026-12-15 |
+| 主要結果 | TIGER 加速成立：soft 的 AUC 0–1M 0.837 ± 0.009 vs IBRL 0.766 ± 0.027，S50 少 50%；最終都約 0.96–0.97（n=3）。增益主要來自線上引導，預訓練只多一點。但 IBRL 的 RL 寬度改成 256 就有 0.850 ± 0.003，和 TIGER 一樣快；soft 選擇實際上接近 50/50 隨機。 |
+| 詳細 | [摘要](EXP_B2/summary.md)、[計畫](../roadmap/EXP_B2_tiger_vs_ibrl.md) |
+
+![EXP_B2](EXP_B2/fig_EXP_B2.png)
+
+## EXP_X1：進度加權 Self-BC（尚未完成／NOT FINISHED）
+
+| 項目 | 內容 |
+|---|---|
+| 問題 | 示範學到的五步進度能否篩出值得模仿的線上動作？ |
+| 任務／設定 | StackCube sparse，200 demos，兩批老師 rollout 各 1,024 回合 |
+| 狀態 | ⏸️ 2026-12-13，X3 停止，未進入 smoke 或正式訓練 |
+| 主要結果 | G1–G3 通過。G4 成功回合平均權重 0.25765，低於失敗的 0.26898。兩批採集速度 7,718 與 7,315 SPS。 |
+| 詳細 | [診斷報告](exp_x1/partial/summary.md)、[計畫](../roadmap/exp_x1_progress_self_bc.md) |
+
+![EXP_X1 尚未完成](exp_x1/partial/fig_g4.png)
+
+## EXP_X1.1：回升動作的模仿權重
+
+| 項目 | 內容 |
+|---|---|
+| 問題 | 重複回到先前進度時，降低給分能否區分成功與失敗？ |
+| 任務／設定 | StackCube，凍結老師，3 個新 seeds 共 3,072 回合，離線比較三種權重 |
+| 狀態 | ✅ 2026-12-13 選樣驗證完成，未訓練學生 |
+| 主要結果 | 成功減失敗分數差由 −0.00155 ± 0.00353 變為 +0.05675 ± 0.00351（回升給四分之一，n=3）。 |
+| 詳細 | [報告](exp_x1/weighting/summary.md)、[計畫](../roadmap/exp_x1_1_weighting.md) |
+
+![EXP_X1.1](exp_x1/weighting/fig_weights.png)

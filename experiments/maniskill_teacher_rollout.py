@@ -31,6 +31,8 @@ def main() -> None:
     parser.add_argument("--reward-mode", required=True)
     parser.add_argument("--control-mode", default=DEFAULT_CONTROL_MODE)
     parser.add_argument("--horizon", type=int, default=50)
+    parser.add_argument("--action-noise", type=float, default=0.0,
+                        help="Gaussian std added to the teacher action (exp_x1 progress check: more failures/drops)")
     args = parser.parse_args()
 
     out = Path(args.out).resolve()
@@ -52,6 +54,8 @@ def main() -> None:
         for t in range(args.horizon):
             with torch.no_grad():
                 act = teacher.query(obs)
+                if args.action_noise > 0.0:
+                    act = (act + torch.randn_like(act) * args.action_noise).clamp(-1.0, 1.0)
             next_obs, rew, term, trunc, infos = env.step(act)
             dones = torch.logical_or(term, trunc)
             real_next = next_obs.clone()
@@ -74,6 +78,7 @@ def main() -> None:
     success = torch.cat(successes)
     meta = {"teacher": str(Path(args.teacher).resolve()), "teacher_meta": teacher.meta, "steps": steps,
             "episodes": int(success.numel()), "success_at_end": float(success.mean()), "seed": args.seed,
+            "action_noise": args.action_noise,
             "num_envs": args.num_envs, "horizon": args.horizon, "reward_mode": args.reward_mode,
             "control_mode": args.control_mode, "order": "time-major: rows [t*num_envs:(t+1)*num_envs] are step t",
             "seconds": time.perf_counter() - t0}

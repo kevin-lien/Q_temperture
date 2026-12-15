@@ -103,10 +103,19 @@ def main(argv=None) -> None:
     complete = not missing
     if a.final and not complete:
         raise SystemExit("not complete yet: " + ", ".join(missing))
-    cut = None
+    cut, excluded = None, []
     if not complete:
-        # Arms run at different speeds (IBRL and LQBC ask the teacher every step): compare every run only up to
-        # the step all of them have reached, otherwise "Final (last 5)" mixes different training lengths.
+        # Runs that started late (the second wave of the queue) would cut everything to a few thousand steps:
+        # leave out, for now, every run that has not reached half the furthest run's step.
+        furthest = max(int(r["steps"][-1]) for runs in data.values() for r in runs.values())
+        for arm in list(data):
+            for s in [s for s, r in data[arm].items() if int(r["steps"][-1]) < furthest // 2]:
+                excluded.append(f"{arm}-s{s}")
+                del data[arm][s]
+            if not data[arm]:
+                del data[arm]
+        # Arms run at different speeds (IBRL and LQBC ask the teacher every step): compare every remaining run
+        # only up to the step all of them have reached, otherwise "Final (last 5)" mixes training lengths.
         cut = min(int(r["steps"][-1]) for runs in data.values() for r in runs.values())
         for runs in data.values():
             for r in runs.values():
@@ -141,8 +150,8 @@ def main(argv=None) -> None:
                      str(np.round([summary[x]["per_seed"][s]["teacher_total"] / v for s, v in zip(common, den)], 2).tolist()))
             plines.append(f"| {styles[x][0]} − {styles[y][0]} | {len(common)} | {dd.mean():+.3f} | "
                           f"{int((dd > 0).sum())}/{len(common)} | {ratio} |")
-    state = ("complete" if complete else "IN PROGRESS: every run cut at the common step {:,} "
-             "(partial runs: {})".format(cut, ", ".join(missing)))
+    state = ("complete" if complete else "IN PROGRESS: runs cut at the common step {:,}; left out for now "
+             "(less than half the furthest run): {}".format(cut, ", ".join(excluded) or "none"))
     md = [f"# FetchPush: method comparison ({a.teacher}, {state})", "",
           f"Seeds: {seeds}. Mean ± sample SD over seeds. Teacher: `{plan['teacher']}` "
           f"({teacher_sr:.1%}); {n_demos} expert demos preloaded into every arm's replay and not counted. "
@@ -178,7 +187,7 @@ def main(argv=None) -> None:
     for ax in axes:
         ax.grid(alpha=0.3)
     axes[0].legend(fontsize=8, loc="lower right")
-    n_seeds = max(len(r) for r in data.values())
+    n_seeds = len(seeds) if complete else "/".join(str(len(data[a])) for a in data)
     title = (f"FetchPush-v2 (Sparse) — BC-{a.teacher[2:]} Teacher + {n_demos} Preloaded Demos "
              f"({n_seeds} seeds × {max_steps / 1e6:g}M)")
     if not complete:

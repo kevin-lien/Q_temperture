@@ -221,12 +221,20 @@ def test_results_figure_and_table():
         assert (out / 'fig_compare.png').stat().st_size > 10000
         s = json.loads((out / 'summary.json').read_text())
         assert s['state'].startswith('IN PROGRESS') and abs(s['teacher_success'] - 0.508) < 0.01
-        # lqbc-s1 is at 10k: every run is cut at 10k while in progress (evals 5k, 10k = 0.5, 1.0)
-        assert 'common step 10,000' in s['state']
+        # lqbc-s1 is at 10k (half of the furthest, 20k): kept, so every run is cut at 10k (evals 0.5, 1.0)
+        assert 'common step 10,000' in s['state'] and 'none' in s['state']
         e1 = s['arms']['e1']['per_seed']['0']
         assert e1['last_step'] == 10000 and abs(e1['average'] - 0.75) < 1e-9 and e1['teacher_total'] == 5000
         assert not e1['reached_0.8'] and e1['steps_0.8'] == 10000  # unreached: censored at the cut
         assert s['arms']['lqbc']['per_seed']['0']['teacher_total'] == 0
+        # a late run (5k < half of 20k) is left out instead of cutting everything to 5k
+        late = Path(tmp) / 'late'
+        late.mkdir()
+        _fake_batch(late, {('e1', 0): 20000, ('e1', 1): 5000, ('lqbc', 0): 20000, ('lqbc', 1): 20000})
+        R.main(['--teacher', 'bc50', '--run-root', str(late)])
+        ls = json.loads((late / 'progress' / 'summary.json').read_text())
+        assert 'common step 20,000' in ls['state'] and 'e1-s1' in ls['state']
+        assert set(ls['arms']['e1']['per_seed']) == {'0'} and set(ls['arms']['lqbc']['per_seed']) == {'0', '1'}
         # complete batch: no cut; evals 0.5,1,1,1 -> average 0.875, trailing-5 = 0.5, 0.75, 0.833, 0.875
         _fake_batch(Path(tmp) / 'done', {(a, sd): 20000 for a in ('e1', 'lqbc') for sd in (0, 1)}) \
             if (Path(tmp) / 'done').mkdir() is None else None

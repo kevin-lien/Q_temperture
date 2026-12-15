@@ -32,6 +32,9 @@ def main():
     parser.add_argument('--share-gpu', action='store_true', help='Allow other runs on this GPU (concurrent batch)')
     parser.add_argument('--no-fixed-demos', action='store_true',
                         help='Disable the 20%% fixed demo dataset (normalizer starts at 0; critic uses online replay only)')
+    parser.add_argument('--preload-demos',
+                        help='exp5: preload the successful episodes of this demo pickle into the online replay '
+                             '(IBRL style) and fit the normaliser on them; needs --no-fixed-demos')
     parser.add_argument('--stop-after-env-steps', type=int,
                         help='Optional episode-aligned early stop budget (e.g. 500000)')
     # Experiment 3 (roadmap/exp3_adaptive.md)
@@ -125,6 +128,13 @@ def main():
                               probe_every=args.probe_every, ema_alpha=args.ema_alpha, p0=args.p0,
                               ema_form=args.ema_form, teacher_success=args.teacher_success,
                               segment=args.segment, jsrl=jsrl_kwargs(args, config['environment']['horizon']))
+    if args.preload_demos is not None:
+        if not args.no_fixed_demos:
+            parser.error('--preload-demos replaces the fixed demos: add --no-fixed-demos')
+        if not os.path.isfile(args.preload_demos):
+            parser.error('--preload-demos file does not exist: ' + args.preload_demos)
+        if args.teacher_query_budget is not None:
+            parser.error('--preload-demos and --teacher-query-budget are not combined')
     if args.no_fixed_demos and config['environment']['num_envs'] != 1:
         parser.error('--no-fixed-demos supports the serial collector only')
     if args.bootstrap != 'none':
@@ -143,7 +153,7 @@ def main():
     from repro.train import run
     run(config, args.config, 'qfilter', args.stage, args.seed, args.directory,
         stop_after=args.stop_after_env_steps,
-        selector=selector, use_fixed_demos=not args.no_fixed_demos)
+        selector=selector, use_fixed_demos=not args.no_fixed_demos, preload=args.preload_demos)
 
 
 if __name__ == '__main__':

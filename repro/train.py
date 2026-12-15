@@ -14,7 +14,7 @@ import numpy as np
 from repro.agents import BACKENDS, build_agent
 from repro.checkpoint import load_checkpoint, save_checkpoint
 from repro.config import expected_counters, file_hash, resolve_method
-from repro.data import add_final_her, load_demos
+from repro.data import add_final_her, load_demos, load_preload_demos, preload_replay
 from repro.env import environment_state, make_env, restore_environment
 from repro.evaluate import evaluate
 from repro.logging import RunLogger
@@ -25,19 +25,27 @@ from repro.runtime import (append_json, gpu_manifest, implementation_manifest,
                            restore_rng, rng_state, seed_all, write_json)
 
 
-def ready_for_update(config, method, step, replay, episode_end):
+def ready_for_update(config, method, step, replay, episode_end, preloaded_rows=0):
     p = config['methods'][method]
     c = p['schedule']
     if c['mode'] == 'episode_end' and not episode_end:
         return False
-    value = len(replay) if c['warmup_unit'] == 'replay_rows_including_her' else step
+    # exp5 preloaded demos do not count toward warmup (as ManiSkill's --learning-starts counts env steps only).
+    value = len(replay) - preloaded_rows if c['warmup_unit'] == 'replay_rows_including_her' else step
     ready = value > c['warmup_threshold'] if c['warmup_comparison'] == 'gt' else value >= c['warmup_threshold']
     if ready and not p['sampling']['replacement'] and len(replay) < p['sampling']['online']:
         raise ValueError('Warmup ended before replay can supply the configured minibatch')
     return ready
 
 
-def run(config, config_path, method, stage, seed, directory, resume=None, stop_after=None, video=False, selector=None, use_fixed_demos=True):
+def run(config, config_path, method, stage, seed, directory, resume=None, stop_after=None, video=False, selector=None, use_fixed_demos=True,
+        preload=None):
+    if preload is not None:
+        # exp5: demos preloaded into the online replay (repro.data.load_preload_demos), serial runs only.
+        if use_fixed_demos:
+            raise ValueError('Preloaded demos replace the fixed demo buffer: use them with use_fixed_demos=False')
+        if config['environment'].get('num_envs',1)>1 or resume:
+            raise ValueError('Preloaded demos support new serial runs only')
     if config['environment'].get('num_envs',1)>1:
         from repro.parallel_train import run as parallel_run
         return parallel_run(config,config_path,method,stage,seed,directory,resume,stop_after,video,selector)
@@ -90,8 +98,14 @@ def run(config, config_path, method, stage, seed, directory, resume=None, stop_a
     eval_env.action_space.seed(seed+config['evaluation']['seed_offset'])
     normalizer = Normalizer(config)
     demos = load_demos(config, method, os.environ['SPRED_DATA_ROOT'], normalizer) if use_fixed_demos else None
-    demo_initial_count = normalizer.obs.count
     replay = Replay(config['shared']['replay']['capacity_rows'])
+    preload_info, preloaded_rows = None, 0
+    if preload is not None:
+        preload_rows, preload_info = load_preload_demos(preload, config['environment']['horizon'])
+        preload_replay(replay, normalizer, preload_rows, config['environment']['horizon'])
+        preloaded_rows = len(replay)
+        preload_info['warmup_counts_preloaded_rows'] = False
+    demo_initial_count = normalizer.obs.count
     agent = build_agent(config, method, os.environ['SPRED_DEVICE'])
     step, episode_id, eval_steps, elapsed_prior = 0, 0, 0, 0.0
     logger = None
@@ -104,6 +118,8 @@ def run(config, config_path, method, stage, seed, directory, resume=None, stop_a
                 'gpu': hardware, 'local_run_directory': str(directory), 'attempt': 1,
                 'source_status': config['methods'][method]['source_status'],
                 'use_fixed_demos': bool(use_fixed_demos)}
+    if preload_info is not None:
+        metadata['preload_demos'] = preload_info
     if selector:
         metadata['execution_selection'] = selector.describe()
         agent.live_labels = selector.labels
@@ -209,7 +225,7 @@ def run(config, config_path, method, stage, seed, directory, resume=None, stop_a
                                                         + [next_obs['observation']]),
                                              obs['desired_goal'], episode_rewards, bool(info['is_success']))
                 timings['replay_normalization_her'] += time.monotonic()-tick
-                if ready_for_update(config, method, step, replay, done):
+                if ready_for_update(config, method, step, replay, done, preloaded_rows):
                     reporter.update(phase='update')
                     tick = time.monotonic()
                     was_activated = getattr(agent, 'filter_activated_env_step', None)

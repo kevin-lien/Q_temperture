@@ -1,0 +1,49 @@
+{
+  "kind": "bc_ibrl",
+  "task": "fetchpush",
+  "env_id": "FetchPush-v2",
+  "control_mode": null,
+  "obs_dim": 28,
+  "act_dim": 4,
+  "input_normalizer": "demo_welford",
+  "arch": {
+    "hidden_dims": [
+      1024,
+      1024,
+      1024
+    ],
+    "activation": "relu",
+    "output": "tanh",
+    "dropout_train_only": 0.5
+  },
+  "recipe": {
+    "hidden": 1024,
+    "layers": 3,
+    "dropout": 0.5,
+    "lr": 0.0001,
+    "batch_size": 256,
+    "grad_clip": 100.0,
+    "steps": 200000,
+    "seed": 1
+  },
+  "demo_file": "/home/kevinlien/Q_temperture/Demonstrations/DemoQuality/FetchPush-v2_expert.pkl",
+  "demo_sha256": "a699026332a27aa7e1acfaae58a5b5d2f2435f5cddea73dff9e5576cfe97410b",
+  "num_demos": 100,
+  "num_demos_in_file": 100,
+  "num_transitions": 5000,
+  "bc_step": 110000,
+  "bc_loss": 0.04748678207397461,
+  "target_success": 0.5,
+  "success_at_end": 0.5078125,
+  "success_once": 0.5546875,
+  "eval_episodes": 512,
+  "eval_seed": 990000,
+  "screen_success_at_end": 0.5,
+  "screen_episodes": 128,
+  "screen_eval_seed": 900000,
+  "source_snapshot": "/home/kevinlien/Q_dev/runs/exp5-teachers/fetchpush/snapshots/step0110000.npz",
+  "train_machine": "server1008 / NVIDIA GeForce RTX 3080 Ti",
+  "eval_machine": "server1008 / cpu",
+  "git_commit": "d1f7a38",
+  "created_at_taipei": "2026-12-13T22:19:16+08:00"
+}

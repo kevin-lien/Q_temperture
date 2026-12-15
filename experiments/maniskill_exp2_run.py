@@ -41,6 +41,7 @@ from experiments.maniskill_core import (
 from experiments.maniskill_rlpd import OfflineBuffer, RLPDAgent
 from experiments.progress_model import load_progress_model
 from experiments.self_bc import SELF_BC_MODES, SelfBCRound
+from repro.jsrl import JSRL_MODES, add_jsrl_arguments, jsrl_kwargs
 
 TAIPEI_TZ = timezone(timedelta(hours=8))
 
@@ -71,9 +72,10 @@ def append_jsonl(path: Path, payload: dict) -> None:
 
 def main() -> None:
     parser = argparse.ArgumentParser(description=__doc__)
+    add_jsrl_arguments(parser)
     parser.add_argument("--arm", required=True)
     parser.add_argument("--label", required=True)
-    parser.add_argument("--mode", choices=("learner", "random", "hard", "soft", "ema", "rlpd"), required=True)
+    parser.add_argument("--mode", choices=("learner", "random", "hard", "soft", "ema", "rlpd") + JSRL_MODES, required=True)
     parser.add_argument("--probability", type=float, default=0.5)
     parser.add_argument("--temperature", type=float, default=0.2)
     parser.add_argument("--imitate", action="store_true")
@@ -143,6 +145,8 @@ def main() -> None:
     if args.exp_b1 and (args.mode != "hard" or args.bootstrap != "hard" or args.imitate
                         or args.self_bc != "none" or args.eval_envs != 64):
         parser.error("EXP_B1 needs hard selection/bootstrap, no BC and 64 eval envs")
+    if args.mode in JSRL_MODES and (args.bootstrap != 'none' or args.imitate or args.segment is not None):
+        parser.error('JSRL uses prefix execution without teacher bootstrap, imitation or segments')
     if args.mode == "rlpd" and not args.offline_data:
         parser.error("--mode rlpd needs --offline-data")
     if args.bootstrap == "lazy" and args.mode != "ema":
@@ -234,6 +238,7 @@ def main() -> None:
         ema_form=args.ema_form,
         teacher_success=args.teacher_success,
         segment=args.segment,
+        jsrl=jsrl_kwargs(args, int(train_env._max_episode_steps)),
     )
 
     lambda2 = args.lambda2 if args.imitate else 0.0
@@ -313,7 +318,7 @@ def main() -> None:
     started_at = taipei_now()
     run = wandb.init(
         project=os.environ.get("WANDB_PROJECT", "RL-finalproject"),
-        entity=os.environ.get("WANDB_ENTITY", "Brasil_volleyball"),
+        entity=os.environ.get("WANDB_ENTITY") or None,
         mode=os.environ.get("WANDB_MODE", "online"),
         dir=os.environ.get("WANDB_DIR", str(Path(os.environ.get("SPRED_OUTPUT_ROOT", str(ROOT / "artifacts"))) / "wandb")),
         group=args.wandb_group,
@@ -324,7 +329,7 @@ def main() -> None:
             "lambda2_effective": lambda2,
             "offline_data_meta": offline.meta if offline is not None else None,
             "offline_rows": offline.size if offline is not None else 0,
-            "use_fixed_demos": False,
+            "use_fixed_demos": bool(args.demo_data or args.offline_data),
             "env_id": args.env_id,
             "obs_dim": obs_dim,
             "act_dim": act_dim,
@@ -343,7 +348,7 @@ def main() -> None:
         "env_id": args.env_id,
         "control_mode": args.control_mode,
         "reward_mode": args.reward_mode,
-        "use_fixed_demos": False,
+        "use_fixed_demos": bool(args.demo_data or args.offline_data),
         "max_env_steps": args.max_steps,
         "train_env_steps": 0,
         "execution_selection": selector.describe(),
@@ -368,6 +373,9 @@ def main() -> None:
         "git_commit": commit,
         "gpu_uuid": os.environ.get("CUDA_VISIBLE_DEVICES", ""),
         "wandb_url": run.url,
+        "wandb_run_id": run.id,
+        "wandb_run_dir": str(run.dir),
+        "wandb_sync_pending": os.environ.get("WANDB_MODE") == "offline",
         "started_at_taipei": started_at,
         "command": sys.argv,
     }
@@ -385,6 +393,7 @@ def main() -> None:
     sbc_updates = first_sbc = warmups = 0
     prev_rows = None  # replay rows written at the last step (lazy bootstrap)
     prev_dones = None
+    jsrl_returns = torch.zeros(args.num_envs, device=device)
 
     try:
         while env_steps < args.max_steps:
@@ -416,6 +425,13 @@ def main() -> None:
                         real_next_obs, infos["final_info"]["episode"]["success_at_end"]))
             obs = next_obs
             env_steps += args.num_envs
+            if selector.jsrl is not None:
+                jsrl_returns += rew.reshape(-1)
+                if bool(dones.any()):
+                    if not bool(dones.all()):
+                        raise RuntimeError('JSRL needs synchronous fixed-horizon episode ends')
+                    selector.jsrl.end_episodes(jsrl_returns.cpu().numpy())
+                    jsrl_returns.zero_()
             if selector.segment is not None and dones.any():
                 selector.reset_segments(dones)
             if selector.mode == "ema" and dones.any():

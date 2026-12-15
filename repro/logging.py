@@ -50,6 +50,7 @@ class RunLogger:
             self.run.define_metric('train/*', step_metric='train_env_steps')
             self.run.define_metric('eval/*', step_metric='train_env_steps')
             self.run.define_metric('exec/*', step_metric='train_env_steps')
+            self.run.define_metric('jsrl/*', step_metric='train_env_steps')
             self.run.define_metric('system/*', step_metric='train_env_steps')
             self.run.define_metric('timing/*', step_metric='train_env_steps')
         print('W&B offline: '+str(self.run.dir) if explicit_offline else 'W&B online: '+self.run.url, flush=True)

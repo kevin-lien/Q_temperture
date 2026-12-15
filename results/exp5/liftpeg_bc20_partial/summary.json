@@ -1,0 +1,102 @@
+{
+  "jsrl_curriculum": {
+    "label": "JSRL-Curriculum (training returns)",
+    "per_seed": {
+      "0": {
+        "average": 0.692578125,
+        "final": 0.9890625,
+        "teacher_total": 394240.0,
+        "queries": 394240.0,
+        "steps_0.5": 1050112.0,
+        "reached_0.5": true,
+        "teacher_0.5": 394240.0,
+        "steps_0.8": 1150208.0,
+        "reached_0.8": true,
+        "teacher_0.8": 394240.0,
+        "steps_0.9": 1200128.0,
+        "reached_0.9": true,
+        "teacher_0.9": 394240.0
+      }
+    }
+  },
+  "ibrl_soft": {
+    "label": "IBRL (soft, T=0.2)",
+    "per_seed": {
+      "0": {
+        "average": 0.872265625,
+        "final": 0.990625,
+        "teacher_total": 1566987.0,
+        "queries": 3000064.0,
+        "steps_0.5": 450048.0,
+        "reached_0.5": true,
+        "teacher_0.5": 229314.0,
+        "steps_0.8": 500224.0,
+        "reached_0.8": true,
+        "teacher_0.8": 256269.0,
+        "steps_0.9": 550144.0,
+        "reached_0.9": true,
+        "teacher_0.9": 282750.0
+      }
+    }
+  },
+  "e1": {
+    "label": "EMA linear (ours)",
+    "per_seed": {
+      "0": {
+        "average": 0.869140625,
+        "final": 0.9921875,
+        "teacher_total": 788093.0,
+        "queries": 788093.0,
+        "steps_0.5": 500224.0,
+        "reached_0.5": true,
+        "teacher_0.5": 229999.0,
+        "steps_0.8": 600064.0,
+        "reached_0.8": true,
+        "teacher_0.8": 264113.0,
+        "steps_0.9": 600064.0,
+        "reached_0.9": true,
+        "teacher_0.9": 264113.0
+      }
+    }
+  },
+  "lqbc": {
+    "label": "Live Q-filter BC",
+    "per_seed": {
+      "0": {
+        "average": 0.7584635416666666,
+        "final": 0.9890625,
+        "teacher_total": 0.0,
+        "queries": 3000064.0,
+        "steps_0.5": 850176.0,
+        "reached_0.5": true,
+        "teacher_0.5": 0.0,
+        "steps_0.8": 1050112.0,
+        "reached_0.8": true,
+        "teacher_0.8": 0.0,
+        "steps_0.9": 1150208.0,
+        "reached_0.9": true,
+        "teacher_0.9": 0.0
+      }
+    }
+  },
+  "td3": {
+    "label": "TD3 (no teacher)",
+    "per_seed": {
+      "0": {
+        "average": 0.00013020833333333333,
+        "final": 0.0,
+        "teacher_total": 0.0,
+        "queries": NaN,
+        "steps_0.5": 3000000.0,
+        "reached_0.5": false,
+        "teacher_0.5": 0.0,
+        "steps_0.8": 3000000.0,
+        "reached_0.8": false,
+        "teacher_0.8": 0.0,
+        "steps_0.9": 3000000.0,
+        "reached_0.9": false,
+        "teacher_0.9": 0.0
+      }
+    }
+  }
+}

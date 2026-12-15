@@ -15,12 +15,17 @@ set -a
 source "${ROOT}/.env"
 set +a
 
-GPU1_UUID="GPU-c8a07b96-f3f6-7cf0-a329-3ec69caa4a7e"
-if [[ "${SPRED_GPU_UUID:-}" != "${GPU1_UUID}" ]]; then
-    echo "Refusing: SPRED_GPU_UUID in .env must be GPU 1 (${GPU1_UUID}). GPU 0 is never used." >&2
-    exit 1
-fi
-export CUDA_VISIBLE_DEVICES="${GPU1_UUID}"
+GPU1_LAB1011="GPU-c8a07b96-f3f6-7cf0-a329-3ec69caa4a7e"
+GPU1_3080="GPU-55c00979-9658-3e7c-daa9-8289ef5fe362"
+GPU1_USER3080="GPU-47502714-7697-fd8b-5049-e1d212ef36a7"
+case "${SPRED_GPU_UUID:-}" in
+    "${GPU1_LAB1011}"|"${GPU1_3080}"|"${GPU1_USER3080}") ;;
+    *)
+        echo "Refusing: SPRED_GPU_UUID in .env must be a known GPU 1 (${GPU1_LAB1011}, ${GPU1_3080}, or ${GPU1_USER3080}). GPU 0 is never used." >&2
+        exit 1
+        ;;
+esac
+export CUDA_VISIBLE_DEVICES="${SPRED_GPU_UUID}"
 # SAPIEN's Vulkan would otherwise open a graphics context on EVERY GPU (incl. GPU 0). Load only the
 # CPU Vulkan driver; ManiSkill renders on CPU (never needed for state obs), physics stays CUDA on GPU 1.
 export VK_ICD_FILENAMES=/usr/share/vulkan/icd.d/lvp_icd.json

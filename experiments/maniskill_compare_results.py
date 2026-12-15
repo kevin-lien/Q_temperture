@@ -19,6 +19,8 @@ import matplotlib.pyplot as plt  # noqa: E402
 import numpy as np  # noqa: E402
 
 NEW_ARMS = [
+    ("jsrl_random", "JSRL-Random", "#0072b2", "-"),
+    ("jsrl_curriculum", "JSRL-Curriculum (training returns)", "#cc79a7", "-"),
     ("ibrl_hard", "IBRL (hard)", "#d62728", "-"),
     ("ibrl_soft", "IBRL (soft, T=0.2)", "#ff7f0e", "-"),
     ("e1", "EMA linear (ours)", "#2ca02c", "-"),
@@ -32,6 +34,7 @@ NEW_ARMS = [
     ("e1_k1", "E1 EMA linear p0=0.6 (ours)", "#2ca02c", "-"),
     ("qs_k1", "Q-filter (soft, T=0.2)", "#ff7f0e", "-"),
     ("lqbc", "Live Q-filter BC", "#9467bd", "-"),
+    ("td3", "TD3 (no teacher)", "#7f7f7f", "--"),
     ("qh_k1", "Q-filter (hard)", "#d62728", "-"),
 ]
 EXP2_ARMS = [
@@ -108,6 +111,10 @@ def main() -> None:
     ap.add_argument("--exp2-root", default=None)
     ap.add_argument("--seeds", default="0,1,2")
     ap.add_argument("--out", default="results/exp4")
+    ap.add_argument("--title", default=None, help="optional figure suptitle")
+    ap.add_argument("--teacher-success", type=float, default=None,
+                    help="optional teacher success rate (0..1) drawn as a horizontal dotted line")
+    ap.add_argument("--teacher-label", default="Teacher", help="legend label for --teacher-success")
     a = ap.parse_args()
     seeds = [int(s) for s in a.seeds.split(",")]
     out = Path(a.out)
@@ -158,8 +165,8 @@ def main() -> None:
     plines = ["| Comparison | seeds | Mean curve-average diff | Seeds better | Teacher steps ratio per seed |", "|---|---|---|---|---|"]
     plines += [r for r in (paired(x, y) for x, y in pairs if y) if r]
 
-    md = ["# StackCube: IBRL vs RLPD vs EMA (ours)", "", f"Seeds: {seeds}. Mean ± sample SD over seeds. "
-          "Teacher steps = steps the teacher executed. The 200 demos are shared by all arms and not counted. "
+    md = ["# StackCube: method comparison", "", f"Seeds: {seeds}. Mean ± sample SD over seeds. "
+          "Teacher steps = steps the teacher executed. Demos, when supplied, are shared by all arms and not counted. "
           "Steps to x: first eval where the trailing-5 success >= x; runs that never reach x are counted at the last step (see the Reached column).", f"Best IBRL (pre-registered comparator for Q1): {best_ibrl}", "",
           *lines, "", "## Paired comparisons (roadmap section 7)", "", *plines, ""]
     (out / "summary.md").write_text("\n".join(md))
@@ -180,13 +187,21 @@ def main() -> None:
         frac = np.stack([r["frac"][:n] for r in runs.values()])
         if np.isfinite(frac).any():
             axes[2].plot(steps, np.nanmean(frac, 0), color=color, ls=ls, label=label)
+    if a.teacher_success is not None:
+        tlabel = f"{a.teacher_label} ({a.teacher_success:.1%})"
+        axes[0].axhline(a.teacher_success, color="#444444", ls=":", lw=1.6, label=tlabel)
+        axes[1].axhline(a.teacher_success, color="#444444", ls=":", lw=1.6)
     axes[0].set(xlabel="Train env steps (M)", ylabel="Eval success (trailing-5)", title="Learning curves")
     axes[1].set(xlabel="Teacher steps executed (M)", ylabel="Eval success (trailing-5)", title="Success vs teacher budget")
     axes[2].set(xlabel="Train env steps (M)", ylabel="Teacher execution fraction", title="Teacher execution fraction")
     for ax in axes:
         ax.grid(alpha=0.3)
     axes[0].legend(fontsize=8, loc="lower right")
-    fig.tight_layout()
+    if a.title:
+        fig.suptitle(a.title, fontsize=13, fontweight="bold")
+        fig.tight_layout(rect=(0, 0, 1, 0.94))
+    else:
+        fig.tight_layout()
     fig.savefig(out / "fig_compare.png", dpi=150)
     print("\n".join(md))
     print(f"wrote {out}/summary.md, summary.json, fig_compare.png")

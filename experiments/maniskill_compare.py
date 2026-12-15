@@ -41,6 +41,15 @@ WORKER = str(ROOT / "experiments" / "maniskill_exp2_run.py")
 PPO_WORKER = str(ROOT / "experiments" / "maniskill_ppo.py")  # mode "ppo": no teacher (C6-b, §11)
 GPU1_UUID = "GPU-c8a07b96-f3f6-7cf0-a329-3ec69caa4a7e"
 GPU0_UUID = "GPU-e210c744-ce0f-b76f-fb00-ef838c014d81"  # the senior's GPU: never used
+ALLOWED_GPU1_UUIDS = (
+    GPU1_UUID,                                     # lab-1011 RTX 4070 Ti GPU 1
+    "GPU-55c00979-9658-3e7c-daa9-8289ef5fe362",    # server1008 RTX 3080 Ti GPU 1
+    "GPU-47502714-7697-fd8b-5049-e1d212ef36a7",    # user RTX 3080 Ti GPU 1
+)
+FORBIDDEN_GPU0_UUIDS = (
+    GPU0_UUID,
+    "GPU-0fee4c4c-dea8-25a9-a32b-6399cc695bc9",
+)
 MAX_ALLOWED_CONCURRENT = 4
 ROUND_STEPS = 256 * 50
 
@@ -49,6 +58,8 @@ ARMS = {
     "ibrl_soft": ("IBRL (soft, T=0.2)", "soft", ["--temperature", "0.2", "--bootstrap", "soft"]),
     "e1": ("EMA linear p0=0.6 (ours)", "ema", ["--p0", "0.6", "--ema-form", "linear"]),
     "rlpd": ("RLPD", "rlpd", []),
+    "jsrl_random": ("JSRL-Random", "jsrl_random", []),
+    "jsrl_curriculum": ("JSRL-Curriculum (training returns)", "jsrl_curriculum", []),
     "r50": ("Random 50% (anchor)", "random", ["--probability", "0.5"]),
     "e1b": ("EMA linear + teacher bootstrap", "ema", ["--p0", "0.6", "--ema-form", "linear", "--bootstrap", "bernoulli"]),
     "e2": ("EMA teacher-relative", "ema", ["--p0", "0.6", "--ema-form", "teacher"]),
@@ -83,6 +94,7 @@ ARMS = {
     # (learner executes, lambda1 = lambda2 = 1, BC on live teacher labels kept only where Q(teacher) > Q(student)).
     # C6-b (roadmap_ibrl_compare_harder.md §11, PokeCube-v1): PPO without a teacher (ManiSkill PPO baseline).
     "ppo_sparse": ("PPO (no teacher)", "ppo", []),
+    "td3": ("TD3 (no teacher)", "learner", []),
     "lqbc": ("Live Q-filter BC (lambda1 = lambda2 = 1)", "learner", ["--imitate", "--lambda1", "1.0", "--lambda2", "1.0"]),
     "d_e1_sboot": ("EMA linear + IBRL soft bootstrap", "ema", ["--p0", "0.6", "--ema-form", "linear", "--bootstrap", "soft", "--temperature", "0.2"]),
     "d_e1_lboot": ("EMA linear + lazy bootstrap (no extra query)", "ema", ["--p0", "0.6", "--ema-form", "linear", "--bootstrap", "lazy"]),
@@ -171,9 +183,10 @@ def main() -> None:
     # ---- GPU 1 only
     uuid = os.environ.get("SPRED_GPU_UUID", "")
     visible = os.environ.get("CUDA_VISIBLE_DEVICES", "")
-    if uuid != GPU1_UUID or GPU0_UUID in visible or visible.strip() in ("0", ""):
-        parser.error(f"Refusing to run: SPRED_GPU_UUID must be GPU 1 ({GPU1_UUID}); got SPRED_GPU_UUID={uuid!r}, "
-                     f"CUDA_VISIBLE_DEVICES={visible!r}. GPU 0 is never used.")
+    if uuid not in ALLOWED_GPU1_UUIDS or any(g in visible for g in FORBIDDEN_GPU0_UUIDS) or visible.strip() in ("0", ""):
+        parser.error(f"Refusing to run: SPRED_GPU_UUID must be a known GPU 1 ({', '.join(ALLOWED_GPU1_UUIDS)}); "
+                     f"got SPRED_GPU_UUID={uuid!r}, CUDA_VISIBLE_DEVICES={visible!r}. GPU 0 is never used.")
+    gpu_uuid = uuid
     python = os.environ.get("MANISKILL_PYTHON")
     if not python or not Path(python).exists():
         parser.error("Set MANISKILL_PYTHON in .env (see scripts/setup_maniskill.sh)")
@@ -231,7 +244,7 @@ def main() -> None:
                              "seed": seed, "max_steps": args.max_steps, "extra_args": extra,
                              "directory": str(out_root / f"s{seed}-{arm}")})
 
-    summary = {"status": "VALIDATED_NO_TRAINING", "gpu": f"GPU 1 ({GPU1_UUID})", "teacher": str(teacher_path),
+    summary = {"status": "VALIDATED_NO_TRAINING", "gpu": f"GPU 1 ({gpu_uuid})", "teacher": str(teacher_path),
                "demos": demos, "teacher_success": args.teacher_success, "reward_mode": args.reward_mode,
                "env_id": args.env_id, "control_mode": args.control_mode, "arms": arms, "seeds": seeds,
                "max_steps": args.max_steps, "max_concurrent": args.max_concurrent, "total_runs": len(schedule),
@@ -241,7 +254,7 @@ def main() -> None:
         print(json.dumps(summary, indent=2))
         return
 
-    busy = gpu_compute_processes(GPU1_UUID)
+    busy = gpu_compute_processes(gpu_uuid)
     if busy and not args.allow_busy_gpu:
         parser.error(f"GPU 1 already runs compute processes ({'; '.join(busy)}); pass --allow-busy-gpu to share it")
 
@@ -278,7 +291,7 @@ def main() -> None:
         signal.signal(signal.SIGINT, _stop)
 
         env = os.environ.copy()
-        env.update({"CUDA_VISIBLE_DEVICES": GPU1_UUID, "OMP_NUM_THREADS": "1", "MKL_NUM_THREADS": "1",
+        env.update({"CUDA_VISIBLE_DEVICES": gpu_uuid, "OMP_NUM_THREADS": "1", "MKL_NUM_THREADS": "1",
                     "OPENBLAS_NUM_THREADS": "1",
                     # keep SAPIEN's Vulkan off all GPUs (it would open GPU 0 too); physics stays CUDA on GPU 1
                     "VK_ICD_FILENAMES": "/usr/share/vulkan/icd.d/lvp_icd.json", "MANISKILL_RENDER_BACKEND": "cpu"})
@@ -310,7 +323,7 @@ def main() -> None:
                 running += 1
                 time.sleep(2.0)
             if time.time() - last >= args.status_interval:
-                print(status_block(schedule, children, done, GPU1_UUID), flush=True)
+                print(status_block(schedule, children, done, gpu_uuid), flush=True)
                 last = time.time()
             time.sleep(2.0)
 
@@ -320,7 +333,7 @@ def main() -> None:
             if key in logs:
                 logs.pop(key).close()
         write_summary(out_root, arms, seeds)
-        print(status_block(schedule, children, done, GPU1_UUID), flush=True)
+        print(status_block(schedule, children, done, gpu_uuid), flush=True)
         if any(v.startswith("FAILED") for v in done.values()):
             sys.exit(1)
 

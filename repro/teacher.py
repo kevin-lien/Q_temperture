@@ -24,7 +24,20 @@ import numpy as np
 from repro.config import load_config
 from repro.normalizer import Normalizer
 
-LAYERS = ('l1', 'l2', 'l3')
+LAYERS = ('l1', 'l2', 'l3')  # SPReD actor snapshots (2 hidden layers of 256); written by maybe_save_snapshot
+
+
+def layer_names(data):
+    """l1..lN present in a snapshot, in order. SPReD snapshots have l1-l3; exp5 BC teachers (3x1024) l1-l4."""
+    names, i = [], 1
+    while 'l{}_weight'.format(i) in data:
+        names.append('l{}'.format(i))
+        i += 1
+    if len(names) < 2:
+        raise ValueError('Teacher snapshot needs at least two linear layers (l1_weight, l2_weight, ...)')
+    return names
+
+
 SNAPSHOT_METHODS = ('sprede', 'td3', 'qfilter')  # Same author-style deterministic actor.
 
 
@@ -68,7 +81,7 @@ class Teacher:
     def __init__(self, path, config, budget=None):
         with np.load(str(path), allow_pickle=False) as data:
             self.meta = json.loads(str(data['meta']))
-            self.layers = [(data[n + '_weight'].copy(), data[n + '_bias'].copy()) for n in LAYERS]
+            self.layers = [(data[n + '_weight'].copy(), data[n + '_bias'].copy()) for n in layer_names(data)]
             self.normalizer = Normalizer(config)
             self.normalizer.load_state_dict({g: {'count': int(data[g + '_count']), 'mean': data[g + '_mean'],
                                                  'M2': data[g + '_M2']} for g in ('obs', 'goal')})

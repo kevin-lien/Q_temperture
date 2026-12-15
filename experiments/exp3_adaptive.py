@@ -38,7 +38,7 @@ IMITATE_CFG = 'configs/exp2/serial-imitate.yaml'  # lambda2 = 1/128 (A5 only)
 AEG = ['--lambda0', '0.5', '--lambda-max', '0.7', '--lambda-lr', '0.03', '--update-episodes', '50']
 EMA = ['--probe-every', '5', '--ema-alpha', '0.02']
 # Teacher success over 100 episodes (Exp 2); the snapshot metadata holds only its training eval.
-TEACHER_SUCCESS = {'medium': 0.54, 'weak': 0.18}
+TEACHER_SUCCESS = {'medium': 0.54, 'weak': 0.18, 'slide_medium': 0.32}
 
 
 def random_arm(p):
@@ -51,6 +51,8 @@ ARMS = {
     'R10': random_arm(.1), 'R20': random_arm(.2), 'R30': random_arm(.3),
     'R50': random_arm(.5), 'R60': random_arm(.6), 'R70': random_arm(.7),
     'A0': ('Learner only', 'learner', EXEC_CFG, []),
+    'JSR': ('JSRL-Random', 'jsrl_random', EXEC_CFG, []),
+    'JSC': ('JSRL-Curriculum (training returns)', 'jsrl_curriculum', EXEC_CFG, []),
     'A1': ('AEG k=25', 'aeg', EXEC_CFG, ['--block-size', '25', '--price', '0.3'] + AEG),
     'A2': ('AEG k=50', 'aeg', EXEC_CFG, ['--block-size', '50', '--price', '0.3'] + AEG),
     'A3': ('AEG k=25, no price', 'aeg', EXEC_CFG, ['--block-size', '25', '--price', '0'] + AEG),
@@ -74,6 +76,7 @@ ARMS = {
     'IHB': ('IBRL hard, E1 query budget', 'hard', EXEC_CFG, ['--bootstrap', 'hard']),
     'ISB': ('IBRL soft T=0.2, E1 query budget', 'soft', EXEC_CFG, ['--temperature', '0.2', '--bootstrap', 'soft']),
     'E1': ('EMA linear p0=0.6', 'ema', EXEC_CFG, ['--ema-form', 'linear', '--p0', '0.6'] + EMA),
+    'BC': ('Live Q-filter BC [1:1]', 'learner', IMITATE_CFG, ['--imitate']),
     # roadmap_ibrl_compare_harder.md C4: who executes is decided once per segment (1, 10, mix 1-10).
     # K1 arms take the new code path with segment 1 (must equal E1 / IS exactly; smoke check only).
     'E1K1': ('E1, segment 1 (code check)', 'ema', EXEC_CFG,
@@ -117,10 +120,17 @@ BATCHES = {
     # roadmap_ibrl_compare_harder.md C1: FetchPickAndPlace, SPReD-E teacher snapshot near 50% (A0: one seed).
     'pickandplace_medium': {1: ['E1', 'IH', 'IS'],
                             2: ['A0']},          # learner only, one seed (--seeds 0), the full 1M
+    'slide_medium': {1: ['E1', 'BC', 'R50', 'JSC', 'IS']},
 }
-STEPS = {'medium': 500000, 'weak': 500000, 'pickandplace_medium': 1000000}
+STEPS = {'medium': 500000, 'weak': 500000, 'pickandplace_medium': 1000000, 'slide_medium': 1000000}
 # Phases on another task: their configs replace EXEC_CFG / IMITATE_CFG.
-PHASE_CONFIG = {'pickandplace_medium': {EXEC_CFG: 'configs/exp2/serial-pickandplace.yaml'}}
+PHASE_CONFIG = {
+    'pickandplace_medium': {EXEC_CFG: 'configs/exp2/serial-pickandplace.yaml'},
+    'slide_medium': {
+        EXEC_CFG: 'configs/exp2/serial-slide.yaml',
+        IMITATE_CFG: 'configs/exp2/serial-slide-imitate-eq.yaml',
+    },
+}
 DEFAULT_SEEDS = (0, 1, 2, 3, 4)
 MAX_ALLOWED_CONCURRENT = 8
 TAIPEI_TZ = timezone(timedelta(hours=8))

@@ -1,0 +1,262 @@
+{
+  "jsrl_curriculum": {
+    "label": "JSRL-Curriculum (training returns)",
+    "per_seed": {
+      "0": {
+        "average": 0.64375,
+        "final": 0.778125,
+        "teacher_total": 392960.0,
+        "queries": 392960.0,
+        "steps_0.5": 1050112.0,
+        "reached_0.5": true,
+        "teacher_0.5": 392960.0,
+        "steps_0.8": 1950208.0,
+        "reached_0.8": true,
+        "teacher_0.8": 392960.0,
+        "steps_0.9": 5000000.0,
+        "reached_0.9": false,
+        "teacher_0.9": 392960.0
+      },
+      "1": {
+        "average": 0.666171875,
+        "final": 0.778125,
+        "teacher_total": 469760.0,
+        "queries": 469760.0,
+        "steps_0.5": 1100032.0,
+        "reached_0.5": true,
+        "teacher_0.5": 469760.0,
+        "steps_0.8": 1550080.0,
+        "reached_0.8": true,
+        "teacher_0.8": 469760.0,
+        "steps_0.9": 5000000.0,
+        "reached_0.9": false,
+        "teacher_0.9": 469760.0
+      },
+      "2": {
+        "average": 0.607421875,
+        "final": 0.7609375,
+        "teacher_total": 766720.0,
+        "queries": 766720.0,
+        "steps_0.5": 1300224.0,
+        "reached_0.5": true,
+        "teacher_0.5": 766720.0,
+        "steps_0.8": 2000128.0,
+        "reached_0.8": true,
+        "teacher_0.8": 766720.0,
+        "steps_0.9": 5000000.0,
+        "reached_0.9": false,
+        "teacher_0.9": 766720.0
+      },
+      "3": {
+        "average": 0.610859375,
+        "final": 0.7515625,
+        "teacher_total": 536320.0,
+        "queries": 536320.0,
+        "steps_0.5": 1100032.0,
+        "reached_0.5": true,
+        "teacher_0.5": 536320.0,
+        "steps_0.8": 5000000.0,
+        "reached_0.8": false,
+        "teacher_0.8": 536320.0,
+        "steps_0.9": 5000000.0,
+        "reached_0.9": false,
+        "teacher_0.9": 536320.0
+      }
+    }
+  },
+  "ibrl_soft": {
+    "label": "IBRL (soft, T=0.2)",
+    "per_seed": {
+      "0": {
+        "average": 0.876484375,
+        "final": 0.9546875,
+        "teacher_total": 3185801.0,
+        "queries": 5000192.0,
+        "steps_0.5": 450048.0,
+        "reached_0.5": true,
+        "teacher_0.5": 265276.0,
+        "steps_0.8": 600064.0,
+        "reached_0.8": true,
+        "teacher_0.8": 371646.0,
+        "steps_0.9": 800000.0,
+        "reached_0.9": true,
+        "teacher_0.9": 513541.0
+      },
+      "1": {
+        "average": 0.893828125,
+        "final": 0.9546875,
+        "teacher_total": 3169418.0,
+        "queries": 5000192.0,
+        "steps_0.5": 400128.0,
+        "reached_0.5": true,
+        "teacher_0.5": 229529.0,
+        "steps_0.8": 550144.0,
+        "reached_0.8": true,
+        "teacher_0.8": 334683.0,
+        "steps_0.9": 700160.0,
+        "reached_0.9": true,
+        "teacher_0.9": 438478.0
+      },
+      "2": {
+        "average": 0.874296875,
+        "final": 0.9546875,
+        "teacher_total": 3184131.0,
+        "queries": 5000192.0,
+        "steps_0.5": 450048.0,
+        "reached_0.5": true,
+        "teacher_0.5": 263233.0,
+        "steps_0.8": 550144.0,
+        "reached_0.8": true,
+        "teacher_0.8": 332753.0,
+        "steps_0.9": 700160.0,
+        "reached_0.9": true,
+        "teacher_0.9": 437521.0
+      },
+      "3": {
+        "average": 0.866015625,
+        "final": 0.9484375,
+        "teacher_total": 3214000.0,
+        "queries": 5000192.0,
+        "steps_0.5": 500224.0,
+        "reached_0.5": true,
+        "teacher_0.5": 296121.0,
+        "steps_0.8": 650240.0,
+        "reached_0.8": true,
+        "teacher_0.8": 401451.0,
+        "steps_0.9": 750080.0,
+        "reached_0.9": true,
+        "teacher_0.9": 471171.0
+      }
+    }
+  },
+  "e1": {
+    "label": "EMA linear (ours)",
+    "per_seed": {
+      "0": {
+        "average": 0.57703125,
+        "final": 0.7828125,
+        "teacher_total": 1607741.0,
+        "queries": 1607741.0,
+        "steps_0.5": 1350144.0,
+        "reached_0.5": true,
+        "teacher_0.5": 607462.0,
+        "steps_0.8": 4700160.0,
+        "reached_0.8": true,
+        "teacher_0.8": 1528304.0,
+        "steps_0.9": 5000000.0,
+        "reached_0.9": false,
+        "teacher_0.9": 1607741.0
+      },
+      "1": {
+        "average": 0.631328125,
+        "final": 0.8375,
+        "teacher_total": 1524249.0,
+        "queries": 1524249.0,
+        "steps_0.5": 1000192.0,
+        "reached_0.5": true,
+        "teacher_0.5": 443944.0,
+        "steps_0.8": 3950080.0,
+        "reached_0.8": true,
+        "teacher_0.8": 1260957.0,
+        "steps_0.9": 5000000.0,
+        "reached_0.9": false,
+        "teacher_0.9": 1524249.0
+      },
+      "2": {
+        "average": 0.614140625,
+        "final": 0.821875,
+        "teacher_total": 1572720.0,
+        "queries": 1572720.0,
+        "steps_0.5": 1200128.0,
+        "reached_0.5": true,
+        "teacher_0.5": 540781.0,
+        "steps_0.8": 3850240.0,
+        "reached_0.8": true,
+        "teacher_0.8": 1280144.0,
+        "steps_0.9": 5000000.0,
+        "reached_0.9": false,
+        "teacher_0.9": 1572720.0
+      },
+      "3": {
+        "average": 0.624296875,
+        "final": 0.79375,
+        "teacher_total": 1535951.0,
+        "queries": 1535951.0,
+        "steps_0.5": 950016.0,
+        "reached_0.5": true,
+        "teacher_0.5": 421083.0,
+        "steps_0.8": 5000000.0,
+        "reached_0.8": false,
+        "teacher_0.8": 1535951.0,
+        "steps_0.9": 5000000.0,
+        "reached_0.9": false,
+        "teacher_0.9": 1535951.0
+      }
+    }
+  },
+  "lqbc": {
+    "label": "Live Q-filter BC",
+    "per_seed": {
+      "0": {
+        "average": 0.6075,
+        "final": 0.8375,
+        "teacher_total": 0.0,
+        "queries": 5000192.0,
+        "steps_0.5": 2000128.0,
+        "reached_0.5": true,
+        "teacher_0.5": 0.0,
+        "steps_0.8": 2350080.0,
+        "reached_0.8": true,
+        "teacher_0.8": 0.0,
+        "steps_0.9": 3300096.0,
+        "reached_0.9": true,
+        "teacher_0.9": 0.0
+      },
+      "1": {
+        "average": 0.58078125,
+        "final": 0.8546875,
+        "teacher_total": 0.0,
+        "queries": 5000192.0,
+        "steps_0.5": 2050048.0,
+        "reached_0.5": true,
+        "teacher_0.5": 0.0,
+        "steps_0.8": 2750208.0,
+        "reached_0.8": true,
+        "teacher_0.8": 0.0,
+        "steps_0.9": 5000000.0,
+        "reached_0.9": false,
+        "teacher_0.9": 0.0
+      },
+      "2": {
+        "average": 0.55078125,
+        "final": 0.85625,
+        "teacher_total": 0.0,
+        "queries": 5000192.0,
+        "steps_0.5": 2300160.0,
+        "reached_0.5": true,
+        "teacher_0.5": 0.0,
+        "steps_0.8": 3250176.0,
+        "reached_0.8": true,
+        "teacher_0.8": 0.0,
+        "steps_0.9": 5000000.0,
+        "reached_0.9": false,
+        "teacher_0.9": 0.0
+      },
+      "3": {
+        "average": 0.563671875,
+        "final": 0.8203125,
+        "teacher_total": 0.0,
+        "queries": 5000192.0,
+        "steps_0.5": 1950208.0,
+        "reached_0.5": true,
+        "teacher_0.5": 0.0,
+        "steps_0.8": 3700224.0,
+        "reached_0.8": true,
+        "teacher_0.8": 0.0,
+        "steps_0.9": 5000000.0,
+        "reached_0.9": false,
+        "teacher_0.9": 0.0
+      }
+    }
+  }
+}

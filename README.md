@@ -8,6 +8,9 @@ It compares five methods under one pre-registered, fair protocol: SPReD-E, RLPD,
 The authors' original code is in [`third_party/spred_author/`](third_party/spred_author/NOTE.md).
 `SPReD.py` stays at the root because training imports it.
 
+JSRL-Random and JSRL-Curriculum (training returns) are available for the live-teacher
+Fetch and StackCube comparisons. See [implementation, fairness protocol, validation and run commands](docs/jsrl_baseline.md).
+
 ## Result (5 seeds × 1M environment steps)
 
 ![FetchPush, 5 methods, 5 seeds](results/exp0/fig_fetchpush_styled.png)

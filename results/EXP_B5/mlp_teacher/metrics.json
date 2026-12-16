@@ -1,0 +1,78 @@
+{
+  "mlp200": {
+    "0": {
+      "status": "completed",
+      "last_step": 1000192,
+      "completed": true,
+      "AUC": 0.8393429487179487,
+      "AUC_deployed": 0.8770032051282052,
+      "SR100K": 0.3203125,
+      "SR300K": 0.8359375,
+      "SR1M": 0.96875,
+      "S50": 150016,
+      "S80": 250112,
+      "last3": 0.9661458333333334,
+      "F512": 0.96875,
+      "teacher_frac_first": 0.48477359693877553,
+      "teacher_frac_last": 0.48349808673469385,
+      "teacher_exec_M": 0.487244,
+      "teacher_queries_M": 1.000192
+    }
+  },
+  "b2_w256": {
+    "0": {
+      "status": "completed",
+      "last_step": 1000192,
+      "completed": true,
+      "AUC": 0.8599759615384616,
+      "AUC_deployed": 0.8886217948717948,
+      "SR100K": 0.296875,
+      "SR300K": 0.8828125,
+      "SR1M": 0.9765625,
+      "S50": 175104,
+      "S80": 225024,
+      "last3": 0.9791666666666666,
+      "F512": 0.982421875,
+      "teacher_frac_first": 0.48417570153061223,
+      "teacher_frac_last": 0.48863998724489793,
+      "teacher_exec_M": null,
+      "teacher_queries_M": null
+    },
+    "1": {
+      "status": "completed",
+      "last_step": 1000192,
+      "completed": true,
+      "AUC": 0.8409455128205128,
+      "AUC_deployed": 0.8888221153846154,
+      "SR100K": 0.375,
+      "SR300K": 0.84375,
+      "SR1M": 0.984375,
+      "S50": 150016,
+      "S80": 275200,
+      "last3": 0.9739583333333334,
+      "F512": 0.98828125,
+      "teacher_frac_first": 0.48939732142857145,
+      "teacher_frac_last": 0.492984693877551,
+      "teacher_exec_M": null,
+      "teacher_queries_M": null
+    },
+    "2": {
+      "status": "completed",
+      "last_step": 1000192,
+      "completed": true,
+      "AUC": 0.8359375,
+      "AUC_deployed": 0.8946314102564102,
+      "SR100K": 0.203125,
+      "SR300K": 0.8515625,
+      "SR1M": 0.953125,
+      "S50": 175104,
+      "S80": 225024,
+      "last3": 0.9609375,
+      "F512": 0.9453125,
+      "teacher_frac_first": 0.4870455994897959,
+      "teacher_frac_last": 0.48832110969387754,
+      "teacher_exec_M": null,
+      "teacher_queries_M": null
+    }
+  }
+}

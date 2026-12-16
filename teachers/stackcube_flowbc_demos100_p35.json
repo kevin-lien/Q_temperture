@@ -1,0 +1,26 @@
+{
+  "kind": "flow",
+  "demos": "/tmp2/kevinlien/Q_temperture/artifacts/maniskill-stackcube/demos/stackcube_rl_demos100.pt",
+  "rows": 4899,
+  "recipe": {
+    "kind": "flow",
+    "steps": 100000,
+    "batch_size": 256,
+    "lr": 0.0001,
+    "weight_decay": 1e-06,
+    "ema": 0.999,
+    "seed": 0,
+    "save_every": 2500
+  },
+  "train_step": 100000,
+  "uses": "EMA weights",
+  "selected_checkpoint": "ckpt_s100000.pt",
+  "step_mode_success": 0.3515625,
+  "chunk_mode_success": 0.1328125,
+  "eval_seed": 20000,
+  "selection": [
+    0.3,
+    0.5
+  ],
+  "source_dir": "/home/kevinlien/Q_temperture/runs/tmp2/EXP_B4/teacher_d100/flow"
+}

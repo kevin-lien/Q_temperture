@@ -1,0 +1,5944 @@
+{
+  "progress_model": "/home/kevinlien/Q_temperture/teachers/stackcube_progress_demos200.pt",
+  "k": 5,
+  "g": 0.294636994600296,
+  "rollouts": [
+    {
+      "path": "/tmp2/kevinlien/Q_temperture/artifacts/exp_x1-psbc/teacher_rollouts/det.pt",
+      "episodes": 1024,
+      "success_rate": 0.478515625,
+      "action_noise": 0.0
+    },
+    {
+      "path": "/tmp2/kevinlien/Q_temperture/artifacts/exp_x1-psbc/teacher_rollouts/noise03.pt",
+      "episodes": 1024,
+      "success_rate": 0.0,
+      "action_noise": 0.3
+    }
+  ],
+  "G1": {
+    "val_spearman_median": 1.0,
+    "val_spearman_min": 0.956043956043956,
+    "pass": true
+  },
+  "G2": {
+    "auroc_p_end": 0.8991458381105251,
+    "p_end_success_mean": 0.9946266412734985,
+    "p_end_failure_mean": 0.6059844493865967,
+    "pass": true
+  },
+  "G3": {
+    "events": 655,
+    "fraction_drop_ge_0.2": 0.8427480916030534,
+    "median_drop": 0.421325147151947,
+    "pass": true,
+    "enough_events": true
+  },
+  "G4": {
+    "mean_w_success": 0.257646577169965,
+    "mean_w_failure": 0.26897863202443667,
+    "pass": false
+  },
+  "preview": {
+    "accept_rate_deterministic": 0.6940811820652174,
+    "accepted_rows_from_failed_episodes": 0.468465161803389
+  },
+  "all_pass": false,
+  "drop_events": [
+    {
+      "episode": 7,
+      "t_lift": 6,
+      "t_fall": 14,
+      "p_before": 0.8311949372291565,
+      "p_after": 0.6737350225448608,
+      "drop": 0.15745991468429565,
+      "source": "det.pt"
+    },
+    {
+      "episode": 19,
+      "t_lift": 7,
+      "t_fall": 12,
+      "p_before": 0.5364287495613098,
+      "p_after": 0.12633511424064636,
+      "drop": 0.41009363532066345,
+      "source": "det.pt"
+    },
+    {
+      "episode": 20,
+      "t_lift": 6,
+      "t_fall": 15,
+      "p_before": 0.9201359748840332,
+      "p_after": 0.4714413285255432,
+      "drop": 0.44869464635849,
+      "source": "det.pt"
+    },
+    {
+      "episode": 22,
+      "t_lift": 6,
+      "t_fall": 27,
+      "p_before": 0.8382138013839722,
+      "p_after": 0.24847248196601868,
+      "drop": 0.5897413194179535,
+      "source": "det.pt"
+    },
+    {
+      "episode": 34,
+      "t_lift": 11,
+      "t_fall": 23,
+      "p_before": 0.9018040299415588,
+      "p_after": 0.8835440874099731,
+      "drop": 0.018259942531585693,
+      "source": "det.pt"
+    },
+    {
+      "episode": 37,
+      "t_lift": 7,
+      "t_fall": 14,
+      "p_before": 0.9808868169784546,
+      "p_after": 0.7996962070465088,
+      "drop": 0.1811906099319458,
+      "source": "det.pt"
+    },
+    {
+      "episode": 41,
+      "t_lift": 8,
+      "t_fall": 19,
+      "p_before": 0.960069477558136,
+      "p_after": 0.3096729815006256,
+      "drop": 0.6503964960575104,
+      "source": "det.pt"
+    },
+    {
+      "episode": 44,
+      "t_lift": 7,
+      "t_fall": 14,
+      "p_before": 0.9824292659759521,
+      "p_after": 0.8591175079345703,
+      "drop": 0.12331175804138184,
+      "source": "det.pt"
+    },
+    {
+      "episode": 45,
+      "t_lift": 7,
+      "t_fall": 30,
+      "p_before": 0.7102039456367493,
+      "p_after": 0.2095860093832016,
+      "drop": 0.5006179362535477,
+      "source": "det.pt"
+    },
+    {
+      "episode": 48,
+      "t_lift": 7,
+      "t_fall": 13,
+      "p_before": 0.7639608383178711,
+      "p_after": 0.19575093686580658,
+      "drop": 0.5682099014520645,
+      "source": "det.pt"
+    },
+    {
+      "episode": 50,
+      "t_lift": 8,
+      "t_fall": 14,
+      "p_before": 0.6141029000282288,
+      "p_after": 0.21622125804424286,
+      "drop": 0.3978816419839859,
+      "source": "det.pt"
+    },
+    {
+      "episode": 53,
+      "t_lift": 7,
+      "t_fall": 19,
+      "p_before": 0.7003206014633179,
+      "p_after": 0.6935595870018005,
+      "drop": 0.006761014461517334,
+      "source": "det.pt"
+    },
+    {
+      "episode": 56,
+      "t_lift": 7,
+      "t_fall": 13,
+      "p_before": 0.7227356433868408,
+      "p_after": 0.47054463624954224,
+      "drop": 0.2521910071372986,
+      "source": "det.pt"
+    },
+    {
+      "episode": 60,
+      "t_lift": 9,
+      "t_fall": 24,
+      "p_before": 0.9916937947273254,
+      "p_after": 0.3121689558029175,
+      "drop": 0.679524838924408,
+      "source": "det.pt"
+    },
+    {
+      "episode": 61,
+      "t_lift": 7,
+      "t_fall": 13,
+      "p_before": 0.7761370539665222,
+      "p_after": 0.4357661306858063,
+      "drop": 0.34037092328071594,
+      "source": "det.pt"
+    },
+    {
+      "episode": 65,
+      "t_lift": 7,
+      "t_fall": 33,
+      "p_before": 0.8596675992012024,
+      "p_after": 0.058848004788160324,
+      "drop": 0.8008195944130421,
+      "source": "det.pt"
+    },
+    {
+      "episode": 74,
+      "t_lift": 7,
+      "t_fall": 14,
+      "p_before": 0.7329527139663696,
+      "p_after": 0.39745789766311646,
+      "drop": 0.3354948163032532,
+      "source": "det.pt"
+    },
+    {
+      "episode": 75,
+      "t_lift": 6,
+      "t_fall": 11,
+      "p_before": 0.6154236197471619,
+      "p_after": 0.32169967889785767,
+      "drop": 0.2937239408493042,
+      "source": "det.pt"
+    },
+    {
+      "episode": 81,
+      "t_lift": 7,
+      "t_fall": 15,
+      "p_before": 0.783591628074646,
+      "p_after": 0.32221755385398865,
+      "drop": 0.46137407422065735,
+      "source": "det.pt"
+    },
+    {
+      "episode": 85,
+      "t_lift": 7,
+      "t_fall": 39,
+      "p_before": 0.9816591143608093,
+      "p_after": 0.7029159069061279,
+      "drop": 0.2787432074546814,
+      "source": "det.pt"
+    },
+    {
+      "episode": 86,
+      "t_lift": 8,
+      "t_fall": 29,
+      "p_before": 0.9708969593048096,
+      "p_after": 0.5048093199729919,
+      "drop": 0.4660876393318176,
+      "source": "det.pt"
+    },
+    {
+      "episode": 87,
+      "t_lift": 10,
+      "t_fall": 23,
+      "p_before": 0.9474988579750061,
+      "p_after": 0.5056886672973633,
+      "drop": 0.4418101906776428,
+      "source": "det.pt"
+    },
+    {
+      "episode": 92,
+      "t_lift": 6,
+      "t_fall": 12,
+      "p_before": 0.7045275568962097,
+      "p_after": 0.10471667349338531,
+      "drop": 0.5998108834028244,
+      "source": "det.pt"
+    },
+    {
+      "episode": 93,
+      "t_lift": 7,
+      "t_fall": 14,
+      "p_before": 0.8061698079109192,
+      "p_after": 0.7392608523368835,
+      "drop": 0.06690895557403564,
+      "source": "det.pt"
+    },
+    {
+      "episode": 94,
+      "t_lift": 6,
+      "t_fall": 19,
+      "p_before": 0.8730394244194031,
+      "p_after": 0.5970179438591003,
+      "drop": 0.27602148056030273,
+      "source": "det.pt"
+    },
+    {
+      "episode": 96,
+      "t_lift": 6,
+      "t_fall": 15,
+      "p_before": 0.7586556077003479,
+      "p_after": 0.5861632227897644,
+      "drop": 0.1724923849105835,
+      "source": "det.pt"
+    },
+    {
+      "episode": 98,
+      "t_lift": 15,
+      "t_fall": 32,
+      "p_before": 0.6670780181884766,
+      "p_after": 0.2501896321773529,
+      "drop": 0.41688838601112366,
+      "source": "det.pt"
+    },
+    {
+      "episode": 102,
+      "t_lift": 10,
+      "t_fall": 19,
+      "p_before": 0.9061899185180664,
+      "p_after": 0.8037363886833191,
+      "drop": 0.10245352983474731,
+      "source": "det.pt"
+    },
+    {
+      "episode": 105,
+      "t_lift": 6,
+      "t_fall": 15,
+      "p_before": 0.8831906914710999,
+      "p_after": 0.6092659831047058,
+      "drop": 0.27392470836639404,
+      "source": "det.pt"
+    },
+    {
+      "episode": 109,
+      "t_lift": 6,
+      "t_fall": 49,
+      "p_before": 0.8292495608329773,
+      "p_after": 0.3420773446559906,
+      "drop": 0.4871722161769867,
+      "source": "det.pt"
+    },
+    {
+      "episode": 118,
+      "t_lift": 6,
+      "t_fall": 19,
+      "p_before": 0.9769948720932007,
+      "p_after": 0.6080037355422974,
+      "drop": 0.3689911365509033,
+      "source": "det.pt"
+    },
+    {
+      "episode": 122,
+      "t_lift": 7,
+      "t_fall": 14,
+      "p_before": 0.6855632662773132,
+      "p_after": 0.4518392086029053,
+      "drop": 0.23372405767440796,
+      "source": "det.pt"
+    },
+    {
+      "episode": 125,
+      "t_lift": 6,
+      "t_fall": 11,
+      "p_before": 0.7896338701248169,
+      "p_after": 0.478672057390213,
+      "drop": 0.3109618127346039,
+      "source": "det.pt"
+    },
+    {
+      "episode": 135,
+      "t_lift": 6,
+      "t_fall": 15,
+      "p_before": 0.7615100145339966,
+      "p_after": 0.24359695613384247,
+      "drop": 0.5179130584001541,
+      "source": "det.pt"
+    },
+    {
+      "episode": 137,
+      "t_lift": 7,
+      "t_fall": 16,
+      "p_before": 0.9603604078292847,
+      "p_after": 0.875694990158081,
+      "drop": 0.08466541767120361,
+      "source": "det.pt"
+    },
+    {
+      "episode": 139,
+      "t_lift": 18,
+      "t_fall": 24,
+      "p_before": 0.6534428596496582,
+      "p_after": 0.20428457856178284,
+      "drop": 0.44915828108787537,
+      "source": "det.pt"
+    },
+    {
+      "episode": 140,
+      "t_lift": 6,
+      "t_fall": 18,
+      "p_before": 0.7266142964363098,
+      "p_after": 0.21246789395809174,
+      "drop": 0.5141464024782181,
+      "source": "det.pt"
+    },
+    {
+      "episode": 143,
+      "t_lift": 7,
+      "t_fall": 19,
+      "p_before": 0.9370917081832886,
+      "p_after": 0.4517739713191986,
+      "drop": 0.48531773686408997,
+      "source": "det.pt"
+    },
+    {
+      "episode": 144,
+      "t_lift": 6,
+      "t_fall": 13,
+      "p_before": 0.935080885887146,
+      "p_after": 0.8573323488235474,
+      "drop": 0.07774853706359863,
+      "source": "det.pt"
+    },
+    {
+      "episode": 145,
+      "t_lift": 6,
+      "t_fall": 11,
+      "p_before": 0.6886961460113525,
+      "p_after": 0.48151618242263794,
+      "drop": 0.2071799635887146,
+      "source": "det.pt"
+    },
+    {
+      "episode": 148,
+      "t_lift": 7,
+      "t_fall": 27,
+      "p_before": 0.9953937530517578,
+      "p_after": 0.9127144813537598,
+      "drop": 0.08267927169799805,
+      "source": "det.pt"
+    },
+    {
+      "episode": 151,
+      "t_lift": 10,
+      "t_fall": 22,
+      "p_before": 0.5716156363487244,
+      "p_after": 0.3478598892688751,
+      "drop": 0.22375574707984924,
+      "source": "det.pt"
+    },
+    {
+      "episode": 155,
+      "t_lift": 6,
+      "t_fall": 15,
+      "p_before": 0.7948440909385681,
+      "p_after": 0.18492653965950012,
+      "drop": 0.609917551279068,
+      "source": "det.pt"
+    },
+    {
+      "episode": 156,
+      "t_lift": 7,
+      "t_fall": 20,
+      "p_before": 0.9163252115249634,
+      "p_after": 0.33023956418037415,
+      "drop": 0.5860856473445892,
+      "source": "det.pt"
+    },
+    {
+      "episode": 157,
+      "t_lift": 7,
+      "t_fall": 15,
+      "p_before": 0.7280958890914917,
+      "p_after": 0.25255706906318665,
+      "drop": 0.47553882002830505,
+      "source": "det.pt"
+    },
+    {
+      "episode": 164,
+      "t_lift": 8,
+      "t_fall": 16,
+      "p_before": 0.9600012302398682,
+      "p_after": 0.6031295657157898,
+      "drop": 0.35687166452407837,
+      "source": "det.pt"
+    },
+    {
+      "episode": 168,
+      "t_lift": 6,
+      "t_fall": 17,
+      "p_before": 0.8922134041786194,
+      "p_after": 0.5309013724327087,
+      "drop": 0.36131203174591064,
+      "source": "det.pt"
+    },
+    {
+      "episode": 172,
+      "t_lift": 6,
+      "t_fall": 11,
+      "p_before": 0.6049175262451172,
+      "p_after": 0.09714799374341965,
+      "drop": 0.5077695325016975,
+      "source": "det.pt"
+    },
+    {
+      "episode": 173,
+      "t_lift": 6,
+      "t_fall": 27,
+      "p_before": 0.5519535541534424,
+      "p_after": 0.35519370436668396,
+      "drop": 0.19675984978675842,
+      "source": "det.pt"
+    },
+    {
+      "episode": 178,
+      "t_lift": 12,
+      "t_fall": 48,
+      "p_before": 0.7021787166595459,
+      "p_after": 0.8023491501808167,
+      "drop": -0.10017043352127075,
+      "source": "det.pt"
+    },
+    {
+      "episode": 180,
+      "t_lift": 7,
+      "t_fall": 18,
+      "p_before": 0.9522129893302917,
+      "p_after": 0.1662352979183197,
+      "drop": 0.785977691411972,
+      "source": "det.pt"
+    },
+    {
+      "episode": 195,
+      "t_lift": 9,
+      "t_fall": 28,
+      "p_before": 0.793572723865509,
+      "p_after": 0.5573706030845642,
+      "drop": 0.23620212078094482,
+      "source": "det.pt"
+    },
+    {
+      "episode": 196,
+      "t_lift": 6,
+      "t_fall": 14,
+      "p_before": 0.8679089546203613,
+      "p_after": 0.5725430846214294,
+      "drop": 0.2953658699989319,
+      "source": "det.pt"
+    },
+    {
+      "episode": 197,
+      "t_lift": 6,
+      "t_fall": 16,
+      "p_before": 0.6618874669075012,
+      "p_after": 0.11896783858537674,
+      "drop": 0.5429196283221245,
+      "source": "det.pt"
+    },
+    {
+      "episode": 201,
+      "t_lift": 9,
+      "t_fall": 14,
+      "p_before": 0.39533257484436035,
+      "p_after": 0.22365474700927734,
+      "drop": 0.171677827835083,
+      "source": "det.pt"
+    },
+    {
+      "episode": 212,
+      "t_lift": 9,
+      "t_fall": 14,
+      "p_before": 0.9191431999206543,
+      "p_after": 0.41192004084587097,
+      "drop": 0.5072231590747833,
+      "source": "det.pt"
+    },
+    {
+      "episode": 213,
+      "t_lift": 8,
+      "t_fall": 20,
+      "p_before": 0.8780079483985901,
+      "p_after": 0.19990664720535278,
+      "drop": 0.6781013011932373,
+      "source": "det.pt"
+    },
+    {
+      "episode": 215,
+      "t_lift": 8,
+      "t_fall": 17,
+      "p_before": 0.7877220511436462,
+      "p_after": 0.7567832469940186,
+      "drop": 0.030938804149627686,
+      "source": "det.pt"
+    },
+    {
+      "episode": 216,
+      "t_lift": 8,
+      "t_fall": 13,
+      "p_before": 0.6088467836380005,
+      "p_after": 0.41793012619018555,
+      "drop": 0.19091665744781494,
+      "source": "det.pt"
+    },
+    {
+      "episode": 217,
+      "t_lift": 6,
+      "t_fall": 36,
+      "p_before": 0.9990103244781494,
+      "p_after": 0.00039510373608209193,
+      "drop": 0.9986152207420673,
+      "source": "det.pt"
+    },
+    {
+      "episode": 219,
+      "t_lift": 6,
+      "t_fall": 16,
+      "p_before": 0.9292561411857605,
+      "p_after": 0.6011366844177246,
+      "drop": 0.3281194567680359,
+      "source": "det.pt"
+    },
+    {
+      "episode": 222,
+      "t_lift": 39,
+      "t_fall": 46,
+      "p_before": 0.702577531337738,
+      "p_after": 0.18869756162166595,
+      "drop": 0.5138799697160721,
+      "source": "det.pt"
+    },
+    {
+      "episode": 229,
+      "t_lift": 7,
+      "t_fall": 14,
+      "p_before": 0.9670419096946716,
+      "p_after": 0.6889763474464417,
+      "drop": 0.27806556224823,
+      "source": "det.pt"
+    },
+    {
+      "episode": 230,
+      "t_lift": 8,
+      "t_fall": 16,
+      "p_before": 0.8777848482131958,
+      "p_after": 0.3954133093357086,
+      "drop": 0.4823715388774872,
+      "source": "det.pt"
+    },
+    {
+      "episode": 232,
+      "t_lift": 9,
+      "t_fall": 21,
+      "p_before": 0.8341876864433289,
+      "p_after": 0.27188238501548767,
+      "drop": 0.5623053014278412,
+      "source": "det.pt"
+    },
+    {
+      "episode": 236,
+      "t_lift": 7,
+      "t_fall": 15,
+      "p_before": 0.9429619908332825,
+      "p_after": 0.45194295048713684,
+      "drop": 0.49101904034614563,
+      "source": "det.pt"
+    },
+    {
+      "episode": 245,
+      "t_lift": 8,
+      "t_fall": 20,
+      "p_before": 0.7015587091445923,
+      "p_after": 0.48245975375175476,
+      "drop": 0.21909895539283752,
+      "source": "det.pt"
+    },
+    {
+      "episode": 248,
+      "t_lift": 6,
+      "t_fall": 21,
+      "p_before": 0.8864218592643738,
+      "p_after": 0.08004561811685562,
+      "drop": 0.8063762411475182,
+      "source": "det.pt"
+    },
+    {
+      "episode": 250,
+      "t_lift": 7,
+      "t_fall": 26,
+      "p_before": 0.9797220826148987,
+      "p_after": 0.7893320322036743,
+      "drop": 0.19039005041122437,
+      "source": "det.pt"
+    },
+    {
+      "episode": 254,
+      "t_lift": 9,
+      "t_fall": 37,
+      "p_before": 0.9942439198493958,
+      "p_after": 0.5695562362670898,
+      "drop": 0.4246876835823059,
+      "source": "det.pt"
+    },
+    {
+      "episode": 260,
+      "t_lift": 7,
+      "t_fall": 13,
+      "p_before": 0.6368956565856934,
+      "p_after": 0.13684265315532684,
+      "drop": 0.5000530034303665,
+      "source": "det.pt"
+    },
+    {
+      "episode": 268,
+      "t_lift": 7,
+      "t_fall": 40,
+      "p_before": 0.9976748824119568,
+      "p_after": 0.14452175796031952,
+      "drop": 0.8531531244516373,
+      "source": "det.pt"
+    },
+    {
+      "episode": 271,
+      "t_lift": 8,
+      "t_fall": 28,
+      "p_before": 0.9101317524909973,
+      "p_after": 0.7442836761474609,
+      "drop": 0.16584807634353638,
+      "source": "det.pt"
+    },
+    {
+      "episode": 275,
+      "t_lift": 7,
+      "t_fall": 18,
+      "p_before": 0.8232210874557495,
+      "p_after": 0.5844080448150635,
+      "drop": 0.23881304264068604,
+      "source": "det.pt"
+    },
+    {
+      "episode": 281,
+      "t_lift": 7,
+      "t_fall": 46,
+      "p_before": 0.9384698867797852,
+      "p_after": 0.2520076334476471,
+      "drop": 0.6864622533321381,
+      "source": "det.pt"
+    },
+    {
+      "episode": 283,
+      "t_lift": 7,
+      "t_fall": 15,
+      "p_before": 0.6605613827705383,
+      "p_after": 0.08633781224489212,
+      "drop": 0.5742235705256462,
+      "source": "det.pt"
+    },
+    {
+      "episode": 286,
+      "t_lift": 7,
+      "t_fall": 13,
+      "p_before": 0.5519359707832336,
+      "p_after": 0.46425342559814453,
+      "drop": 0.08768254518508911,
+      "source": "det.pt"
+    },
+    {
+      "episode": 293,
+      "t_lift": 7,
+      "t_fall": 14,
+      "p_before": 0.9747053980827332,
+      "p_after": 0.6943686604499817,
+      "drop": 0.28033673763275146,
+      "source": "det.pt"
+    },
+    {
+      "episode": 295,
+      "t_lift": 7,
+      "t_fall": 18,
+      "p_before": 0.8195691108703613,
+      "p_after": 0.31763479113578796,
+      "drop": 0.5019343197345734,
+      "source": "det.pt"
+    },
+    {
+      "episode": 300,
+      "t_lift": 6,
+      "t_fall": 13,
+      "p_before": 0.9821134209632874,
+      "p_after": 0.7797245979309082,
+      "drop": 0.20238882303237915,
+      "source": "det.pt"
+    },
+    {
+      "episode": 309,
+      "t_lift": 7,
+      "t_fall": 20,
+      "p_before": 0.8063413500785828,
+      "p_after": 0.785237729549408,
+      "drop": 0.021103620529174805,
+      "source": "det.pt"
+    },
+    {
+      "episode": 311,
+      "t_lift": 9,
+      "t_fall": 24,
+      "p_before": 0.5978614091873169,
+      "p_after": 0.3360678255558014,
+      "drop": 0.2617935836315155,
+      "source": "det.pt"
+    },
+    {
+      "episode": 314,
+      "t_lift": 7,
+      "t_fall": 19,
+      "p_before": 0.8470364212989807,
+      "p_after": 0.17106498777866364,
+      "drop": 0.6759714335203171,
+      "source": "det.pt"
+    },
+    {
+      "episode": 317,
+      "t_lift": 7,
+      "t_fall": 13,
+      "p_before": 0.7616395950317383,
+      "p_after": 0.5538482666015625,
+      "drop": 0.20779132843017578,
+      "source": "det.pt"
+    },
+    {
+      "episode": 318,
+      "t_lift": 7,
+      "t_fall": 16,
+      "p_before": 0.5309469103813171,
+      "p_after": 0.09096439182758331,
+      "drop": 0.4399825185537338,
+      "source": "det.pt"
+    },
+    {
+      "episode": 328,
+      "t_lift": 7,
+      "t_fall": 18,
+      "p_before": 0.973027229309082,
+      "p_after": 0.2838994562625885,
+      "drop": 0.6891277730464935,
+      "source": "det.pt"
+    },
+    {
+      "episode": 330,
+      "t_lift": 7,
+      "t_fall": 14,
+      "p_before": 0.7124422788619995,
+      "p_after": 0.3906901478767395,
+      "drop": 0.32175213098526,
+      "source": "det.pt"
+    },
+    {
+      "episode": 337,
+      "t_lift": 7,
+      "t_fall": 16,
+      "p_before": 0.9129066467285156,
+      "p_after": 0.687203586101532,
+      "drop": 0.22570306062698364,
+      "source": "det.pt"
+    },
+    {
+      "episode": 341,
+      "t_lift": 7,
+      "t_fall": 19,
+      "p_before": 0.9677643179893494,
+      "p_after": 0.8245267868041992,
+      "drop": 0.14323753118515015,
+      "source": "det.pt"
+    },
+    {
+      "episode": 343,
+      "t_lift": 10,
+      "t_fall": 25,
+      "p_before": 0.9877265095710754,
+      "p_after": 0.48453548550605774,
+      "drop": 0.5031910240650177,
+      "source": "det.pt"
+    },
+    {
+      "episode": 345,
+      "t_lift": 8,
+      "t_fall": 14,
+      "p_before": 0.809238076210022,
+      "p_after": 0.4076666235923767,
+      "drop": 0.40157145261764526,
+      "source": "det.pt"
+    },
+    {
+      "episode": 349,
+      "t_lift": 8,
+      "t_fall": 17,
+      "p_before": 0.8267278075218201,
+      "p_after": 0.7979385256767273,
+      "drop": 0.028789281845092773,
+      "source": "det.pt"
+    },
+    {
+      "episode": 354,
+      "t_lift": 24,
+      "t_fall": 35,
+      "p_before": 0.895982563495636,
+      "p_after": 0.5416919589042664,
+      "drop": 0.35429060459136963,
+      "source": "det.pt"
+    },
+    {
+      "episode": 356,
+      "t_lift": 9,
+      "t_fall": 36,
+      "p_before": 0.9332746863365173,
+      "p_after": 0.5695862174034119,
+      "drop": 0.36368846893310547,
+      "source": "det.pt"
+    },
+    {
+      "episode": 357,
+      "t_lift": 7,
+      "t_fall": 16,
+      "p_before": 0.9431989789009094,
+      "p_after": 0.6123866438865662,
+      "drop": 0.33081233501434326,
+      "source": "det.pt"
+    },
+    {
+      "episode": 358,
+      "t_lift": 10,
+      "t_fall": 23,
+      "p_before": 0.937166154384613,
+      "p_after": 0.13693124055862427,
+      "drop": 0.8002349138259888,
+      "source": "det.pt"
+    },
+    {
+      "episode": 361,
+      "t_lift": 6,
+      "t_fall": 13,
+      "p_before": 0.8065434098243713,
+      "p_after": 0.6123468279838562,
+      "drop": 0.19419658184051514,
+      "source": "det.pt"
+    },
+    {
+      "episode": 365,
+      "t_lift": 5,
+      "t_fall": 11,
+      "p_before": 0.4649345576763153,
+      "p_after": 0.13788804411888123,
+      "drop": 0.3270465135574341,
+      "source": "det.pt"
+    },
+    {
+      "episode": 366,
+      "t_lift": 7,
+      "t_fall": 26,
+      "p_before": 0.7501324415206909,
+      "p_after": 0.0016417133156210184,
+      "drop": 0.7484907282050699,
+      "source": "det.pt"
+    },
+    {
+      "episode": 376,
+      "t_lift": 6,
+      "t_fall": 8,
+      "p_before": 0.48551154136657715,
+      "p_after": 0.2900014817714691,
+      "drop": 0.19551005959510803,
+      "source": "det.pt"
+    },
+    {
+      "episode": 378,
+      "t_lift": 6,
+      "t_fall": 15,
+      "p_before": 0.7507654428482056,
+      "p_after": 0.4218040704727173,
+      "drop": 0.3289613723754883,
+      "source": "det.pt"
+    },
+    {
+      "episode": 381,
+      "t_lift": 6,
+      "t_fall": 11,
+      "p_before": 0.78099524974823,
+      "p_after": 0.43454062938690186,
+      "drop": 0.3464546203613281,
+      "source": "det.pt"
+    },
+    {
+      "episode": 383,
+      "t_lift": 7,
+      "t_fall": 16,
+      "p_before": 0.9022444486618042,
+      "p_after": 0.7076878547668457,
+      "drop": 0.1945565938949585,
+      "source": "det.pt"
+    },
+    {
+      "episode": 388,
+      "t_lift": 9,
+      "t_fall": 16,
+      "p_before": 0.648722231388092,
+      "p_after": 0.4235841929912567,
+      "drop": 0.22513803839683533,
+      "source": "det.pt"
+    },
+    {
+      "episode": 393,
+      "t_lift": 7,
+      "t_fall": 24,
+      "p_before": 0.9996107220649719,
+      "p_after": 0.3824174404144287,
+      "drop": 0.6171932816505432,
+      "source": "det.pt"
+    },
+    {
+      "episode": 399,
+      "t_lift": 7,
+      "t_fall": 20,
+      "p_before": 0.9859073162078857,
+      "p_after": 0.9133163690567017,
+      "drop": 0.07259094715118408,
+      "source": "det.pt"
+    },
+    {
+      "episode": 401,
+      "t_lift": 6,
+      "t_fall": 14,
+      "p_before": 0.5506932735443115,
+      "p_after": 0.3234388828277588,
+      "drop": 0.22725439071655273,
+      "source": "det.pt"
+    },
+    {
+      "episode": 404,
+      "t_lift": 7,
+      "t_fall": 43,
+      "p_before": 1.0,
+      "p_after": 0.3828660547733307,
+      "drop": 0.6171339452266693,
+      "source": "det.pt"
+    },
+    {
+      "episode": 406,
+      "t_lift": 8,
+      "t_fall": 17,
+      "p_before": 0.7048360109329224,
+      "p_after": 0.2893715798854828,
+      "drop": 0.4154644310474396,
+      "source": "det.pt"
+    },
+    {
+      "episode": 407,
+      "t_lift": 11,
+      "t_fall": 22,
+      "p_before": 0.6302118897438049,
+      "p_after": 0.2595881223678589,
+      "drop": 0.37062376737594604,
+      "source": "det.pt"
+    },
+    {
+      "episode": 411,
+      "t_lift": 6,
+      "t_fall": 49,
+      "p_before": 0.9842368364334106,
+      "p_after": 0.6663768887519836,
+      "drop": 0.317859947681427,
+      "source": "det.pt"
+    },
+    {
+      "episode": 413,
+      "t_lift": 6,
+      "t_fall": 24,
+      "p_before": 0.7385444641113281,
+      "p_after": 0.3953496515750885,
+      "drop": 0.3431948125362396,
+      "source": "det.pt"
+    },
+    {
+      "episode": 419,
+      "t_lift": 8,
+      "t_fall": 18,
+      "p_before": 0.5809667110443115,
+      "p_after": 0.2958420217037201,
+      "drop": 0.28512468934059143,
+      "source": "det.pt"
+    },
+    {
+      "episode": 420,
+      "t_lift": 6,
+      "t_fall": 17,
+      "p_before": 0.893576443195343,
+      "p_after": 0.6498190760612488,
+      "drop": 0.24375736713409424,
+      "source": "det.pt"
+    },
+    {
+      "episode": 423,
+      "t_lift": 7,
+      "t_fall": 21,
+      "p_before": 0.8015090227127075,
+      "p_after": 0.07790613919496536,
+      "drop": 0.7236028835177422,
+      "source": "det.pt"
+    },
+    {
+      "episode": 427,
+      "t_lift": 7,
+      "t_fall": 24,
+      "p_before": 0.7551602125167847,
+      "p_after": 0.49654150009155273,
+      "drop": 0.25861871242523193,
+      "source": "det.pt"
+    },
+    {
+      "episode": 428,
+      "t_lift": 6,
+      "t_fall": 10,
+      "p_before": 0.5682100057601929,
+      "p_after": 0.08499205857515335,
+      "drop": 0.4832179471850395,
+      "source": "det.pt"
+    },
+    {
+      "episode": 436,
+      "t_lift": 7,
+      "t_fall": 14,
+      "p_before": 0.7574124932289124,
+      "p_after": 0.617517352104187,
+      "drop": 0.13989514112472534,
+      "source": "det.pt"
+    },
+    {
+      "episode": 444,
+      "t_lift": 7,
+      "t_fall": 26,
+      "p_before": 0.8370338082313538,
+      "p_after": 0.4320453405380249,
+      "drop": 0.40498846769332886,
+      "source": "det.pt"
+    },
+    {
+      "episode": 445,
+      "t_lift": 10,
+      "t_fall": 17,
+      "p_before": 0.6462532877922058,
+      "p_after": 0.3376798629760742,
+      "drop": 0.3085734248161316,
+      "source": "det.pt"
+    },
+    {
+      "episode": 451,
+      "t_lift": 9,
+      "t_fall": 33,
+      "p_before": 0.7588896155357361,
+      "p_after": 0.2807076573371887,
+      "drop": 0.47818195819854736,
+      "source": "det.pt"
+    },
+    {
+      "episode": 452,
+      "t_lift": 7,
+      "t_fall": 14,
+      "p_before": 0.8678515553474426,
+      "p_after": 0.40556278824806213,
+      "drop": 0.4622887670993805,
+      "source": "det.pt"
+    },
+    {
+      "episode": 457,
+      "t_lift": 8,
+      "t_fall": 27,
+      "p_before": 0.7493537664413452,
+      "p_after": 0.4898052215576172,
+      "drop": 0.259548544883728,
+      "source": "det.pt"
+    },
+    {
+      "episode": 462,
+      "t_lift": 8,
+      "t_fall": 19,
+      "p_before": 0.6980410218238831,
+      "p_after": 0.10555556416511536,
+      "drop": 0.5924854576587677,
+      "source": "det.pt"
+    },
+    {
+      "episode": 463,
+      "t_lift": 7,
+      "t_fall": 29,
+      "p_before": 0.9874799847602844,
+      "p_after": 0.8110425472259521,
+      "drop": 0.17643743753433228,
+      "source": "det.pt"
+    },
+    {
+      "episode": 464,
+      "t_lift": 6,
+      "t_fall": 13,
+      "p_before": 0.9227866530418396,
+      "p_after": 0.5776423215866089,
+      "drop": 0.3451443314552307,
+      "source": "det.pt"
+    },
+    {
+      "episode": 472,
+      "t_lift": 8,
+      "t_fall": 13,
+      "p_before": 0.6094417572021484,
+      "p_after": 0.4464331865310669,
+      "drop": 0.16300857067108154,
+      "source": "det.pt"
+    },
+    {
+      "episode": 473,
+      "t_lift": 7,
+      "t_fall": 17,
+      "p_before": 0.9476006031036377,
+      "p_after": 0.20907147228717804,
+      "drop": 0.7385291308164597,
+      "source": "det.pt"
+    },
+    {
+      "episode": 474,
+      "t_lift": 8,
+      "t_fall": 22,
+      "p_before": 0.9120258092880249,
+      "p_after": 0.6508399844169617,
+      "drop": 0.26118582487106323,
+      "source": "det.pt"
+    },
+    {
+      "episode": 475,
+      "t_lift": 6,
+      "t_fall": 16,
+      "p_before": 0.9379757642745972,
+      "p_after": 0.6127175092697144,
+      "drop": 0.3252582550048828,
+      "source": "det.pt"
+    },
+    {
+      "episode": 488,
+      "t_lift": 10,
+      "t_fall": 21,
+      "p_before": 0.850924015045166,
+      "p_after": 0.27659517526626587,
+      "drop": 0.5743288397789001,
+      "source": "det.pt"
+    },
+    {
+      "episode": 494,
+      "t_lift": 6,
+      "t_fall": 12,
+      "p_before": 0.6844205856323242,
+      "p_after": 0.2596038281917572,
+      "drop": 0.424816757440567,
+      "source": "det.pt"
+    },
+    {
+      "episode": 498,
+      "t_lift": 7,
+      "t_fall": 16,
+      "p_before": 0.8268738389015198,
+      "p_after": 0.7898363471031189,
+      "drop": 0.03703749179840088,
+      "source": "det.pt"
+    },
+    {
+      "episode": 502,
+      "t_lift": 7,
+      "t_fall": 23,
+      "p_before": 0.8779177069664001,
+      "p_after": 0.8187435865402222,
+      "drop": 0.05917412042617798,
+      "source": "det.pt"
+    },
+    {
+      "episode": 503,
+      "t_lift": 9,
+      "t_fall": 17,
+      "p_before": 0.4954759478569031,
+      "p_after": 0.19722191989421844,
+      "drop": 0.29825402796268463,
+      "source": "det.pt"
+    },
+    {
+      "episode": 504,
+      "t_lift": 6,
+      "t_fall": 23,
+      "p_before": 0.8696950674057007,
+      "p_after": 0.0876072570681572,
+      "drop": 0.7820878103375435,
+      "source": "det.pt"
+    },
+    {
+      "episode": 510,
+      "t_lift": 9,
+      "t_fall": 21,
+      "p_before": 0.8402266502380371,
+      "p_after": 0.22525592148303986,
+      "drop": 0.6149707287549973,
+      "source": "det.pt"
+    },
+    {
+      "episode": 525,
+      "t_lift": 6,
+      "t_fall": 23,
+      "p_before": 0.9987794756889343,
+      "p_after": 0.6363444924354553,
+      "drop": 0.362434983253479,
+      "source": "det.pt"
+    },
+    {
+      "episode": 526,
+      "t_lift": 9,
+      "t_fall": 23,
+      "p_before": 0.9857326149940491,
+      "p_after": 0.12349819391965866,
+      "drop": 0.8622344210743904,
+      "source": "det.pt"
+    },
+    {
+      "episode": 532,
+      "t_lift": 7,
+      "t_fall": 15,
+      "p_before": 0.7607124447822571,
+      "p_after": 0.07117151468992233,
+      "drop": 0.6895409300923347,
+      "source": "det.pt"
+    },
+    {
+      "episode": 534,
+      "t_lift": 8,
+      "t_fall": 17,
+      "p_before": 0.6519023776054382,
+      "p_after": 0.14536523818969727,
+      "drop": 0.506537139415741,
+      "source": "det.pt"
+    },
+    {
+      "episode": 539,
+      "t_lift": 7,
+      "t_fall": 39,
+      "p_before": 0.9818114638328552,
+      "p_after": 0.14820575714111328,
+      "drop": 0.8336057066917419,
+      "source": "det.pt"
+    },
+    {
+      "episode": 548,
+      "t_lift": 7,
+      "t_fall": 41,
+      "p_before": 0.9744833707809448,
+      "p_after": 0.37534910440444946,
+      "drop": 0.5991342663764954,
+      "source": "det.pt"
+    },
+    {
+      "episode": 549,
+      "t_lift": 8,
+      "t_fall": 15,
+      "p_before": 0.8232211470603943,
+      "p_after": 0.7088541388511658,
+      "drop": 0.11436700820922852,
+      "source": "det.pt"
+    },
+    {
+      "episode": 556,
+      "t_lift": 9,
+      "t_fall": 44,
+      "p_before": 0.7638499736785889,
+      "p_after": 0.017388377338647842,
+      "drop": 0.746461596339941,
+      "source": "det.pt"
+    },
+    {
+      "episode": 559,
+      "t_lift": 6,
+      "t_fall": 13,
+      "p_before": 0.7017070055007935,
+      "p_after": 0.31081870198249817,
+      "drop": 0.3908883035182953,
+      "source": "det.pt"
+    },
+    {
+      "episode": 566,
+      "t_lift": 7,
+      "t_fall": 13,
+      "p_before": 0.7282736301422119,
+      "p_after": 0.19212281703948975,
+      "drop": 0.5361508131027222,
+      "source": "det.pt"
+    },
+    {
+      "episode": 567,
+      "t_lift": 8,
+      "t_fall": 15,
+      "p_before": 0.8960181474685669,
+      "p_after": 0.4326576888561249,
+      "drop": 0.463360458612442,
+      "source": "det.pt"
+    },
+    {
+      "episode": 570,
+      "t_lift": 7,
+      "t_fall": 15,
+      "p_before": 0.8481429815292358,
+      "p_after": 0.4944956302642822,
+      "drop": 0.3536473512649536,
+      "source": "det.pt"
+    },
+    {
+      "episode": 572,
+      "t_lift": 9,
+      "t_fall": 43,
+      "p_before": 0.973543643951416,
+      "p_after": 0.6792856454849243,
+      "drop": 0.2942579984664917,
+      "source": "det.pt"
+    },
+    {
+      "episode": 578,
+      "t_lift": 11,
+      "t_fall": 26,
+      "p_before": 0.667524516582489,
+      "p_after": 0.2609899342060089,
+      "drop": 0.4065345823764801,
+      "source": "det.pt"
+    },
+    {
+      "episode": 580,
+      "t_lift": 8,
+      "t_fall": 13,
+      "p_before": 0.8001731634140015,
+      "p_after": 0.21741943061351776,
+      "drop": 0.5827537328004837,
+      "source": "det.pt"
+    },
+    {
+      "episode": 584,
+      "t_lift": 7,
+      "t_fall": 14,
+      "p_before": 0.7142179608345032,
+      "p_after": 0.5962173938751221,
+      "drop": 0.1180005669593811,
+      "source": "det.pt"
+    },
+    {
+      "episode": 592,
+      "t_lift": 9,
+      "t_fall": 24,
+      "p_before": 0.9320514798164368,
+      "p_after": 0.4144020974636078,
+      "drop": 0.517649382352829,
+      "source": "det.pt"
+    },
+    {
+      "episode": 593,
+      "t_lift": 7,
+      "t_fall": 14,
+      "p_before": 0.8824703693389893,
+      "p_after": 0.4978688359260559,
+      "drop": 0.38460153341293335,
+      "source": "det.pt"
+    },
+    {
+      "episode": 596,
+      "t_lift": 9,
+      "t_fall": 17,
+      "p_before": 0.9327699542045593,
+      "p_after": 0.3599109947681427,
+      "drop": 0.5728589594364166,
+      "source": "det.pt"
+    },
+    {
+      "episode": 597,
+      "t_lift": 7,
+      "t_fall": 18,
+      "p_before": 0.9264156222343445,
+      "p_after": 0.8740556240081787,
+      "drop": 0.05235999822616577,
+      "source": "det.pt"
+    },
+    {
+      "episode": 598,
+      "t_lift": 8,
+      "t_fall": 14,
+      "p_before": 0.5422323942184448,
+      "p_after": 0.33060744404792786,
+      "drop": 0.21162495017051697,
+      "source": "det.pt"
+    },
+    {
+      "episode": 603,
+      "t_lift": 9,
+      "t_fall": 21,
+      "p_before": 0.604403555393219,
+      "p_after": 0.5539296269416809,
+      "drop": 0.050473928451538086,
+      "source": "det.pt"
+    },
+    {
+      "episode": 605,
+      "t_lift": 7,
+      "t_fall": 19,
+      "p_before": 0.7748405933380127,
+      "p_after": 0.535658061504364,
+      "drop": 0.23918253183364868,
+      "source": "det.pt"
+    },
+    {
+      "episode": 608,
+      "t_lift": 7,
+      "t_fall": 13,
+      "p_before": 0.8032379746437073,
+      "p_after": 0.18795810639858246,
+      "drop": 0.6152798682451248,
+      "source": "det.pt"
+    },
+    {
+      "episode": 620,
+      "t_lift": 6,
+      "t_fall": 10,
+      "p_before": 0.6153312921524048,
+      "p_after": 0.2260497361421585,
+      "drop": 0.3892815560102463,
+      "source": "det.pt"
+    },
+    {
+      "episode": 623,
+      "t_lift": 7,
+      "t_fall": 15,
+      "p_before": 0.6836956143379211,
+      "p_after": 0.3924819529056549,
+      "drop": 0.29121366143226624,
+      "source": "det.pt"
+    },
+    {
+      "episode": 627,
+      "t_lift": 6,
+      "t_fall": 14,
+      "p_before": 0.8377522826194763,
+      "p_after": 0.5008317232131958,
+      "drop": 0.3369205594062805,
+      "source": "det.pt"
+    },
+    {
+      "episode": 637,
+      "t_lift": 7,
+      "t_fall": 22,
+      "p_before": 0.9266309142112732,
+      "p_after": 0.6679955720901489,
+      "drop": 0.25863534212112427,
+      "source": "det.pt"
+    },
+    {
+      "episode": 638,
+      "t_lift": 6,
+      "t_fall": 12,
+      "p_before": 0.6332918405532837,
+      "p_after": 0.26963889598846436,
+      "drop": 0.36365294456481934,
+      "source": "det.pt"
+    },
+    {
+      "episode": 645,
+      "t_lift": 6,
+      "t_fall": 16,
+      "p_before": 0.67750084400177,
+      "p_after": 0.17638427019119263,
+      "drop": 0.5011165738105774,
+      "source": "det.pt"
+    },
+    {
+      "episode": 654,
+      "t_lift": 6,
+      "t_fall": 22,
+      "p_before": 0.9132184982299805,
+      "p_after": 0.12941551208496094,
+      "drop": 0.7838029861450195,
+      "source": "det.pt"
+    },
+    {
+      "episode": 665,
+      "t_lift": 7,
+      "t_fall": 15,
+      "p_before": 0.8966900706291199,
+      "p_after": 0.4214532971382141,
+      "drop": 0.47523677349090576,
+      "source": "det.pt"
+    },
+    {
+      "episode": 670,
+      "t_lift": 7,
+      "t_fall": 19,
+      "p_before": 0.7741470336914062,
+      "p_after": 0.5252026319503784,
+      "drop": 0.24894440174102783,
+      "source": "det.pt"
+    },
+    {
+      "episode": 672,
+      "t_lift": 6,
+      "t_fall": 15,
+      "p_before": 0.8737211227416992,
+      "p_after": 0.44709742069244385,
+      "drop": 0.42662370204925537,
+      "source": "det.pt"
+    },
+    {
+      "episode": 674,
+      "t_lift": 7,
+      "t_fall": 20,
+      "p_before": 0.7480375170707703,
+      "p_after": 0.47429874539375305,
+      "drop": 0.2737387716770172,
+      "source": "det.pt"
+    },
+    {
+      "episode": 679,
+      "t_lift": 7,
+      "t_fall": 15,
+      "p_before": 0.7630772590637207,
+      "p_after": 0.6330494284629822,
+      "drop": 0.13002783060073853,
+      "source": "det.pt"
+    },
+    {
+      "episode": 683,
+      "t_lift": 7,
+      "t_fall": 13,
+      "p_before": 0.8945406079292297,
+      "p_after": 0.22712264955043793,
+      "drop": 0.6674179583787918,
+      "source": "det.pt"
+    },
+    {
+      "episode": 684,
+      "t_lift": 8,
+      "t_fall": 21,
+      "p_before": 0.8867349028587341,
+      "p_after": 0.5946968197822571,
+      "drop": 0.29203808307647705,
+      "source": "det.pt"
+    },
+    {
+      "episode": 689,
+      "t_lift": 8,
+      "t_fall": 44,
+      "p_before": 0.9964073300361633,
+      "p_after": 0.34367117285728455,
+      "drop": 0.6527361571788788,
+      "source": "det.pt"
+    },
+    {
+      "episode": 691,
+      "t_lift": 7,
+      "t_fall": 32,
+      "p_before": 0.9381347894668579,
+      "p_after": 0.1886102855205536,
+      "drop": 0.7495245039463043,
+      "source": "det.pt"
+    },
+    {
+      "episode": 695,
+      "t_lift": 7,
+      "t_fall": 17,
+      "p_before": 0.6801502704620361,
+      "p_after": 0.2847983241081238,
+      "drop": 0.39535194635391235,
+      "source": "det.pt"
+    },
+    {
+      "episode": 696,
+      "t_lift": 9,
+      "t_fall": 36,
+      "p_before": 0.9496992230415344,
+      "p_after": 0.7337089776992798,
+      "drop": 0.21599024534225464,
+      "source": "det.pt"
+    },
+    {
+      "episode": 699,
+      "t_lift": 9,
+      "t_fall": 28,
+      "p_before": 0.9886877536773682,
+      "p_after": 0.0599808432161808,
+      "drop": 0.9287069104611874,
+      "source": "det.pt"
+    },
+    {
+      "episode": 706,
+      "t_lift": 6,
+      "t_fall": 14,
+      "p_before": 0.9747822880744934,
+      "p_after": 0.6831847429275513,
+      "drop": 0.29159754514694214,
+      "source": "det.pt"
+    },
+    {
+      "episode": 708,
+      "t_lift": 6,
+      "t_fall": 22,
+      "p_before": 0.762976884841919,
+      "p_after": 0.6615279316902161,
+      "drop": 0.10144895315170288,
+      "source": "det.pt"
+    },
+    {
+      "episode": 710,
+      "t_lift": 9,
+      "t_fall": 17,
+      "p_before": 0.9976943135261536,
+      "p_after": 0.5476866960525513,
+      "drop": 0.4500076174736023,
+      "source": "det.pt"
+    },
+    {
+      "episode": 720,
+      "t_lift": 9,
+      "t_fall": 14,
+      "p_before": 0.5417730212211609,
+      "p_after": 0.30219292640686035,
+      "drop": 0.23958009481430054,
+      "source": "det.pt"
+    },
+    {
+      "episode": 722,
+      "t_lift": 6,
+      "t_fall": 11,
+      "p_before": 0.568077027797699,
+      "p_after": 0.29337766766548157,
+      "drop": 0.2746993601322174,
+      "source": "det.pt"
+    },
+    {
+      "episode": 731,
+      "t_lift": 6,
+      "t_fall": 13,
+      "p_before": 0.8656014204025269,
+      "p_after": 0.2966271936893463,
+      "drop": 0.5689742267131805,
+      "source": "det.pt"
+    },
+    {
+      "episode": 737,
+      "t_lift": 10,
+      "t_fall": 40,
+      "p_before": 0.9047368764877319,
+      "p_after": 0.43491557240486145,
+      "drop": 0.4698213040828705,
+      "source": "det.pt"
+    },
+    {
+      "episode": 742,
+      "t_lift": 8,
+      "t_fall": 18,
+      "p_before": 0.8822439908981323,
+      "p_after": 0.49199292063713074,
+      "drop": 0.3902510702610016,
+      "source": "det.pt"
+    },
+    {
+      "episode": 743,
+      "t_lift": 7,
+      "t_fall": 14,
+      "p_before": 0.9851287603378296,
+      "p_after": 0.8373445272445679,
+      "drop": 0.14778423309326172,
+      "source": "det.pt"
+    },
+    {
+      "episode": 744,
+      "t_lift": 7,
+      "t_fall": 18,
+      "p_before": 0.8533594608306885,
+      "p_after": 0.72210294008255,
+      "drop": 0.13125652074813843,
+      "source": "det.pt"
+    },
+    {
+      "episode": 746,
+      "t_lift": 7,
+      "t_fall": 29,
+      "p_before": 0.9613797068595886,
+      "p_after": 0.0006229399004951119,
+      "drop": 0.9607567669590935,
+      "source": "det.pt"
+    },
+    {
+      "episode": 747,
+      "t_lift": 6,
+      "t_fall": 18,
+      "p_before": 0.7293438911437988,
+      "p_after": 0.6700074672698975,
+      "drop": 0.05933642387390137,
+      "source": "det.pt"
+    },
+    {
+      "episode": 754,
+      "t_lift": 7,
+      "t_fall": 15,
+      "p_before": 0.91828852891922,
+      "p_after": 0.5102354288101196,
+      "drop": 0.40805310010910034,
+      "source": "det.pt"
+    },
+    {
+      "episode": 757,
+      "t_lift": 7,
+      "t_fall": 20,
+      "p_before": 0.6568596959114075,
+      "p_after": 0.22644944489002228,
+      "drop": 0.4304102510213852,
+      "source": "det.pt"
+    },
+    {
+      "episode": 771,
+      "t_lift": 8,
+      "t_fall": 22,
+      "p_before": 0.941598117351532,
+      "p_after": 0.6086781024932861,
+      "drop": 0.33292001485824585,
+      "source": "det.pt"
+    },
+    {
+      "episode": 777,
+      "t_lift": 8,
+      "t_fall": 13,
+      "p_before": 0.755963921546936,
+      "p_after": 0.3679133653640747,
+      "drop": 0.38805055618286133,
+      "source": "det.pt"
+    },
+    {
+      "episode": 778,
+      "t_lift": 6,
+      "t_fall": 16,
+      "p_before": 0.7147568464279175,
+      "p_after": 0.4803754389286041,
+      "drop": 0.23438140749931335,
+      "source": "det.pt"
+    },
+    {
+      "episode": 779,
+      "t_lift": 6,
+      "t_fall": 13,
+      "p_before": 0.9125744700431824,
+      "p_after": 0.803536593914032,
+      "drop": 0.10903787612915039,
+      "source": "det.pt"
+    },
+    {
+      "episode": 786,
+      "t_lift": 6,
+      "t_fall": 19,
+      "p_before": 0.8745751976966858,
+      "p_after": 0.07167728990316391,
+      "drop": 0.8028979077935219,
+      "source": "det.pt"
+    },
+    {
+      "episode": 787,
+      "t_lift": 6,
+      "t_fall": 19,
+      "p_before": 0.9412631988525391,
+      "p_after": 0.4588494300842285,
+      "drop": 0.48241376876831055,
+      "source": "det.pt"
+    },
+    {
+      "episode": 791,
+      "t_lift": 8,
+      "t_fall": 16,
+      "p_before": 0.7754231095314026,
+      "p_after": 0.3102045953273773,
+      "drop": 0.46521851420402527,
+      "source": "det.pt"
+    },
+    {
+      "episode": 794,
+      "t_lift": 7,
+      "t_fall": 13,
+      "p_before": 0.7670270204544067,
+      "p_after": 0.5058369636535645,
+      "drop": 0.2611900568008423,
+      "source": "det.pt"
+    },
+    {
+      "episode": 798,
+      "t_lift": 6,
+      "t_fall": 11,
+      "p_before": 0.575828492641449,
+      "p_after": 0.145903080701828,
+      "drop": 0.42992541193962097,
+      "source": "det.pt"
+    },
+    {
+      "episode": 801,
+      "t_lift": 9,
+      "t_fall": 24,
+      "p_before": 0.974867045879364,
+      "p_after": 0.799881637096405,
+      "drop": 0.17498540878295898,
+      "source": "det.pt"
+    },
+    {
+      "episode": 803,
+      "t_lift": 12,
+      "t_fall": 43,
+      "p_before": 0.7104995250701904,
+      "p_after": 0.7532811164855957,
+      "drop": -0.04278159141540527,
+      "source": "det.pt"
+    },
+    {
+      "episode": 806,
+      "t_lift": 9,
+      "t_fall": 21,
+      "p_before": 0.9757494926452637,
+      "p_after": 0.4626173973083496,
+      "drop": 0.5131320953369141,
+      "source": "det.pt"
+    },
+    {
+      "episode": 807,
+      "t_lift": 8,
+      "t_fall": 15,
+      "p_before": 0.9064178466796875,
+      "p_after": 0.7609759569168091,
+      "drop": 0.14544188976287842,
+      "source": "det.pt"
+    },
+    {
+      "episode": 817,
+      "t_lift": 6,
+      "t_fall": 13,
+      "p_before": 0.8667598962783813,
+      "p_after": 0.574885368347168,
+      "drop": 0.2918745279312134,
+      "source": "det.pt"
+    },
+    {
+      "episode": 823,
+      "t_lift": 7,
+      "t_fall": 13,
+      "p_before": 0.5881180763244629,
+      "p_after": 0.08506832271814346,
+      "drop": 0.5030497536063194,
+      "source": "det.pt"
+    },
+    {
+      "episode": 832,
+      "t_lift": 6,
+      "t_fall": 16,
+      "p_before": 0.7667657732963562,
+      "p_after": 0.4096049666404724,
+      "drop": 0.3571608066558838,
+      "source": "det.pt"
+    },
+    {
+      "episode": 839,
+      "t_lift": 6,
+      "t_fall": 18,
+      "p_before": 0.9760077595710754,
+      "p_after": 0.5768775939941406,
+      "drop": 0.3991301655769348,
+      "source": "det.pt"
+    },
+    {
+      "episode": 840,
+      "t_lift": 6,
+      "t_fall": 19,
+      "p_before": 0.5853748917579651,
+      "p_after": 0.30611953139305115,
+      "drop": 0.27925536036491394,
+      "source": "det.pt"
+    },
+    {
+      "episode": 841,
+      "t_lift": 6,
+      "t_fall": 13,
+      "p_before": 0.6196452379226685,
+      "p_after": 0.06120779737830162,
+      "drop": 0.5584374405443668,
+      "source": "det.pt"
+    },
+    {
+      "episode": 844,
+      "t_lift": 6,
+      "t_fall": 14,
+      "p_before": 0.906709611415863,
+      "p_after": 0.584503710269928,
+      "drop": 0.32220590114593506,
+      "source": "det.pt"
+    },
+    {
+      "episode": 845,
+      "t_lift": 11,
+      "t_fall": 15,
+      "p_before": 0.46552976965904236,
+      "p_after": 0.29305967688560486,
+      "drop": 0.1724700927734375,
+      "source": "det.pt"
+    },
+    {
+      "episode": 849,
+      "t_lift": 7,
+      "t_fall": 13,
+      "p_before": 0.7822692394256592,
+      "p_after": 0.4136905372142792,
+      "drop": 0.36857870221138,
+      "source": "det.pt"
+    },
+    {
+      "episode": 851,
+      "t_lift": 7,
+      "t_fall": 19,
+      "p_before": 0.9889622330665588,
+      "p_after": 0.8924082517623901,
+      "drop": 0.0965539813041687,
+      "source": "det.pt"
+    },
+    {
+      "episode": 852,
+      "t_lift": 6,
+      "t_fall": 11,
+      "p_before": 0.5998303890228271,
+      "p_after": 0.26731806993484497,
+      "drop": 0.3325123190879822,
+      "source": "det.pt"
+    },
+    {
+      "episode": 853,
+      "t_lift": 6,
+      "t_fall": 16,
+      "p_before": 0.6817229986190796,
+      "p_after": 0.1695445030927658,
+      "drop": 0.5121784955263138,
+      "source": "det.pt"
+    },
+    {
+      "episode": 857,
+      "t_lift": 7,
+      "t_fall": 13,
+      "p_before": 0.7313821315765381,
+      "p_after": 0.10314798355102539,
+      "drop": 0.6282341480255127,
+      "source": "det.pt"
+    },
+    {
+      "episode": 858,
+      "t_lift": 10,
+      "t_fall": 18,
+      "p_before": 0.6579586267471313,
+      "p_after": 0.26128119230270386,
+      "drop": 0.3966774344444275,
+      "source": "det.pt"
+    },
+    {
+      "episode": 865,
+      "t_lift": 8,
+      "t_fall": 16,
+      "p_before": 0.9534939527511597,
+      "p_after": 0.7854232788085938,
+      "drop": 0.16807067394256592,
+      "source": "det.pt"
+    },
+    {
+      "episode": 875,
+      "t_lift": 7,
+      "t_fall": 16,
+      "p_before": 0.9073108434677124,
+      "p_after": 0.5249924659729004,
+      "drop": 0.382318377494812,
+      "source": "det.pt"
+    },
+    {
+      "episode": 876,
+      "t_lift": 6,
+      "t_fall": 18,
+      "p_before": 0.7679738998413086,
+      "p_after": 0.8192718625068665,
+      "drop": -0.05129796266555786,
+      "source": "det.pt"
+    },
+    {
+      "episode": 878,
+      "t_lift": 7,
+      "t_fall": 16,
+      "p_before": 0.9013448357582092,
+      "p_after": 0.5666136741638184,
+      "drop": 0.33473116159439087,
+      "source": "det.pt"
+    },
+    {
+      "episode": 879,
+      "t_lift": 6,
+      "t_fall": 18,
+      "p_before": 0.9999635219573975,
+      "p_after": 0.15991342067718506,
+      "drop": 0.8400501012802124,
+      "source": "det.pt"
+    },
+    {
+      "episode": 880,
+      "t_lift": 7,
+      "t_fall": 14,
+      "p_before": 0.9521176815032959,
+      "p_after": 0.6399975419044495,
+      "drop": 0.31212013959884644,
+      "source": "det.pt"
+    },
+    {
+      "episode": 885,
+      "t_lift": 6,
+      "t_fall": 16,
+      "p_before": 0.7789772152900696,
+      "p_after": 0.6379861235618591,
+      "drop": 0.14099109172821045,
+      "source": "det.pt"
+    },
+    {
+      "episode": 893,
+      "t_lift": 7,
+      "t_fall": 19,
+      "p_before": 0.7639274597167969,
+      "p_after": 0.6590147614479065,
+      "drop": 0.10491269826889038,
+      "source": "det.pt"
+    },
+    {
+      "episode": 896,
+      "t_lift": 7,
+      "t_fall": 30,
+      "p_before": 0.766628623008728,
+      "p_after": 0.3049154579639435,
+      "drop": 0.46171316504478455,
+      "source": "det.pt"
+    },
+    {
+      "episode": 899,
+      "t_lift": 6,
+      "t_fall": 13,
+      "p_before": 0.7874401211738586,
+      "p_after": 0.19623808562755585,
+      "drop": 0.5912020355463028,
+      "source": "det.pt"
+    },
+    {
+      "episode": 901,
+      "t_lift": 7,
+      "t_fall": 13,
+      "p_before": 0.8718950748443604,
+      "p_after": 0.5497753620147705,
+      "drop": 0.32211971282958984,
+      "source": "det.pt"
+    },
+    {
+      "episode": 902,
+      "t_lift": 8,
+      "t_fall": 18,
+      "p_before": 0.7728119492530823,
+      "p_after": 0.21355903148651123,
+      "drop": 0.559252917766571,
+      "source": "det.pt"
+    },
+    {
+      "episode": 903,
+      "t_lift": 7,
+      "t_fall": 13,
+      "p_before": 0.8303413391113281,
+      "p_after": 0.24209809303283691,
+      "drop": 0.5882432460784912,
+      "source": "det.pt"
+    },
+    {
+      "episode": 905,
+      "t_lift": 6,
+      "t_fall": 14,
+      "p_before": 0.8378011584281921,
+      "p_after": 0.6048846244812012,
+      "drop": 0.23291653394699097,
+      "source": "det.pt"
+    },
+    {
+      "episode": 906,
+      "t_lift": 8,
+      "t_fall": 50,
+      "p_before": 0.9871375560760498,
+      "p_after": 0.8652355074882507,
+      "drop": 0.12190204858779907,
+      "source": "det.pt"
+    },
+    {
+      "episode": 913,
+      "t_lift": 8,
+      "t_fall": 20,
+      "p_before": 0.7264378666877747,
+      "p_after": 0.10781931132078171,
+      "drop": 0.618618555366993,
+      "source": "det.pt"
+    },
+    {
+      "episode": 920,
+      "t_lift": 8,
+      "t_fall": 14,
+      "p_before": 0.7841557264328003,
+      "p_after": 0.0802350863814354,
+      "drop": 0.7039206400513649,
+      "source": "det.pt"
+    },
+    {
+      "episode": 927,
+      "t_lift": 6,
+      "t_fall": 18,
+      "p_before": 0.9718912243843079,
+      "p_after": 0.6921438574790955,
+      "drop": 0.2797473669052124,
+      "source": "det.pt"
+    },
+    {
+      "episode": 932,
+      "t_lift": 7,
+      "t_fall": 15,
+      "p_before": 0.6668930053710938,
+      "p_after": 0.35687482357025146,
+      "drop": 0.3100181818008423,
+      "source": "det.pt"
+    },
+    {
+      "episode": 936,
+      "t_lift": 8,
+      "t_fall": 11,
+      "p_before": 0.5072179436683655,
+      "p_after": 0.2445247620344162,
+      "drop": 0.2626931816339493,
+      "source": "det.pt"
+    },
+    {
+      "episode": 938,
+      "t_lift": 7,
+      "t_fall": 14,
+      "p_before": 0.9753690361976624,
+      "p_after": 0.782874345779419,
+      "drop": 0.1924946904182434,
+      "source": "det.pt"
+    },
+    {
+      "episode": 939,
+      "t_lift": 8,
+      "t_fall": 19,
+      "p_before": 0.907110333442688,
+      "p_after": 0.4594689905643463,
+      "drop": 0.4476413428783417,
+      "source": "det.pt"
+    },
+    {
+      "episode": 941,
+      "t_lift": 8,
+      "t_fall": 32,
+      "p_before": 0.9011738300323486,
+      "p_after": 0.40154483914375305,
+      "drop": 0.4996289908885956,
+      "source": "det.pt"
+    },
+    {
+      "episode": 942,
+      "t_lift": 13,
+      "t_fall": 25,
+      "p_before": 0.7444676756858826,
+      "p_after": 0.19501078128814697,
+      "drop": 0.5494568943977356,
+      "source": "det.pt"
+    },
+    {
+      "episode": 949,
+      "t_lift": 11,
+      "t_fall": 21,
+      "p_before": 0.5759831070899963,
+      "p_after": 0.31546416878700256,
+      "drop": 0.2605189383029938,
+      "source": "det.pt"
+    },
+    {
+      "episode": 954,
+      "t_lift": 8,
+      "t_fall": 32,
+      "p_before": 0.9514214992523193,
+      "p_after": 0.007256512995809317,
+      "drop": 0.94416498625651,
+      "source": "det.pt"
+    },
+    {
+      "episode": 958,
+      "t_lift": 7,
+      "t_fall": 10,
+      "p_before": 0.536759614944458,
+      "p_after": 0.3037430942058563,
+      "drop": 0.23301652073860168,
+      "source": "det.pt"
+    },
+    {
+      "episode": 959,
+      "t_lift": 11,
+      "t_fall": 18,
+      "p_before": 0.615655243396759,
+      "p_after": 0.3143331706523895,
+      "drop": 0.3013220727443695,
+      "source": "det.pt"
+    },
+    {
+      "episode": 973,
+      "t_lift": 7,
+      "t_fall": 11,
+      "p_before": 0.5055637955665588,
+      "p_after": 0.14537686109542847,
+      "drop": 0.36018693447113037,
+      "source": "det.pt"
+    },
+    {
+      "episode": 977,
+      "t_lift": 6,
+      "t_fall": 21,
+      "p_before": 0.9291263818740845,
+      "p_after": 0.1769629567861557,
+      "drop": 0.7521634250879288,
+      "source": "det.pt"
+    },
+    {
+      "episode": 983,
+      "t_lift": 7,
+      "t_fall": 40,
+      "p_before": 0.9943907856941223,
+      "p_after": 0.5094609260559082,
+      "drop": 0.4849298596382141,
+      "source": "det.pt"
+    },
+    {
+      "episode": 986,
+      "t_lift": 6,
+      "t_fall": 18,
+      "p_before": 0.8810216784477234,
+      "p_after": 0.05085074529051781,
+      "drop": 0.8301709331572056,
+      "source": "det.pt"
+    },
+    {
+      "episode": 989,
+      "t_lift": 7,
+      "t_fall": 11,
+      "p_before": 0.849467933177948,
+      "p_after": 0.5731167197227478,
+      "drop": 0.2763512134552002,
+      "source": "det.pt"
+    },
+    {
+      "episode": 1006,
+      "t_lift": 13,
+      "t_fall": 21,
+      "p_before": 0.5607179999351501,
+      "p_after": 0.22875232994556427,
+      "drop": 0.3319656699895859,
+      "source": "det.pt"
+    },
+    {
+      "episode": 1007,
+      "t_lift": 7,
+      "t_fall": 23,
+      "p_before": 0.74076908826828,
+      "p_after": 0.3200717866420746,
+      "drop": 0.42069730162620544,
+      "source": "det.pt"
+    },
+    {
+      "episode": 1009,
+      "t_lift": 6,
+      "t_fall": 48,
+      "p_before": 0.9999990463256836,
+      "p_after": 0.015434707514941692,
+      "drop": 0.9845643388107419,
+      "source": "det.pt"
+    },
+    {
+      "episode": 1012,
+      "t_lift": 17,
+      "t_fall": 26,
+      "p_before": 0.6474045515060425,
+      "p_after": 0.23764052987098694,
+      "drop": 0.40976402163505554,
+      "source": "det.pt"
+    },
+    {
+      "episode": 1015,
+      "t_lift": 7,
+      "t_fall": 18,
+      "p_before": 0.5692870616912842,
+      "p_after": 0.15405058860778809,
+      "drop": 0.4152364730834961,
+      "source": "det.pt"
+    },
+    {
+      "episode": 1016,
+      "t_lift": 6,
+      "t_fall": 25,
+      "p_before": 0.8547077775001526,
+      "p_after": 0.8492931723594666,
+      "drop": 0.005414605140686035,
+      "source": "det.pt"
+    },
+    {
+      "episode": 1019,
+      "t_lift": 6,
+      "t_fall": 17,
+      "p_before": 0.8957492709159851,
+      "p_after": 0.49253731966018677,
+      "drop": 0.40321195125579834,
+      "source": "det.pt"
+    },
+    {
+      "episode": 1021,
+      "t_lift": 10,
+      "t_fall": 21,
+      "p_before": 0.9723996520042419,
+      "p_after": 0.775101900100708,
+      "drop": 0.19729775190353394,
+      "source": "det.pt"
+    },
+    {
+      "episode": 1023,
+      "t_lift": 6,
+      "t_fall": 9,
+      "p_before": 0.40936025977134705,
+      "p_after": 0.34503641724586487,
+      "drop": 0.06432384252548218,
+      "source": "det.pt"
+    },
+    {
+      "episode": 4,
+      "t_lift": 21,
+      "t_fall": 41,
+      "p_before": 0.8601193428039551,
+      "p_after": 0.11493004858493805,
+      "drop": 0.745189294219017,
+      "source": "noise03.pt"
+    },
+    {
+      "episode": 9,
+      "t_lift": 7,
+      "t_fall": 16,
+      "p_before": 0.8250511884689331,
+      "p_after": 0.33501842617988586,
+      "drop": 0.49003276228904724,
+      "source": "noise03.pt"
+    },
+    {
+      "episode": 12,
+      "t_lift": 7,
+      "t_fall": 24,
+      "p_before": 0.9949156045913696,
+      "p_after": 0.8446491956710815,
+      "drop": 0.15026640892028809,
+      "source": "noise03.pt"
+    },
+    {
+      "episode": 14,
+      "t_lift": 43,
+      "t_fall": 48,
+      "p_before": 0.41038575768470764,
+      "p_after": 0.30709320306777954,
+      "drop": 0.1032925546169281,
+      "source": "noise03.pt"
+    },
+    {
+      "episode": 15,
+      "t_lift": 9,
+      "t_fall": 11,
+      "p_before": 0.4387497901916504,
+      "p_after": 0.32391542196273804,
+      "drop": 0.11483436822891235,
+      "source": "noise03.pt"
+    },
+    {
+      "episode": 18,
+      "t_lift": 8,
+      "t_fall": 25,
+      "p_before": 0.8278746008872986,
+      "p_after": 0.11458674818277359,
+      "drop": 0.713287852704525,
+      "source": "noise03.pt"
+    },
+    {
+      "episode": 20,
+      "t_lift": 8,
+      "t_fall": 15,
+      "p_before": 0.7879019975662231,
+      "p_after": 0.2366989254951477,
+      "drop": 0.5512030720710754,
+      "source": "noise03.pt"
+    },
+    {
+      "episode": 24,
+      "t_lift": 6,
+      "t_fall": 10,
+      "p_before": 0.5586555600166321,
+      "p_after": 0.3695469796657562,
+      "drop": 0.18910858035087585,
+      "source": "noise03.pt"
+    },
+    {
+      "episode": 26,
+      "t_lift": 6,
+      "t_fall": 24,
+      "p_before": 0.8108592629432678,
+      "p_after": 0.24643239378929138,
+      "drop": 0.5644268691539764,
+      "source": "noise03.pt"
+    },
+    {
+      "episode": 27,
+      "t_lift": 8,
+      "t_fall": 15,
+      "p_before": 0.6434884667396545,
+      "p_after": 0.1544053703546524,
+      "drop": 0.48908309638500214,
+      "source": "noise03.pt"
+    },
+    {
+      "episode": 30,
+      "t_lift": 19,
+      "t_fall": 22,
+      "p_before": 0.3476806581020355,
+      "p_after": 0.011505605652928352,
+      "drop": 0.33617505244910717,
+      "source": "noise03.pt"
+    },
+    {
+      "episode": 33,
+      "t_lift": 36,
+      "t_fall": 47,
+      "p_before": 0.5938267707824707,
+      "p_after": 0.041786834597587585,
+      "drop": 0.5520399361848831,
+      "source": "noise03.pt"
+    },
+    {
+      "episode": 35,
+      "t_lift": 7,
+      "t_fall": 13,
+      "p_before": 0.7208709716796875,
+      "p_after": 0.12178314477205276,
+      "drop": 0.5990878269076347,
+      "source": "noise03.pt"
+    },
+    {
+      "episode": 36,
+      "t_lift": 27,
+      "t_fall": 35,
+      "p_before": 0.6678505539894104,
+      "p_after": 0.40153536200523376,
+      "drop": 0.26631519198417664,
+      "source": "noise03.pt"
+    },
+    {
+      "episode": 40,
+      "t_lift": 6,
+      "t_fall": 14,
+      "p_before": 0.5571355223655701,
+      "p_after": 0.426209419965744,
+      "drop": 0.13092610239982605,
+      "source": "noise03.pt"
+    },
+    {
+      "episode": 41,
+      "t_lift": 29,
+      "t_fall": 40,
+      "p_before": 0.45897403359413147,
+      "p_after": 0.1727314591407776,
+      "drop": 0.2862425744533539,
+      "source": "noise03.pt"
+    },
+    {
+      "episode": 43,
+      "t_lift": 7,
+      "t_fall": 11,
+      "p_before": 0.5948737263679504,
+      "p_after": 0.21032501757144928,
+      "drop": 0.38454870879650116,
+      "source": "noise03.pt"
+    },
+    {
+      "episode": 45,
+      "t_lift": 8,
+      "t_fall": 12,
+      "p_before": 0.5499690175056458,
+      "p_after": 0.3785828948020935,
+      "drop": 0.17138612270355225,
+      "source": "noise03.pt"
+    },
+    {
+      "episode": 52,
+      "t_lift": 13,
+      "t_fall": 18,
+      "p_before": 0.5917225480079651,
+      "p_after": 0.3356170356273651,
+      "drop": 0.2561055123806,
+      "source": "noise03.pt"
+    },
+    {
+      "episode": 61,
+      "t_lift": 17,
+      "t_fall": 22,
+      "p_before": 0.6958578824996948,
+      "p_after": 0.23201976716518402,
+      "drop": 0.4638381153345108,
+      "source": "noise03.pt"
+    },
+    {
+      "episode": 65,
+      "t_lift": 8,
+      "t_fall": 16,
+      "p_before": 0.8636953830718994,
+      "p_after": 0.1852526068687439,
+      "drop": 0.6784427762031555,
+      "source": "noise03.pt"
+    },
+    {
+      "episode": 67,
+      "t_lift": 9,
+      "t_fall": 36,
+      "p_before": 0.983737051486969,
+      "p_after": 0.37874096632003784,
+      "drop": 0.6049960851669312,
+      "source": "noise03.pt"
+    },
+    {
+      "episode": 73,
+      "t_lift": 23,
+      "t_fall": 32,
+      "p_before": 0.8348656296730042,
+      "p_after": 0.6310979723930359,
+      "drop": 0.20376765727996826,
+      "source": "noise03.pt"
+    },
+    {
+      "episode": 76,
+      "t_lift": 6,
+      "t_fall": 20,
+      "p_before": 0.7653812766075134,
+      "p_after": 0.2976803481578827,
+      "drop": 0.46770092844963074,
+      "source": "noise03.pt"
+    },
+    {
+      "episode": 77,
+      "t_lift": 8,
+      "t_fall": 33,
+      "p_before": 0.9340472221374512,
+      "p_after": 0.21949556469917297,
+      "drop": 0.7145516574382782,
+      "source": "noise03.pt"
+    },
+    {
+      "episode": 78,
+      "t_lift": 6,
+      "t_fall": 15,
+      "p_before": 0.7312250733375549,
+      "p_after": 0.41807180643081665,
+      "drop": 0.3131532669067383,
+      "source": "noise03.pt"
+    },
+    {
+      "episode": 79,
+      "t_lift": 6,
+      "t_fall": 16,
+      "p_before": 0.9378095269203186,
+      "p_after": 0.2996829152107239,
+      "drop": 0.6381266117095947,
+      "source": "noise03.pt"
+    },
+    {
+      "episode": 81,
+      "t_lift": 15,
+      "t_fall": 28,
+      "p_before": 0.649594247341156,
+      "p_after": 0.08432572335004807,
+      "drop": 0.5652685239911079,
+      "source": "noise03.pt"
+    },
+    {
+      "episode": 85,
+      "t_lift": 18,
+      "t_fall": 46,
+      "p_before": 0.8867407441139221,
+      "p_after": 0.246810644865036,
+      "drop": 0.6399300992488861,
+      "source": "noise03.pt"
+    },
+    {
+      "episode": 90,
+      "t_lift": 8,
+      "t_fall": 27,
+      "p_before": 0.981058657169342,
+      "p_after": 0.1862877607345581,
+      "drop": 0.7947708964347839,
+      "source": "noise03.pt"
+    },
+    {
+      "episode": 91,
+      "t_lift": 7,
+      "t_fall": 10,
+      "p_before": 0.42564594745635986,
+      "p_after": 0.11869721859693527,
+      "drop": 0.3069487288594246,
+      "source": "noise03.pt"
+    },
+    {
+      "episode": 92,
+      "t_lift": 7,
+      "t_fall": 41,
+      "p_before": 0.958843469619751,
+      "p_after": 0.4635128974914551,
+      "drop": 0.4953305721282959,
+      "source": "noise03.pt"
+    },
+    {
+      "episode": 96,
+      "t_lift": 13,
+      "t_fall": 14,
+      "p_before": 0.3490920662879944,
+      "p_after": 0.18160289525985718,
+      "drop": 0.1674891710281372,
+      "source": "noise03.pt"
+    },
+    {
+      "episode": 99,
+      "t_lift": 7,
+      "t_fall": 21,
+      "p_before": 0.9229707717895508,
+      "p_after": 0.6981075406074524,
+      "drop": 0.2248632311820984,
+      "source": "noise03.pt"
+    },
+    {
+      "episode": 106,
+      "t_lift": 15,
+      "t_fall": 25,
+      "p_before": 0.896346926689148,
+      "p_after": 0.2624568045139313,
+      "drop": 0.6338901221752167,
+      "source": "noise03.pt"
+    },
+    {
+      "episode": 107,
+      "t_lift": 8,
+      "t_fall": 24,
+      "p_before": 0.7502869963645935,
+      "p_after": 0.2592070400714874,
+      "drop": 0.4910799562931061,
+      "source": "noise03.pt"
+    },
+    {
+      "episode": 116,
+      "t_lift": 8,
+      "t_fall": 44,
+      "p_before": 0.9975149631500244,
+      "p_after": 0.4622282087802887,
+      "drop": 0.5352867543697357,
+      "source": "noise03.pt"
+    },
+    {
+      "episode": 118,
+      "t_lift": 8,
+      "t_fall": 21,
+      "p_before": 0.9768471121788025,
+      "p_after": 0.807715117931366,
+      "drop": 0.16913199424743652,
+      "source": "noise03.pt"
+    },
+    {
+      "episode": 119,
+      "t_lift": 9,
+      "t_fall": 15,
+      "p_before": 0.5878546237945557,
+      "p_after": 0.21504002809524536,
+      "drop": 0.3728145956993103,
+      "source": "noise03.pt"
+    },
+    {
+      "episode": 122,
+      "t_lift": 8,
+      "t_fall": 21,
+      "p_before": 0.9998272061347961,
+      "p_after": 0.4160103499889374,
+      "drop": 0.5838168561458588,
+      "source": "noise03.pt"
+    },
+    {
+      "episode": 123,
+      "t_lift": 43,
+      "t_fall": 49,
+      "p_before": 0.6424829959869385,
+      "p_after": 0.21800166368484497,
+      "drop": 0.4244813323020935,
+      "source": "noise03.pt"
+    },
+    {
+      "episode": 125,
+      "t_lift": 6,
+      "t_fall": 11,
+      "p_before": 0.6041745543479919,
+      "p_after": 0.42075178027153015,
+      "drop": 0.1834227740764618,
+      "source": "noise03.pt"
+    },
+    {
+      "episode": 131,
+      "t_lift": 6,
+      "t_fall": 48,
+      "p_before": 0.9685609936714172,
+      "p_after": 0.04797224700450897,
+      "drop": 0.9205887466669083,
+      "source": "noise03.pt"
+    },
+    {
+      "episode": 138,
+      "t_lift": 6,
+      "t_fall": 15,
+      "p_before": 0.9040300846099854,
+      "p_after": 0.45858994126319885,
+      "drop": 0.4454401433467865,
+      "source": "noise03.pt"
+    },
+    {
+      "episode": 139,
+      "t_lift": 7,
+      "t_fall": 10,
+      "p_before": 0.6522378325462341,
+      "p_after": 0.06723730266094208,
+      "drop": 0.585000529885292,
+      "source": "noise03.pt"
+    },
+    {
+      "episode": 141,
+      "t_lift": 8,
+      "t_fall": 16,
+      "p_before": 0.8207430839538574,
+      "p_after": 0.46602559089660645,
+      "drop": 0.354717493057251,
+      "source": "noise03.pt"
+    },
+    {
+      "episode": 143,
+      "t_lift": 8,
+      "t_fall": 15,
+      "p_before": 0.8885593414306641,
+      "p_after": 0.2359001189470291,
+      "drop": 0.652659222483635,
+      "source": "noise03.pt"
+    },
+    {
+      "episode": 147,
+      "t_lift": 7,
+      "t_fall": 12,
+      "p_before": 0.8927428126335144,
+      "p_after": 0.39966046810150146,
+      "drop": 0.49308234453201294,
+      "source": "noise03.pt"
+    },
+    {
+      "episode": 148,
+      "t_lift": 7,
+      "t_fall": 14,
+      "p_before": 0.6349624991416931,
+      "p_after": 0.14084942638874054,
+      "drop": 0.4941130727529526,
+      "source": "noise03.pt"
+    },
+    {
+      "episode": 149,
+      "t_lift": 13,
+      "t_fall": 21,
+      "p_before": 0.7212938070297241,
+      "p_after": 0.19184796512126923,
+      "drop": 0.5294458419084549,
+      "source": "noise03.pt"
+    },
+    {
+      "episode": 156,
+      "t_lift": 7,
+      "t_fall": 27,
+      "p_before": 0.9843088984489441,
+      "p_after": 0.45626693964004517,
+      "drop": 0.5280419588088989,
+      "source": "noise03.pt"
+    },
+    {
+      "episode": 157,
+      "t_lift": 8,
+      "t_fall": 16,
+      "p_before": 0.8114237189292908,
+      "p_after": 0.2775973081588745,
+      "drop": 0.5338264107704163,
+      "source": "noise03.pt"
+    },
+    {
+      "episode": 164,
+      "t_lift": 30,
+      "t_fall": 46,
+      "p_before": 0.9020838737487793,
+      "p_after": 0.36067792773246765,
+      "drop": 0.5414059460163116,
+      "source": "noise03.pt"
+    },
+    {
+      "episode": 165,
+      "t_lift": 8,
+      "t_fall": 11,
+      "p_before": 0.5754035711288452,
+      "p_after": 0.0008865065174177289,
+      "drop": 0.5745170646114275,
+      "source": "noise03.pt"
+    },
+    {
+      "episode": 166,
+      "t_lift": 6,
+      "t_fall": 14,
+      "p_before": 0.5646030306816101,
+      "p_after": 0.14327788352966309,
+      "drop": 0.421325147151947,
+      "source": "noise03.pt"
+    },
+    {
+      "episode": 167,
+      "t_lift": 9,
+      "t_fall": 20,
+      "p_before": 0.6777111291885376,
+      "p_after": 0.3134475648403168,
+      "drop": 0.3642635643482208,
+      "source": "noise03.pt"
+    },
+    {
+      "episode": 176,
+      "t_lift": 22,
+      "t_fall": 25,
+      "p_before": 0.5152735114097595,
+      "p_after": 0.2656409442424774,
+      "drop": 0.2496325671672821,
+      "source": "noise03.pt"
+    },
+    {
+      "episode": 178,
+      "t_lift": 8,
+      "t_fall": 14,
+      "p_before": 0.882271945476532,
+      "p_after": 0.16186895966529846,
+      "drop": 0.7204029858112335,
+      "source": "noise03.pt"
+    },
+    {
+      "episode": 179,
+      "t_lift": 6,
+      "t_fall": 37,
+      "p_before": 0.9871007204055786,
+      "p_after": 0.4723205864429474,
+      "drop": 0.5147801339626312,
+      "source": "noise03.pt"
+    },
+    {
+      "episode": 182,
+      "t_lift": 8,
+      "t_fall": 21,
+      "p_before": 0.8702588081359863,
+      "p_after": 0.217573881149292,
+      "drop": 0.6526849269866943,
+      "source": "noise03.pt"
+    },
+    {
+      "episode": 190,
+      "t_lift": 9,
+      "t_fall": 17,
+      "p_before": 0.7607489824295044,
+      "p_after": 0.041165176779031754,
+      "drop": 0.7195838056504726,
+      "source": "noise03.pt"
+    },
+    {
+      "episode": 193,
+      "t_lift": 14,
+      "t_fall": 19,
+      "p_before": 0.637123167514801,
+      "p_after": 0.23459556698799133,
+      "drop": 0.4025276005268097,
+      "source": "noise03.pt"
+    },
+    {
+      "episode": 194,
+      "t_lift": 6,
+      "t_fall": 10,
+      "p_before": 0.5426093935966492,
+      "p_after": 0.22123746573925018,
+      "drop": 0.321371927857399,
+      "source": "noise03.pt"
+    },
+    {
+      "episode": 195,
+      "t_lift": 6,
+      "t_fall": 11,
+      "p_before": 0.5633605718612671,
+      "p_after": 0.480102002620697,
+      "drop": 0.08325856924057007,
+      "source": "noise03.pt"
+    },
+    {
+      "episode": 198,
+      "t_lift": 8,
+      "t_fall": 19,
+      "p_before": 0.9021211266517639,
+      "p_after": 0.2705190181732178,
+      "drop": 0.6316021084785461,
+      "source": "noise03.pt"
+    },
+    {
+      "episode": 199,
+      "t_lift": 8,
+      "t_fall": 11,
+      "p_before": 0.470306396484375,
+      "p_after": 0.28108200430870056,
+      "drop": 0.18922439217567444,
+      "source": "noise03.pt"
+    },
+    {
+      "episode": 200,
+      "t_lift": 6,
+      "t_fall": 21,
+      "p_before": 0.8690182566642761,
+      "p_after": 0.3872641324996948,
+      "drop": 0.4817541241645813,
+      "source": "noise03.pt"
+    },
+    {
+      "episode": 201,
+      "t_lift": 41,
+      "t_fall": 43,
+      "p_before": 0.7750688195228577,
+      "p_after": 0.21986569464206696,
+      "drop": 0.5552031248807907,
+      "source": "noise03.pt"
+    },
+    {
+      "episode": 202,
+      "t_lift": 8,
+      "t_fall": 12,
+      "p_before": 0.5266855955123901,
+      "p_after": 0.36201977729797363,
+      "drop": 0.1646658182144165,
+      "source": "noise03.pt"
+    },
+    {
+      "episode": 204,
+      "t_lift": 7,
+      "t_fall": 12,
+      "p_before": 0.6426906585693359,
+      "p_after": 0.1813303828239441,
+      "drop": 0.46136027574539185,
+      "source": "noise03.pt"
+    },
+    {
+      "episode": 205,
+      "t_lift": 7,
+      "t_fall": 47,
+      "p_before": 0.991706132888794,
+      "p_after": 0.08718326687812805,
+      "drop": 0.9045228660106659,
+      "source": "noise03.pt"
+    },
+    {
+      "episode": 207,
+      "t_lift": 6,
+      "t_fall": 18,
+      "p_before": 0.8480018377304077,
+      "p_after": 0.21713510155677795,
+      "drop": 0.6308667361736298,
+      "source": "noise03.pt"
+    },
+    {
+      "episode": 208,
+      "t_lift": 18,
+      "t_fall": 25,
+      "p_before": 0.9473441243171692,
+      "p_after": 0.7618374824523926,
+      "drop": 0.1855066418647766,
+      "source": "noise03.pt"
+    },
+    {
+      "episode": 212,
+      "t_lift": 7,
+      "t_fall": 11,
+      "p_before": 0.5727766752243042,
+      "p_after": 0.43202701210975647,
+      "drop": 0.14074966311454773,
+      "source": "noise03.pt"
+    },
+    {
+      "episode": 213,
+      "t_lift": 39,
+      "t_fall": 45,
+      "p_before": 0.794584333896637,
+      "p_after": 0.4715026319026947,
+      "drop": 0.32308170199394226,
+      "source": "noise03.pt"
+    },
+    {
+      "episode": 214,
+      "t_lift": 7,
+      "t_fall": 41,
+      "p_before": 0.8707452416419983,
+      "p_after": 0.1649530529975891,
+      "drop": 0.7057921886444092,
+      "source": "noise03.pt"
+    },
+    {
+      "episode": 216,
+      "t_lift": 7,
+      "t_fall": 27,
+      "p_before": 0.8483546376228333,
+      "p_after": 0.22894246876239777,
+      "drop": 0.6194121688604355,
+      "source": "noise03.pt"
+    },
+    {
+      "episode": 218,
+      "t_lift": 9,
+      "t_fall": 20,
+      "p_before": 0.9364928007125854,
+      "p_after": 0.04804559051990509,
+      "drop": 0.8884472101926804,
+      "source": "noise03.pt"
+    },
+    {
+      "episode": 220,
+      "t_lift": 27,
+      "t_fall": 29,
+      "p_before": 0.9713068604469299,
+      "p_after": 0.8029426336288452,
+      "drop": 0.16836422681808472,
+      "source": "noise03.pt"
+    },
+    {
+      "episode": 221,
+      "t_lift": 6,
+      "t_fall": 12,
+      "p_before": 0.8014958500862122,
+      "p_after": 0.05725233256816864,
+      "drop": 0.7442435175180435,
+      "source": "noise03.pt"
+    },
+    {
+      "episode": 222,
+      "t_lift": 10,
+      "t_fall": 18,
+      "p_before": 0.9413432478904724,
+      "p_after": 0.5622445940971375,
+      "drop": 0.37909865379333496,
+      "source": "noise03.pt"
+    },
+    {
+      "episode": 225,
+      "t_lift": 8,
+      "t_fall": 13,
+      "p_before": 0.610956072807312,
+      "p_after": 0.2582501173019409,
+      "drop": 0.3527059555053711,
+      "source": "noise03.pt"
+    },
+    {
+      "episode": 227,
+      "t_lift": 8,
+      "t_fall": 12,
+      "p_before": 0.5403581261634827,
+      "p_after": 0.2501348853111267,
+      "drop": 0.29022324085235596,
+      "source": "noise03.pt"
+    },
+    {
+      "episode": 228,
+      "t_lift": 7,
+      "t_fall": 11,
+      "p_before": 0.8256720304489136,
+      "p_after": 0.4014045000076294,
+      "drop": 0.4242675304412842,
+      "source": "noise03.pt"
+    },
+    {
+      "episode": 232,
+      "t_lift": 8,
+      "t_fall": 39,
+      "p_before": 1.0,
+      "p_after": 0.25943708419799805,
+      "drop": 0.740562915802002,
+      "source": "noise03.pt"
+    },
+    {
+      "episode": 233,
+      "t_lift": 8,
+      "t_fall": 21,
+      "p_before": 0.9636471271514893,
+      "p_after": 0.5799650549888611,
+      "drop": 0.3836820721626282,
+      "source": "noise03.pt"
+    },
+    {
+      "episode": 234,
+      "t_lift": 7,
+      "t_fall": 25,
+      "p_before": 0.9363406896591187,
+      "p_after": 0.023447683081030846,
+      "drop": 0.9128930065780878,
+      "source": "noise03.pt"
+    },
+    {
+      "episode": 237,
+      "t_lift": 17,
+      "t_fall": 44,
+      "p_before": 0.9886196851730347,
+      "p_after": 0.616340696811676,
+      "drop": 0.37227898836135864,
+      "source": "noise03.pt"
+    },
+    {
+      "episode": 238,
+      "t_lift": 7,
+      "t_fall": 16,
+      "p_before": 0.7893704771995544,
+      "p_after": 0.6982715129852295,
+      "drop": 0.09109896421432495,
+      "source": "noise03.pt"
+    },
+    {
+      "episode": 239,
+      "t_lift": 9,
+      "t_fall": 13,
+      "p_before": 0.6663782596588135,
+      "p_after": 0.31668221950531006,
+      "drop": 0.3496960401535034,
+      "source": "noise03.pt"
+    },
+    {
+      "episode": 245,
+      "t_lift": 8,
+      "t_fall": 21,
+      "p_before": 0.9905105233192444,
+      "p_after": 0.8243258595466614,
+      "drop": 0.166184663772583,
+      "source": "noise03.pt"
+    },
+    {
+      "episode": 250,
+      "t_lift": 27,
+      "t_fall": 38,
+      "p_before": 0.4878477156162262,
+      "p_after": 0.234921395778656,
+      "drop": 0.2529263198375702,
+      "source": "noise03.pt"
+    },
+    {
+      "episode": 255,
+      "t_lift": 7,
+      "t_fall": 19,
+      "p_before": 0.8719591498374939,
+      "p_after": 0.05228179320693016,
+      "drop": 0.8196773566305637,
+      "source": "noise03.pt"
+    },
+    {
+      "episode": 257,
+      "t_lift": 7,
+      "t_fall": 19,
+      "p_before": 0.7619684338569641,
+      "p_after": 0.2104763239622116,
+      "drop": 0.5514921098947525,
+      "source": "noise03.pt"
+    },
+    {
+      "episode": 259,
+      "t_lift": 6,
+      "t_fall": 25,
+      "p_before": 0.9129036068916321,
+      "p_after": 0.3256601095199585,
+      "drop": 0.5872434973716736,
+      "source": "noise03.pt"
+    },
+    {
+      "episode": 263,
+      "t_lift": 11,
+      "t_fall": 17,
+      "p_before": 0.3424242436885834,
+      "p_after": 0.35627883672714233,
+      "drop": -0.01385459303855896,
+      "source": "noise03.pt"
+    },
+    {
+      "episode": 265,
+      "t_lift": 6,
+      "t_fall": 12,
+      "p_before": 0.5782250761985779,
+      "p_after": 0.2725909352302551,
+      "drop": 0.30563414096832275,
+      "source": "noise03.pt"
+    },
+    {
+      "episode": 266,
+      "t_lift": 8,
+      "t_fall": 13,
+      "p_before": 0.742160439491272,
+      "p_after": 0.2624146640300751,
+      "drop": 0.4797457754611969,
+      "source": "noise03.pt"
+    },
+    {
+      "episode": 268,
+      "t_lift": 10,
+      "t_fall": 15,
+      "p_before": 0.6470452547073364,
+      "p_after": 0.361849308013916,
+      "drop": 0.2851959466934204,
+      "source": "noise03.pt"
+    },
+    {
+      "episode": 270,
+      "t_lift": 7,
+      "t_fall": 14,
+      "p_before": 0.4552234411239624,
+      "p_after": 0.11575452238321304,
+      "drop": 0.33946891874074936,
+      "source": "noise03.pt"
+    },
+    {
+      "episode": 284,
+      "t_lift": 34,
+      "t_fall": 36,
+      "p_before": 0.3434176445007324,
+      "p_after": 1.6379485145989747e-07,
+      "drop": 0.34341748070588096,
+      "source": "noise03.pt"
+    },
+    {
+      "episode": 285,
+      "t_lift": 37,
+      "t_fall": 44,
+      "p_before": 0.7878650426864624,
+      "p_after": 0.4194989502429962,
+      "drop": 0.3683660924434662,
+      "source": "noise03.pt"
+    },
+    {
+      "episode": 287,
+      "t_lift": 7,
+      "t_fall": 13,
+      "p_before": 0.8770039081573486,
+      "p_after": 0.5956762433052063,
+      "drop": 0.28132766485214233,
+      "source": "noise03.pt"
+    },
+    {
+      "episode": 290,
+      "t_lift": 7,
+      "t_fall": 15,
+      "p_before": 0.8656704425811768,
+      "p_after": 0.09418784826993942,
+      "drop": 0.7714825943112373,
+      "source": "noise03.pt"
+    },
+    {
+      "episode": 294,
+      "t_lift": 7,
+      "t_fall": 21,
+      "p_before": 0.813508927822113,
+      "p_after": 0.43631863594055176,
+      "drop": 0.3771902918815613,
+      "source": "noise03.pt"
+    },
+    {
+      "episode": 295,
+      "t_lift": 8,
+      "t_fall": 18,
+      "p_before": 0.8316569328308105,
+      "p_after": 0.39683181047439575,
+      "drop": 0.4348251223564148,
+      "source": "noise03.pt"
+    },
+    {
+      "episode": 298,
+      "t_lift": 7,
+      "t_fall": 17,
+      "p_before": 0.9047204852104187,
+      "p_after": 0.4330122768878937,
+      "drop": 0.471708208322525,
+      "source": "noise03.pt"
+    },
+    {
+      "episode": 299,
+      "t_lift": 7,
+      "t_fall": 18,
+      "p_before": 0.9534304141998291,
+      "p_after": 0.07174307852983475,
+      "drop": 0.8816873356699944,
+      "source": "noise03.pt"
+    },
+    {
+      "episode": 302,
+      "t_lift": 7,
+      "t_fall": 14,
+      "p_before": 0.5984596014022827,
+      "p_after": 0.2224138230085373,
+      "drop": 0.3760457783937454,
+      "source": "noise03.pt"
+    },
+    {
+      "episode": 303,
+      "t_lift": 9,
+      "t_fall": 13,
+      "p_before": 0.3992593288421631,
+      "p_after": 0.30398863554000854,
+      "drop": 0.09527069330215454,
+      "source": "noise03.pt"
+    },
+    {
+      "episode": 304,
+      "t_lift": 19,
+      "t_fall": 34,
+      "p_before": 0.993337869644165,
+      "p_after": 0.7691745162010193,
+      "drop": 0.22416335344314575,
+      "source": "noise03.pt"
+    },
+    {
+      "episode": 305,
+      "t_lift": 7,
+      "t_fall": 14,
+      "p_before": 0.7039726376533508,
+      "p_after": 0.6257306337356567,
+      "drop": 0.07824200391769409,
+      "source": "noise03.pt"
+    },
+    {
+      "episode": 306,
+      "t_lift": 8,
+      "t_fall": 21,
+      "p_before": 0.8831329345703125,
+      "p_after": 0.2146887183189392,
+      "drop": 0.6684442162513733,
+      "source": "noise03.pt"
+    },
+    {
+      "episode": 311,
+      "t_lift": 8,
+      "t_fall": 21,
+      "p_before": 0.9203964471817017,
+      "p_after": 0.4681161642074585,
+      "drop": 0.45228028297424316,
+      "source": "noise03.pt"
+    },
+    {
+      "episode": 312,
+      "t_lift": 7,
+      "t_fall": 13,
+      "p_before": 0.591634213924408,
+      "p_after": 0.1692499965429306,
+      "drop": 0.42238421738147736,
+      "source": "noise03.pt"
+    },
+    {
+      "episode": 313,
+      "t_lift": 6,
+      "t_fall": 27,
+      "p_before": 1.0,
+      "p_after": 8.017297048468208e-09,
+      "drop": 0.999999991982703,
+      "source": "noise03.pt"
+    },
+    {
+      "episode": 320,
+      "t_lift": 7,
+      "t_fall": 31,
+      "p_before": 0.9944157600402832,
+      "p_after": 2.907879989791774e-16,
+      "drop": 0.9944157600402829,
+      "source": "noise03.pt"
+    },
+    {
+      "episode": 323,
+      "t_lift": 9,
+      "t_fall": 16,
+      "p_before": 0.6184002161026001,
+      "p_after": 0.2371438443660736,
+      "drop": 0.3812563717365265,
+      "source": "noise03.pt"
+    },
+    {
+      "episode": 326,
+      "t_lift": 6,
+      "t_fall": 30,
+      "p_before": 0.7989253997802734,
+      "p_after": 0.4278106689453125,
+      "drop": 0.37111473083496094,
+      "source": "noise03.pt"
+    },
+    {
+      "episode": 331,
+      "t_lift": 22,
+      "t_fall": 35,
+      "p_before": 0.7084742188453674,
+      "p_after": 0.46603134274482727,
+      "drop": 0.24244287610054016,
+      "source": "noise03.pt"
+    },
+    {
+      "episode": 333,
+      "t_lift": 11,
+      "t_fall": 15,
+      "p_before": 0.6272260546684265,
+      "p_after": 0.2714729905128479,
+      "drop": 0.3557530641555786,
+      "source": "noise03.pt"
+    },
+    {
+      "episode": 334,
+      "t_lift": 7,
+      "t_fall": 12,
+      "p_before": 0.9323549270629883,
+      "p_after": 0.49609363079071045,
+      "drop": 0.43626129627227783,
+      "source": "noise03.pt"
+    },
+    {
+      "episode": 343,
+      "t_lift": 10,
+      "t_fall": 22,
+      "p_before": 0.730347216129303,
+      "p_after": 0.29671862721443176,
+      "drop": 0.4336285889148712,
+      "source": "noise03.pt"
+    },
+    {
+      "episode": 344,
+      "t_lift": 7,
+      "t_fall": 10,
+      "p_before": 0.5699849128723145,
+      "p_after": 0.03952797129750252,
+      "drop": 0.5304569415748119,
+      "source": "noise03.pt"
+    },
+    {
+      "episode": 347,
+      "t_lift": 7,
+      "t_fall": 17,
+      "p_before": 0.8236066102981567,
+      "p_after": 0.367837518453598,
+      "drop": 0.4557690918445587,
+      "source": "noise03.pt"
+    },
+    {
+      "episode": 348,
+      "t_lift": 8,
+      "t_fall": 23,
+      "p_before": 0.9999161958694458,
+      "p_after": 0.11101225018501282,
+      "drop": 0.888903945684433,
+      "source": "noise03.pt"
+    },
+    {
+      "episode": 349,
+      "t_lift": 7,
+      "t_fall": 11,
+      "p_before": 0.6002848744392395,
+      "p_after": 0.26017406582832336,
+      "drop": 0.34011080861091614,
+      "source": "noise03.pt"
+    },
+    {
+      "episode": 350,
+      "t_lift": 7,
+      "t_fall": 14,
+      "p_before": 0.9145779013633728,
+      "p_after": 0.44485151767730713,
+      "drop": 0.4697263836860657,
+      "source": "noise03.pt"
+    },
+    {
+      "episode": 352,
+      "t_lift": 6,
+      "t_fall": 29,
+      "p_before": 0.9776158928871155,
+      "p_after": 0.22658245265483856,
+      "drop": 0.7510334402322769,
+      "source": "noise03.pt"
+    },
+    {
+      "episode": 353,
+      "t_lift": 11,
+      "t_fall": 17,
+      "p_before": 0.7386916279792786,
+      "p_after": 0.4260265827178955,
+      "drop": 0.31266504526138306,
+      "source": "noise03.pt"
+    },
+    {
+      "episode": 358,
+      "t_lift": 6,
+      "t_fall": 13,
+      "p_before": 0.7758773565292358,
+      "p_after": 0.12034440785646439,
+      "drop": 0.6555329486727715,
+      "source": "noise03.pt"
+    },
+    {
+      "episode": 361,
+      "t_lift": 8,
+      "t_fall": 24,
+      "p_before": 0.7932705879211426,
+      "p_after": 0.2929918169975281,
+      "drop": 0.5002787709236145,
+      "source": "noise03.pt"
+    },
+    {
+      "episode": 364,
+      "t_lift": 9,
+      "t_fall": 30,
+      "p_before": 0.9936582446098328,
+      "p_after": 0.36288732290267944,
+      "drop": 0.6307709217071533,
+      "source": "noise03.pt"
+    },
+    {
+      "episode": 365,
+      "t_lift": 7,
+      "t_fall": 16,
+      "p_before": 0.9155065417289734,
+      "p_after": 0.190185546875,
+      "drop": 0.7253209948539734,
+      "source": "noise03.pt"
+    },
+    {
+      "episode": 367,
+      "t_lift": 38,
+      "t_fall": 42,
+      "p_before": 0.5846209526062012,
+      "p_after": 0.3896212875843048,
+      "drop": 0.19499966502189636,
+      "source": "noise03.pt"
+    },
+    {
+      "episode": 369,
+      "t_lift": 7,
+      "t_fall": 16,
+      "p_before": 0.7492300868034363,
+      "p_after": 0.47713491320610046,
+      "drop": 0.2720951735973358,
+      "source": "noise03.pt"
+    },
+    {
+      "episode": 373,
+      "t_lift": 7,
+      "t_fall": 22,
+      "p_before": 0.7526875138282776,
+      "p_after": 0.29565319418907166,
+      "drop": 0.45703431963920593,
+      "source": "noise03.pt"
+    },
+    {
+      "episode": 374,
+      "t_lift": 8,
+      "t_fall": 30,
+      "p_before": 0.9980200529098511,
+      "p_after": 0.40956589579582214,
+      "drop": 0.5884541571140289,
+      "source": "noise03.pt"
+    },
+    {
+      "episode": 376,
+      "t_lift": 47,
+      "t_fall": 49,
+      "p_before": 0.4123890995979309,
+      "p_after": 0.00799703411757946,
+      "drop": 0.40439206548035145,
+      "source": "noise03.pt"
+    },
+    {
+      "episode": 378,
+      "t_lift": 7,
+      "t_fall": 30,
+      "p_before": 0.9071129560470581,
+      "p_after": 0.4939568340778351,
+      "drop": 0.413156121969223,
+      "source": "noise03.pt"
+    },
+    {
+      "episode": 380,
+      "t_lift": 8,
+      "t_fall": 27,
+      "p_before": 0.9124345183372498,
+      "p_after": 0.08749351650476456,
+      "drop": 0.8249410018324852,
+      "source": "noise03.pt"
+    },
+    {
+      "episode": 381,
+      "t_lift": 21,
+      "t_fall": 26,
+      "p_before": 0.5676028728485107,
+      "p_after": 0.2942114770412445,
+      "drop": 0.27339139580726624,
+      "source": "noise03.pt"
+    },
+    {
+      "episode": 382,
+      "t_lift": 9,
+      "t_fall": 14,
+      "p_before": 0.6594333648681641,
+      "p_after": 0.17272359132766724,
+      "drop": 0.4867097735404968,
+      "source": "noise03.pt"
+    },
+    {
+      "episode": 384,
+      "t_lift": 6,
+      "t_fall": 12,
+      "p_before": 0.6551550626754761,
+      "p_after": 0.14595381915569305,
+      "drop": 0.509201243519783,
+      "source": "noise03.pt"
+    },
+    {
+      "episode": 385,
+      "t_lift": 7,
+      "t_fall": 11,
+      "p_before": 0.5773099660873413,
+      "p_after": 0.45313313603401184,
+      "drop": 0.12417683005332947,
+      "source": "noise03.pt"
+    },
+    {
+      "episode": 386,
+      "t_lift": 14,
+      "t_fall": 23,
+      "p_before": 0.8918368220329285,
+      "p_after": 0.5294679403305054,
+      "drop": 0.3623688817024231,
+      "source": "noise03.pt"
+    },
+    {
+      "episode": 388,
+      "t_lift": 12,
+      "t_fall": 16,
+      "p_before": 0.7510554790496826,
+      "p_after": 0.27328112721443176,
+      "drop": 0.47777435183525085,
+      "source": "noise03.pt"
+    },
+    {
+      "episode": 390,
+      "t_lift": 6,
+      "t_fall": 10,
+      "p_before": 0.5859761834144592,
+      "p_after": 0.3359631597995758,
+      "drop": 0.2500130236148834,
+      "source": "noise03.pt"
+    },
+    {
+      "episode": 394,
+      "t_lift": 8,
+      "t_fall": 17,
+      "p_before": 0.8462801575660706,
+      "p_after": 0.3380415439605713,
+      "drop": 0.5082386136054993,
+      "source": "noise03.pt"
+    },
+    {
+      "episode": 398,
+      "t_lift": 8,
+      "t_fall": 13,
+      "p_before": 0.6935397982597351,
+      "p_after": 0.40721267461776733,
+      "drop": 0.2863271236419678,
+      "source": "noise03.pt"
+    },
+    {
+      "episode": 402,
+      "t_lift": 7,
+      "t_fall": 18,
+      "p_before": 0.9895723462104797,
+      "p_after": 0.8050613403320312,
+      "drop": 0.1845110058784485,
+      "source": "noise03.pt"
+    },
+    {
+      "episode": 404,
+      "t_lift": 25,
+      "t_fall": 28,
+      "p_before": 0.3897595703601837,
+      "p_after": 0.31996914744377136,
+      "drop": 0.06979042291641235,
+      "source": "noise03.pt"
+    },
+    {
+      "episode": 409,
+      "t_lift": 8,
+      "t_fall": 17,
+      "p_before": 0.8713287115097046,
+      "p_after": 0.4987647235393524,
+      "drop": 0.3725639879703522,
+      "source": "noise03.pt"
+    },
+    {
+      "episode": 411,
+      "t_lift": 17,
+      "t_fall": 26,
+      "p_before": 0.5846474170684814,
+      "p_after": 0.6232178807258606,
+      "drop": -0.03857046365737915,
+      "source": "noise03.pt"
+    },
+    {
+      "episode": 412,
+      "t_lift": 8,
+      "t_fall": 15,
+      "p_before": 0.794506847858429,
+      "p_after": 0.7000216841697693,
+      "drop": 0.09448516368865967,
+      "source": "noise03.pt"
+    },
+    {
+      "episode": 414,
+      "t_lift": 7,
+      "t_fall": 28,
+      "p_before": 0.9882043600082397,
+      "p_after": 0.1656339168548584,
+      "drop": 0.8225704431533813,
+      "source": "noise03.pt"
+    },
+    {
+      "episode": 415,
+      "t_lift": 7,
+      "t_fall": 14,
+      "p_before": 0.9766070246696472,
+      "p_after": 0.6807347536087036,
+      "drop": 0.2958722710609436,
+      "source": "noise03.pt"
+    },
+    {
+      "episode": 417,
+      "t_lift": 6,
+      "t_fall": 17,
+      "p_before": 0.8373357653617859,
+      "p_after": 0.19982965290546417,
+      "drop": 0.6375061124563217,
+      "source": "noise03.pt"
+    },
+    {
+      "episode": 419,
+      "t_lift": 6,
+      "t_fall": 23,
+      "p_before": 0.9936548471450806,
+      "p_after": 0.0930403545498848,
+      "drop": 0.9006144925951958,
+      "source": "noise03.pt"
+    },
+    {
+      "episode": 420,
+      "t_lift": 7,
+      "t_fall": 16,
+      "p_before": 0.9448376893997192,
+      "p_after": 0.44786038994789124,
+      "drop": 0.496977299451828,
+      "source": "noise03.pt"
+    },
+    {
+      "episode": 422,
+      "t_lift": 9,
+      "t_fall": 17,
+      "p_before": 0.9724729657173157,
+      "p_after": 0.13039949536323547,
+      "drop": 0.8420734703540802,
+      "source": "noise03.pt"
+    },
+    {
+      "episode": 423,
+      "t_lift": 7,
+      "t_fall": 12,
+      "p_before": 0.7437452077865601,
+      "p_after": 0.3050312399864197,
+      "drop": 0.4387139678001404,
+      "source": "noise03.pt"
+    },
+    {
+      "episode": 431,
+      "t_lift": 8,
+      "t_fall": 18,
+      "p_before": 0.8484748005867004,
+      "p_after": 0.28290390968322754,
+      "drop": 0.5655708909034729,
+      "source": "noise03.pt"
+    },
+    {
+      "episode": 432,
+      "t_lift": 20,
+      "t_fall": 33,
+      "p_before": 0.7533731460571289,
+      "p_after": 0.32032671570777893,
+      "drop": 0.43304643034935,
+      "source": "noise03.pt"
+    },
+    {
+      "episode": 433,
+      "t_lift": 9,
+      "t_fall": 20,
+      "p_before": 0.9504932761192322,
+      "p_after": 0.1888103038072586,
+      "drop": 0.7616829723119736,
+      "source": "noise03.pt"
+    },
+    {
+      "episode": 445,
+      "t_lift": 9,
+      "t_fall": 13,
+      "p_before": 0.5835947394371033,
+      "p_after": 0.40642932057380676,
+      "drop": 0.1771654188632965,
+      "source": "noise03.pt"
+    },
+    {
+      "episode": 447,
+      "t_lift": 8,
+      "t_fall": 26,
+      "p_before": 0.9227227568626404,
+      "p_after": 0.14869318902492523,
+      "drop": 0.7740295678377151,
+      "source": "noise03.pt"
+    },
+    {
+      "episode": 448,
+      "t_lift": 7,
+      "t_fall": 21,
+      "p_before": 0.9993509650230408,
+      "p_after": 0.5830931067466736,
+      "drop": 0.4162578582763672,
+      "source": "noise03.pt"
+    },
+    {
+      "episode": 449,
+      "t_lift": 13,
+      "t_fall": 17,
+      "p_before": 0.15958137810230255,
+      "p_after": 0.011533302254974842,
+      "drop": 0.1480480758473277,
+      "source": "noise03.pt"
+    },
+    {
+      "episode": 451,
+      "t_lift": 7,
+      "t_fall": 24,
+      "p_before": 0.9276340007781982,
+      "p_after": 0.3217952251434326,
+      "drop": 0.6058387756347656,
+      "source": "noise03.pt"
+    },
+    {
+      "episode": 452,
+      "t_lift": 8,
+      "t_fall": 14,
+      "p_before": 0.7449101805686951,
+      "p_after": 0.3148930072784424,
+      "drop": 0.4300171732902527,
+      "source": "noise03.pt"
+    },
+    {
+      "episode": 455,
+      "t_lift": 32,
+      "t_fall": 43,
+      "p_before": 0.6579819321632385,
+      "p_after": 0.2893936038017273,
+      "drop": 0.36858832836151123,
+      "source": "noise03.pt"
+    },
+    {
+      "episode": 457,
+      "t_lift": 6,
+      "t_fall": 42,
+      "p_before": 0.9178685545921326,
+      "p_after": 0.25441405177116394,
+      "drop": 0.6634545028209686,
+      "source": "noise03.pt"
+    },
+    {
+      "episode": 458,
+      "t_lift": 7,
+      "t_fall": 15,
+      "p_before": 0.8096399307250977,
+      "p_after": 0.3146797716617584,
+      "drop": 0.49496015906333923,
+      "source": "noise03.pt"
+    },
+    {
+      "episode": 461,
+      "t_lift": 7,
+      "t_fall": 23,
+      "p_before": 0.9991270899772644,
+      "p_after": 2.4111848326055277e-17,
+      "drop": 0.9991270899772644,
+      "source": "noise03.pt"
+    },
+    {
+      "episode": 463,
+      "t_lift": 8,
+      "t_fall": 26,
+      "p_before": 1.0,
+      "p_after": 4.861519017062319e-25,
+      "drop": 1.0,
+      "source": "noise03.pt"
+    },
+    {
+      "episode": 466,
+      "t_lift": 8,
+      "t_fall": 19,
+      "p_before": 0.8264608383178711,
+      "p_after": 0.40524131059646606,
+      "drop": 0.42121952772140503,
+      "source": "noise03.pt"
+    },
+    {
+      "episode": 467,
+      "t_lift": 20,
+      "t_fall": 26,
+      "p_before": 0.5316385626792908,
+      "p_after": 0.16380605101585388,
+      "drop": 0.3678325116634369,
+      "source": "noise03.pt"
+    },
+    {
+      "episode": 469,
+      "t_lift": 8,
+      "t_fall": 20,
+      "p_before": 0.8434759378433228,
+      "p_after": 0.580604076385498,
+      "drop": 0.2628718614578247,
+      "source": "noise03.pt"
+    },
+    {
+      "episode": 470,
+      "t_lift": 6,
+      "t_fall": 12,
+      "p_before": 0.6145403981208801,
+      "p_after": 0.13403867185115814,
+      "drop": 0.480501726269722,
+      "source": "noise03.pt"
+    },
+    {
+      "episode": 473,
+      "t_lift": 8,
+      "t_fall": 29,
+      "p_before": 0.904718816280365,
+      "p_after": 0.30067259073257446,
+      "drop": 0.6040462255477905,
+      "source": "noise03.pt"
+    },
+    {
+      "episode": 474,
+      "t_lift": 7,
+      "t_fall": 31,
+      "p_before": 0.9246045351028442,
+      "p_after": 0.08312740921974182,
+      "drop": 0.8414771258831024,
+      "source": "noise03.pt"
+    },
+    {
+      "episode": 477,
+      "t_lift": 8,
+      "t_fall": 28,
+      "p_before": 0.9967808723449707,
+      "p_after": 0.6234767436981201,
+      "drop": 0.3733041286468506,
+      "source": "noise03.pt"
+    },
+    {
+      "episode": 480,
+      "t_lift": 8,
+      "t_fall": 15,
+      "p_before": 0.7529672384262085,
+      "p_after": 0.4176785349845886,
+      "drop": 0.3352887034416199,
+      "source": "noise03.pt"
+    },
+    {
+      "episode": 484,
+      "t_lift": 6,
+      "t_fall": 10,
+      "p_before": 0.4858725965023041,
+      "p_after": 0.10417318344116211,
+      "drop": 0.38169941306114197,
+      "source": "noise03.pt"
+    },
+    {
+      "episode": 486,
+      "t_lift": 8,
+      "t_fall": 14,
+      "p_before": 0.5190160870552063,
+      "p_after": 0.3354281187057495,
+      "drop": 0.1835879683494568,
+      "source": "noise03.pt"
+    },
+    {
+      "episode": 492,
+      "t_lift": 23,
+      "t_fall": 30,
+      "p_before": 0.6913491487503052,
+      "p_after": 0.15415987372398376,
+      "drop": 0.5371892750263214,
+      "source": "noise03.pt"
+    },
+    {
+      "episode": 496,
+      "t_lift": 15,
+      "t_fall": 21,
+      "p_before": 0.7523611187934875,
+      "p_after": 0.4379538297653198,
+      "drop": 0.3144072890281677,
+      "source": "noise03.pt"
+    },
+    {
+      "episode": 499,
+      "t_lift": 7,
+      "t_fall": 13,
+      "p_before": 0.8617984056472778,
+      "p_after": 0.14664246141910553,
+      "drop": 0.7151559442281723,
+      "source": "noise03.pt"
+    },
+    {
+      "episode": 501,
+      "t_lift": 8,
+      "t_fall": 17,
+      "p_before": 0.873140811920166,
+      "p_after": 0.026207640767097473,
+      "drop": 0.8469331711530685,
+      "source": "noise03.pt"
+    },
+    {
+      "episode": 503,
+      "t_lift": 9,
+      "t_fall": 14,
+      "p_before": 0.8959785103797913,
+      "p_after": 0.27355173230171204,
+      "drop": 0.6224267780780792,
+      "source": "noise03.pt"
+    },
+    {
+      "episode": 504,
+      "t_lift": 8,
+      "t_fall": 13,
+      "p_before": 0.5230425596237183,
+      "p_after": 0.3180813491344452,
+      "drop": 0.20496121048927307,
+      "source": "noise03.pt"
+    },
+    {
+      "episode": 505,
+      "t_lift": 9,
+      "t_fall": 15,
+      "p_before": 0.5357547998428345,
+      "p_after": 0.2850751280784607,
+      "drop": 0.2506796717643738,
+      "source": "noise03.pt"
+    },
+    {
+      "episode": 506,
+      "t_lift": 14,
+      "t_fall": 21,
+      "p_before": 0.4368740916252136,
+      "p_after": 0.0886479988694191,
+      "drop": 0.3482260927557945,
+      "source": "noise03.pt"
+    },
+    {
+      "episode": 508,
+      "t_lift": 10,
+      "t_fall": 13,
+      "p_before": 0.26284146308898926,
+      "p_after": 0.16223928332328796,
+      "drop": 0.1006021797657013,
+      "source": "noise03.pt"
+    },
+    {
+      "episode": 512,
+      "t_lift": 7,
+      "t_fall": 16,
+      "p_before": 0.8708978295326233,
+      "p_after": 0.20859815180301666,
+      "drop": 0.6622996777296066,
+      "source": "noise03.pt"
+    },
+    {
+      "episode": 513,
+      "t_lift": 7,
+      "t_fall": 24,
+      "p_before": 0.696474552154541,
+      "p_after": 0.4057358503341675,
+      "drop": 0.29073870182037354,
+      "source": "noise03.pt"
+    },
+    {
+      "episode": 518,
+      "t_lift": 7,
+      "t_fall": 21,
+      "p_before": 0.7917695045471191,
+      "p_after": 0.4145735502243042,
+      "drop": 0.37719595432281494,
+      "source": "noise03.pt"
+    },
+    {
+      "episode": 526,
+      "t_lift": 9,
+      "t_fall": 32,
+      "p_before": 0.8710696697235107,
+      "p_after": 0.5139516592025757,
+      "drop": 0.35711801052093506,
+      "source": "noise03.pt"
+    },
+    {
+      "episode": 530,
+      "t_lift": 9,
+      "t_fall": 20,
+      "p_before": 0.7992356419563293,
+      "p_after": 0.1964341700077057,
+      "drop": 0.6028014719486237,
+      "source": "noise03.pt"
+    },
+    {
+      "episode": 532,
+      "t_lift": 14,
+      "t_fall": 41,
+      "p_before": 0.852890133857727,
+      "p_after": 0.37580743432044983,
+      "drop": 0.4770826995372772,
+      "source": "noise03.pt"
+    },
+    {
+      "episode": 535,
+      "t_lift": 7,
+      "t_fall": 10,
+      "p_before": 0.37538382411003113,
+      "p_after": 0.23579460382461548,
+      "drop": 0.13958922028541565,
+      "source": "noise03.pt"
+    },
+    {
+      "episode": 537,
+      "t_lift": 7,
+      "t_fall": 45,
+      "p_before": 0.9919771552085876,
+      "p_after": 0.05184611305594444,
+      "drop": 0.9401310421526432,
+      "source": "noise03.pt"
+    },
+    {
+      "episode": 541,
+      "t_lift": 7,
+      "t_fall": 24,
+      "p_before": 0.743279755115509,
+      "p_after": 0.2450660765171051,
+      "drop": 0.49821367859840393,
+      "source": "noise03.pt"
+    },
+    {
+      "episode": 543,
+      "t_lift": 7,
+      "t_fall": 15,
+      "p_before": 0.7288249135017395,
+      "p_after": 0.29679715633392334,
+      "drop": 0.43202775716781616,
+      "source": "noise03.pt"
+    },
+    {
+      "episode": 544,
+      "t_lift": 6,
+      "t_fall": 19,
+      "p_before": 0.9541301131248474,
+      "p_after": 0.2047111541032791,
+      "drop": 0.7494189590215683,
+      "source": "noise03.pt"
+    },
+    {
+      "episode": 545,
+      "t_lift": 7,
+      "t_fall": 18,
+      "p_before": 0.7385275959968567,
+      "p_after": 0.20966514945030212,
+      "drop": 0.5288624465465546,
+      "source": "noise03.pt"
+    },
+    {
+      "episode": 546,
+      "t_lift": 9,
+      "t_fall": 19,
+      "p_before": 0.6611579656600952,
+      "p_after": 0.08894633501768112,
+      "drop": 0.5722116306424141,
+      "source": "noise03.pt"
+    },
+    {
+      "episode": 549,
+      "t_lift": 8,
+      "t_fall": 14,
+      "p_before": 0.6360846757888794,
+      "p_after": 0.5880352258682251,
+      "drop": 0.0480494499206543,
+      "source": "noise03.pt"
+    },
+    {
+      "episode": 551,
+      "t_lift": 7,
+      "t_fall": 18,
+      "p_before": 0.9094221591949463,
+      "p_after": 0.6015647053718567,
+      "drop": 0.3078574538230896,
+      "source": "noise03.pt"
+    },
+    {
+      "episode": 553,
+      "t_lift": 8,
+      "t_fall": 22,
+      "p_before": 0.7421460747718811,
+      "p_after": 0.37735989689826965,
+      "drop": 0.36478617787361145,
+      "source": "noise03.pt"
+    },
+    {
+      "episode": 554,
+      "t_lift": 8,
+      "t_fall": 11,
+      "p_before": 0.7527073621749878,
+      "p_after": 0.3904955983161926,
+      "drop": 0.36221176385879517,
+      "source": "noise03.pt"
+    },
+    {
+      "episode": 557,
+      "t_lift": 18,
+      "t_fall": 25,
+      "p_before": 0.9994670748710632,
+      "p_after": 1.4343443186916631e-27,
+      "drop": 0.9994670748710632,
+      "source": "noise03.pt"
+    },
+    {
+      "episode": 559,
+      "t_lift": 7,
+      "t_fall": 20,
+      "p_before": 0.8101599216461182,
+      "p_after": 0.4591880440711975,
+      "drop": 0.35097187757492065,
+      "source": "noise03.pt"
+    },
+    {
+      "episode": 560,
+      "t_lift": 7,
+      "t_fall": 11,
+      "p_before": 0.712666392326355,
+      "p_after": 0.27778396010398865,
+      "drop": 0.43488243222236633,
+      "source": "noise03.pt"
+    },
+    {
+      "episode": 565,
+      "t_lift": 18,
+      "t_fall": 21,
+      "p_before": 0.50076824426651,
+      "p_after": 0.29295071959495544,
+      "drop": 0.20781752467155457,
+      "source": "noise03.pt"
+    },
+    {
+      "episode": 566,
+      "t_lift": 6,
+      "t_fall": 26,
+      "p_before": 0.9999685287475586,
+      "p_after": 0.06188460811972618,
+      "drop": 0.9380839206278324,
+      "source": "noise03.pt"
+    },
+    {
+      "episode": 571,
+      "t_lift": 6,
+      "t_fall": 10,
+      "p_before": 0.7686797380447388,
+      "p_after": 0.22122406959533691,
+      "drop": 0.5474556684494019,
+      "source": "noise03.pt"
+    },
+    {
+      "episode": 573,
+      "t_lift": 8,
+      "t_fall": 23,
+      "p_before": 0.6376457810401917,
+      "p_after": 0.313545823097229,
+      "drop": 0.32409995794296265,
+      "source": "noise03.pt"
+    },
+    {
+      "episode": 586,
+      "t_lift": 7,
+      "t_fall": 18,
+      "p_before": 0.8578985333442688,
+      "p_after": 0.46662062406539917,
+      "drop": 0.39127790927886963,
+      "source": "noise03.pt"
+    },
+    {
+      "episode": 589,
+      "t_lift": 8,
+      "t_fall": 14,
+      "p_before": 0.747602105140686,
+      "p_after": 0.05735742673277855,
+      "drop": 0.6902446784079075,
+      "source": "noise03.pt"
+    },
+    {
+      "episode": 593,
+      "t_lift": 32,
+      "t_fall": 39,
+      "p_before": 0.614810585975647,
+      "p_after": 0.15076257288455963,
+      "drop": 0.46404801309108734,
+      "source": "noise03.pt"
+    },
+    {
+      "episode": 597,
+      "t_lift": 7,
+      "t_fall": 13,
+      "p_before": 0.9922268390655518,
+      "p_after": 0.21235091984272003,
+      "drop": 0.7798759192228317,
+      "source": "noise03.pt"
+    },
+    {
+      "episode": 601,
+      "t_lift": 32,
+      "t_fall": 39,
+      "p_before": 0.772954523563385,
+      "p_after": 0.3305530846118927,
+      "drop": 0.4424014389514923,
+      "source": "noise03.pt"
+    },
+    {
+      "episode": 606,
+      "t_lift": 7,
+      "t_fall": 17,
+      "p_before": 0.8642799854278564,
+      "p_after": 0.5320249199867249,
+      "drop": 0.3322550654411316,
+      "source": "noise03.pt"
+    },
+    {
+      "episode": 610,
+      "t_lift": 8,
+      "t_fall": 40,
+      "p_before": 0.9519931077957153,
+      "p_after": 0.11536077409982681,
+      "drop": 0.8366323336958885,
+      "source": "noise03.pt"
+    },
+    {
+      "episode": 611,
+      "t_lift": 8,
+      "t_fall": 25,
+      "p_before": 0.8750186562538147,
+      "p_after": 0.03408968448638916,
+      "drop": 0.8409289717674255,
+      "source": "noise03.pt"
+    },
+    {
+      "episode": 616,
+      "t_lift": 6,
+      "t_fall": 11,
+      "p_before": 0.7746012806892395,
+      "p_after": 0.10051877051591873,
+      "drop": 0.6740825101733208,
+      "source": "noise03.pt"
+    },
+    {
+      "episode": 618,
+      "t_lift": 6,
+      "t_fall": 18,
+      "p_before": 0.6749750971794128,
+      "p_after": 0.21127355098724365,
+      "drop": 0.4637015461921692,
+      "source": "noise03.pt"
+    },
+    {
+      "episode": 626,
+      "t_lift": 7,
+      "t_fall": 18,
+      "p_before": 0.9727901816368103,
+      "p_after": 0.19298501312732697,
+      "drop": 0.7798051685094833,
+      "source": "noise03.pt"
+    },
+    {
+      "episode": 628,
+      "t_lift": 20,
+      "t_fall": 22,
+      "p_before": 0.9717991352081299,
+      "p_after": 0.8006291389465332,
+      "drop": 0.17116999626159668,
+      "source": "noise03.pt"
+    },
+    {
+      "episode": 629,
+      "t_lift": 10,
+      "t_fall": 21,
+      "p_before": 0.8314214944839478,
+      "p_after": 0.2435603141784668,
+      "drop": 0.587861180305481,
+      "source": "noise03.pt"
+    },
+    {
+      "episode": 637,
+      "t_lift": 8,
+      "t_fall": 12,
+      "p_before": 0.8875781893730164,
+      "p_after": 0.5663509368896484,
+      "drop": 0.3212272524833679,
+      "source": "noise03.pt"
+    },
+    {
+      "episode": 638,
+      "t_lift": 7,
+      "t_fall": 16,
+      "p_before": 0.7702904939651489,
+      "p_after": 0.4873194694519043,
+      "drop": 0.28297102451324463,
+      "source": "noise03.pt"
+    },
+    {
+      "episode": 639,
+      "t_lift": 7,
+      "t_fall": 23,
+      "p_before": 0.9380431771278381,
+      "p_after": 0.3871542811393738,
+      "drop": 0.5508888959884644,
+      "source": "noise03.pt"
+    },
+    {
+      "episode": 640,
+      "t_lift": 7,
+      "t_fall": 16,
+      "p_before": 0.8530842065811157,
+      "p_after": 0.5220492482185364,
+      "drop": 0.33103495836257935,
+      "source": "noise03.pt"
+    },
+    {
+      "episode": 641,
+      "t_lift": 7,
+      "t_fall": 22,
+      "p_before": 0.8832195401191711,
+      "p_after": 0.18056485056877136,
+      "drop": 0.7026546895503998,
+      "source": "noise03.pt"
+    },
+    {
+      "episode": 646,
+      "t_lift": 42,
+      "t_fall": 50,
+      "p_before": 0.4244949221611023,
+      "p_after": 0.2039176970720291,
+      "drop": 0.22057722508907318,
+      "source": "noise03.pt"
+    },
+    {
+      "episode": 647,
+      "t_lift": 6,
+      "t_fall": 24,
+      "p_before": 0.8459312915802002,
+      "p_after": 0.25168341398239136,
+      "drop": 0.5942478775978088,
+      "source": "noise03.pt"
+    },
+    {
+      "episode": 654,
+      "t_lift": 7,
+      "t_fall": 29,
+      "p_before": 0.9613391757011414,
+      "p_after": 0.04285579174757004,
+      "drop": 0.9184833839535713,
+      "source": "noise03.pt"
+    },
+    {
+      "episode": 655,
+      "t_lift": 6,
+      "t_fall": 12,
+      "p_before": 0.7980552911758423,
+      "p_after": 0.4229750633239746,
+      "drop": 0.3750802278518677,
+      "source": "noise03.pt"
+    },
+    {
+      "episode": 656,
+      "t_lift": 7,
+      "t_fall": 15,
+      "p_before": 0.9735605716705322,
+      "p_after": 0.1917988508939743,
+      "drop": 0.7817617207765579,
+      "source": "noise03.pt"
+    },
+    {
+      "episode": 657,
+      "t_lift": 7,
+      "t_fall": 11,
+      "p_before": 0.6877281665802002,
+      "p_after": 0.07737182825803757,
+      "drop": 0.6103563383221626,
+      "source": "noise03.pt"
+    },
+    {
+      "episode": 659,
+      "t_lift": 27,
+      "t_fall": 40,
+      "p_before": 0.8168366551399231,
+      "p_after": 0.3073963522911072,
+      "drop": 0.5094403028488159,
+      "source": "noise03.pt"
+    },
+    {
+      "episode": 665,
+      "t_lift": 8,
+      "t_fall": 14,
+      "p_before": 0.6175711750984192,
+      "p_after": 0.3412812054157257,
+      "drop": 0.2762899696826935,
+      "source": "noise03.pt"
+    },
+    {
+      "episode": 668,
+      "t_lift": 7,
+      "t_fall": 32,
+      "p_before": 0.9597395062446594,
+      "p_after": 0.14380072057247162,
+      "drop": 0.8159387856721878,
+      "source": "noise03.pt"
+    },
+    {
+      "episode": 671,
+      "t_lift": 8,
+      "t_fall": 16,
+      "p_before": 0.9031764268875122,
+      "p_after": 0.23281940817832947,
+      "drop": 0.6703570187091827,
+      "source": "noise03.pt"
+    },
+    {
+      "episode": 673,
+      "t_lift": 6,
+      "t_fall": 11,
+      "p_before": 0.5685728192329407,
+      "p_after": 0.39590179920196533,
+      "drop": 0.17267102003097534,
+      "source": "noise03.pt"
+    },
+    {
+      "episode": 674,
+      "t_lift": 7,
+      "t_fall": 10,
+      "p_before": 0.6193014979362488,
+      "p_after": 0.5588651299476624,
+      "drop": 0.060436367988586426,
+      "source": "noise03.pt"
+    },
+    {
+      "episode": 680,
+      "t_lift": 33,
+      "t_fall": 42,
+      "p_before": 0.954450786113739,
+      "p_after": 0.3443608582019806,
+      "drop": 0.6100899279117584,
+      "source": "noise03.pt"
+    },
+    {
+      "episode": 682,
+      "t_lift": 8,
+      "t_fall": 16,
+      "p_before": 0.8665229678153992,
+      "p_after": 0.3603076636791229,
+      "drop": 0.5062153041362762,
+      "source": "noise03.pt"
+    },
+    {
+      "episode": 683,
+      "t_lift": 8,
+      "t_fall": 21,
+      "p_before": 0.9961036443710327,
+      "p_after": 0.6982808709144592,
+      "drop": 0.2978227734565735,
+      "source": "noise03.pt"
+    },
+    {
+      "episode": 684,
+      "t_lift": 7,
+      "t_fall": 13,
+      "p_before": 0.6613365411758423,
+      "p_after": 0.4133659601211548,
+      "drop": 0.2479705810546875,
+      "source": "noise03.pt"
+    },
+    {
+      "episode": 688,
+      "t_lift": 6,
+      "t_fall": 17,
+      "p_before": 0.7724158763885498,
+      "p_after": 0.4018123745918274,
+      "drop": 0.3706035017967224,
+      "source": "noise03.pt"
+    },
+    {
+      "episode": 689,
+      "t_lift": 7,
+      "t_fall": 22,
+      "p_before": 0.9654550552368164,
+      "p_after": 0.22059157490730286,
+      "drop": 0.7448634803295135,
+      "source": "noise03.pt"
+    },
+    {
+      "episode": 690,
+      "t_lift": 27,
+      "t_fall": 47,
+      "p_before": 0.9732143878936768,
+      "p_after": 0.1902826577425003,
+      "drop": 0.7829317301511765,
+      "source": "noise03.pt"
+    },
+    {
+      "episode": 691,
+      "t_lift": 10,
+      "t_fall": 25,
+      "p_before": 0.8656933903694153,
+      "p_after": 0.2507796287536621,
+      "drop": 0.6149137616157532,
+      "source": "noise03.pt"
+    },
+    {
+      "episode": 692,
+      "t_lift": 8,
+      "t_fall": 15,
+      "p_before": 0.6800242066383362,
+      "p_after": 0.5353717803955078,
+      "drop": 0.14465242624282837,
+      "source": "noise03.pt"
+    },
+    {
+      "episode": 696,
+      "t_lift": 8,
+      "t_fall": 26,
+      "p_before": 0.9695932865142822,
+      "p_after": 0.030675368383526802,
+      "drop": 0.9389179181307554,
+      "source": "noise03.pt"
+    },
+    {
+      "episode": 700,
+      "t_lift": 17,
+      "t_fall": 36,
+      "p_before": 0.9875029921531677,
+      "p_after": 0.15961822867393494,
+      "drop": 0.8278847634792328,
+      "source": "noise03.pt"
+    },
+    {
+      "episode": 701,
+      "t_lift": 6,
+      "t_fall": 13,
+      "p_before": 0.8820337057113647,
+      "p_after": 0.18003320693969727,
+      "drop": 0.7020004987716675,
+      "source": "noise03.pt"
+    },
+    {
+      "episode": 704,
+      "t_lift": 6,
+      "t_fall": 12,
+      "p_before": 0.8254664540290833,
+      "p_after": 0.22665582597255707,
+      "drop": 0.5988106280565262,
+      "source": "noise03.pt"
+    },
+    {
+      "episode": 705,
+      "t_lift": 6,
+      "t_fall": 36,
+      "p_before": 0.9996345043182373,
+      "p_after": 0.20562854409217834,
+      "drop": 0.794005960226059,
+      "source": "noise03.pt"
+    },
+    {
+      "episode": 706,
+      "t_lift": 36,
+      "t_fall": 48,
+      "p_before": 0.7938482761383057,
+      "p_after": 0.44860008358955383,
+      "drop": 0.34524819254875183,
+      "source": "noise03.pt"
+    },
+    {
+      "episode": 709,
+      "t_lift": 7,
+      "t_fall": 11,
+      "p_before": 0.344123899936676,
+      "p_after": 0.21534283459186554,
+      "drop": 0.12878106534481049,
+      "source": "noise03.pt"
+    },
+    {
+      "episode": 713,
+      "t_lift": 7,
+      "t_fall": 14,
+      "p_before": 0.9140227437019348,
+      "p_after": 0.1697922945022583,
+      "drop": 0.7442304491996765,
+      "source": "noise03.pt"
+    },
+    {
+      "episode": 714,
+      "t_lift": 9,
+      "t_fall": 40,
+      "p_before": 0.9999998807907104,
+      "p_after": 0.19472728669643402,
+      "drop": 0.8052725940942764,
+      "source": "noise03.pt"
+    },
+    {
+      "episode": 715,
+      "t_lift": 35,
+      "t_fall": 42,
+      "p_before": 0.7481539845466614,
+      "p_after": 0.2222932130098343,
+      "drop": 0.5258607715368271,
+      "source": "noise03.pt"
+    },
+    {
+      "episode": 718,
+      "t_lift": 10,
+      "t_fall": 38,
+      "p_before": 0.8500577807426453,
+      "p_after": 0.24549780786037445,
+      "drop": 0.6045599728822708,
+      "source": "noise03.pt"
+    },
+    {
+      "episode": 723,
+      "t_lift": 7,
+      "t_fall": 11,
+      "p_before": 0.6158763766288757,
+      "p_after": 0.3448178470134735,
+      "drop": 0.2710585296154022,
+      "source": "noise03.pt"
+    },
+    {
+      "episode": 725,
+      "t_lift": 5,
+      "t_fall": 35,
+      "p_before": 0.9993764758110046,
+      "p_after": 0.49925556778907776,
+      "drop": 0.5001209080219269,
+      "source": "noise03.pt"
+    },
+    {
+      "episode": 728,
+      "t_lift": 8,
+      "t_fall": 12,
+      "p_before": 0.7189315557479858,
+      "p_after": 0.1753506064414978,
+      "drop": 0.543580949306488,
+      "source": "noise03.pt"
+    },
+    {
+      "episode": 729,
+      "t_lift": 22,
+      "t_fall": 26,
+      "p_before": 0.5677452087402344,
+      "p_after": 8.20594473990334e-14,
+      "drop": 0.5677452087401523,
+      "source": "noise03.pt"
+    },
+    {
+      "episode": 731,
+      "t_lift": 8,
+      "t_fall": 18,
+      "p_before": 0.5629225969314575,
+      "p_after": 0.3559003472328186,
+      "drop": 0.20702224969863892,
+      "source": "noise03.pt"
+    },
+    {
+      "episode": 733,
+      "t_lift": 8,
+      "t_fall": 32,
+      "p_before": 0.9999456405639648,
+      "p_after": 0.03346800059080124,
+      "drop": 0.9664776399731636,
+      "source": "noise03.pt"
+    },
+    {
+      "episode": 738,
+      "t_lift": 13,
+      "t_fall": 14,
+      "p_before": 0.6365181803703308,
+      "p_after": 0.40289127826690674,
+      "drop": 0.23362690210342407,
+      "source": "noise03.pt"
+    },
+    {
+      "episode": 740,
+      "t_lift": 8,
+      "t_fall": 45,
+      "p_before": 0.9893931150436401,
+      "p_after": 3.864377617901482e-08,
+      "drop": 0.989393076399864,
+      "source": "noise03.pt"
+    },
+    {
+      "episode": 742,
+      "t_lift": 6,
+      "t_fall": 17,
+      "p_before": 0.687095582485199,
+      "p_after": 0.1234743595123291,
+      "drop": 0.5636212229728699,
+      "source": "noise03.pt"
+    },
+    {
+      "episode": 743,
+      "t_lift": 34,
+      "t_fall": 43,
+      "p_before": 0.9962416887283325,
+      "p_after": 0.7246481776237488,
+      "drop": 0.27159351110458374,
+      "source": "noise03.pt"
+    },
+    {
+      "episode": 744,
+      "t_lift": 7,
+      "t_fall": 11,
+      "p_before": 0.6347861289978027,
+      "p_after": 0.3608558475971222,
+      "drop": 0.27393028140068054,
+      "source": "noise03.pt"
+    },
+    {
+      "episode": 747,
+      "t_lift": 7,
+      "t_fall": 12,
+      "p_before": 0.7972497344017029,
+      "p_after": 0.23913240432739258,
+      "drop": 0.5581173300743103,
+      "source": "noise03.pt"
+    },
+    {
+      "episode": 748,
+      "t_lift": 9,
+      "t_fall": 17,
+      "p_before": 0.9464008808135986,
+      "p_after": 0.3732154369354248,
+      "drop": 0.5731854438781738,
+      "source": "noise03.pt"
+    },
+    {
+      "episode": 749,
+      "t_lift": 9,
+      "t_fall": 14,
+      "p_before": 0.4836534857749939,
+      "p_after": 0.21847128868103027,
+      "drop": 0.2651821970939636,
+      "source": "noise03.pt"
+    },
+    {
+      "episode": 751,
+      "t_lift": 9,
+      "t_fall": 14,
+      "p_before": 0.7684022188186646,
+      "p_after": 0.21798163652420044,
+      "drop": 0.5504205822944641,
+      "source": "noise03.pt"
+    },
+    {
+      "episode": 752,
+      "t_lift": 9,
+      "t_fall": 18,
+      "p_before": 0.6605827212333679,
+      "p_after": 0.3652670085430145,
+      "drop": 0.2953157126903534,
+      "source": "noise03.pt"
+    },
+    {
+      "episode": 757,
+      "t_lift": 7,
+      "t_fall": 25,
+      "p_before": 0.9012479782104492,
+      "p_after": 0.4250525236129761,
+      "drop": 0.47619545459747314,
+      "source": "noise03.pt"
+    },
+    {
+      "episode": 760,
+      "t_lift": 7,
+      "t_fall": 26,
+      "p_before": 0.9991004467010498,
+      "p_after": 0.25429967045783997,
+      "drop": 0.7448007762432098,
+      "source": "noise03.pt"
+    },
+    {
+      "episode": 762,
+      "t_lift": 7,
+      "t_fall": 32,
+      "p_before": 0.9914781451225281,
+      "p_after": 0.2942493259906769,
+      "drop": 0.6972288191318512,
+      "source": "noise03.pt"
+    },
+    {
+      "episode": 763,
+      "t_lift": 32,
+      "t_fall": 36,
+      "p_before": 0.4858523905277252,
+      "p_after": 2.304610307819852e-22,
+      "drop": 0.4858523905277252,
+      "source": "noise03.pt"
+    },
+    {
+      "episode": 765,
+      "t_lift": 8,
+      "t_fall": 18,
+      "p_before": 0.5679180026054382,
+      "p_after": 0.45181816816329956,
+      "drop": 0.11609983444213867,
+      "source": "noise03.pt"
+    },
+    {
+      "episode": 766,
+      "t_lift": 7,
+      "t_fall": 38,
+      "p_before": 0.8287327885627747,
+      "p_after": 0.10822997987270355,
+      "drop": 0.7205028086900711,
+      "source": "noise03.pt"
+    },
+    {
+      "episode": 767,
+      "t_lift": 7,
+      "t_fall": 34,
+      "p_before": 0.8318557143211365,
+      "p_after": 0.3463227152824402,
+      "drop": 0.4855329990386963,
+      "source": "noise03.pt"
+    },
+    {
+      "episode": 768,
+      "t_lift": 6,
+      "t_fall": 23,
+      "p_before": 0.9612902402877808,
+      "p_after": 0.832415759563446,
+      "drop": 0.12887448072433472,
+      "source": "noise03.pt"
+    },
+    {
+      "episode": 769,
+      "t_lift": 7,
+      "t_fall": 34,
+      "p_before": 0.9907073974609375,
+      "p_after": 0.39858201146125793,
+      "drop": 0.5921253859996796,
+      "source": "noise03.pt"
+    },
+    {
+      "episode": 772,
+      "t_lift": 9,
+      "t_fall": 14,
+      "p_before": 0.5934308171272278,
+      "p_after": 0.2656143605709076,
+      "drop": 0.3278164565563202,
+      "source": "noise03.pt"
+    },
+    {
+      "episode": 777,
+      "t_lift": 18,
+      "t_fall": 25,
+      "p_before": 0.4261563718318939,
+      "p_after": 0.21028739213943481,
+      "drop": 0.2158689796924591,
+      "source": "noise03.pt"
+    },
+    {
+      "episode": 778,
+      "t_lift": 8,
+      "t_fall": 22,
+      "p_before": 0.7481289505958557,
+      "p_after": 0.3699958920478821,
+      "drop": 0.37813305854797363,
+      "source": "noise03.pt"
+    },
+    {
+      "episode": 779,
+      "t_lift": 12,
+      "t_fall": 21,
+      "p_before": 0.9236136078834534,
+      "p_after": 0.19497178494930267,
+      "drop": 0.7286418229341507,
+      "source": "noise03.pt"
+    },
+    {
+      "episode": 783,
+      "t_lift": 11,
+      "t_fall": 20,
+      "p_before": 0.7899698615074158,
+      "p_after": 0.26135846972465515,
+      "drop": 0.5286113917827606,
+      "source": "noise03.pt"
+    },
+    {
+      "episode": 784,
+      "t_lift": 7,
+      "t_fall": 27,
+      "p_before": 0.9384406208992004,
+      "p_after": 0.16753540933132172,
+      "drop": 0.7709052115678787,
+      "source": "noise03.pt"
+    },
+    {
+      "episode": 786,
+      "t_lift": 10,
+      "t_fall": 12,
+      "p_before": 0.40266740322113037,
+      "p_after": 0.23307396471500397,
+      "drop": 0.1695934385061264,
+      "source": "noise03.pt"
+    },
+    {
+      "episode": 790,
+      "t_lift": 6,
+      "t_fall": 12,
+      "p_before": 0.8701891899108887,
+      "p_after": 0.5679968595504761,
+      "drop": 0.3021923303604126,
+      "source": "noise03.pt"
+    },
+    {
+      "episode": 792,
+      "t_lift": 27,
+      "t_fall": 31,
+      "p_before": 0.6952498555183411,
+      "p_after": 0.2352454513311386,
+      "drop": 0.46000440418720245,
+      "source": "noise03.pt"
+    },
+    {
+      "episode": 798,
+      "t_lift": 7,
+      "t_fall": 29,
+      "p_before": 0.7409135103225708,
+      "p_after": 0.17246754467487335,
+      "drop": 0.5684459656476974,
+      "source": "noise03.pt"
+    },
+    {
+      "episode": 799,
+      "t_lift": 7,
+      "t_fall": 26,
+      "p_before": 0.8735514283180237,
+      "p_after": 0.08885815739631653,
+      "drop": 0.7846932709217072,
+      "source": "noise03.pt"
+    },
+    {
+      "episode": 803,
+      "t_lift": 9,
+      "t_fall": 33,
+      "p_before": 0.845266580581665,
+      "p_after": 0.3264924883842468,
+      "drop": 0.5187740921974182,
+      "source": "noise03.pt"
+    },
+    {
+      "episode": 804,
+      "t_lift": 8,
+      "t_fall": 16,
+      "p_before": 0.9745889902114868,
+      "p_after": 0.5185276865959167,
+      "drop": 0.45606130361557007,
+      "source": "noise03.pt"
+    },
+    {
+      "episode": 805,
+      "t_lift": 7,
+      "t_fall": 31,
+      "p_before": 0.9996589422225952,
+      "p_after": 0.1292838454246521,
+      "drop": 0.8703750967979431,
+      "source": "noise03.pt"
+    },
+    {
+      "episode": 807,
+      "t_lift": 7,
+      "t_fall": 16,
+      "p_before": 0.9576575756072998,
+      "p_after": 0.6425782442092896,
+      "drop": 0.31507933139801025,
+      "source": "noise03.pt"
+    },
+    {
+      "episode": 808,
+      "t_lift": 8,
+      "t_fall": 35,
+      "p_before": 0.999832034111023,
+      "p_after": 0.33921658992767334,
+      "drop": 0.6606154441833496,
+      "source": "noise03.pt"
+    },
+    {
+      "episode": 810,
+      "t_lift": 9,
+      "t_fall": 12,
+      "p_before": 0.6904164552688599,
+      "p_after": 0.4492281377315521,
+      "drop": 0.24118831753730774,
+      "source": "noise03.pt"
+    },
+    {
+      "episode": 811,
+      "t_lift": 5,
+      "t_fall": 27,
+      "p_before": 0.9897370934486389,
+      "p_after": 0.32569581270217896,
+      "drop": 0.66404128074646,
+      "source": "noise03.pt"
+    },
+    {
+      "episode": 813,
+      "t_lift": 8,
+      "t_fall": 14,
+      "p_before": 0.940946638584137,
+      "p_after": 0.3808405101299286,
+      "drop": 0.5601061284542084,
+      "source": "noise03.pt"
+    },
+    {
+      "episode": 816,
+      "t_lift": 8,
+      "t_fall": 14,
+      "p_before": 0.5660993456840515,
+      "p_after": 0.22969847917556763,
+      "drop": 0.3364008665084839,
+      "source": "noise03.pt"
+    },
+    {
+      "episode": 817,
+      "t_lift": 7,
+      "t_fall": 14,
+      "p_before": 0.947451651096344,
+      "p_after": 0.2553384006023407,
+      "drop": 0.6921132504940033,
+      "source": "noise03.pt"
+    },
+    {
+      "episode": 824,
+      "t_lift": 7,
+      "t_fall": 16,
+      "p_before": 0.9999935626983643,
+      "p_after": 0.7352654933929443,
+      "drop": 0.2647280693054199,
+      "source": "noise03.pt"
+    },
+    {
+      "episode": 830,
+      "t_lift": 8,
+      "t_fall": 33,
+      "p_before": 0.9719073176383972,
+      "p_after": 0.6968830227851868,
+      "drop": 0.27502429485321045,
+      "source": "noise03.pt"
+    },
+    {
+      "episode": 831,
+      "t_lift": 11,
+      "t_fall": 17,
+      "p_before": 0.8939641118049622,
+      "p_after": 0.23715272545814514,
+      "drop": 0.656811386346817,
+      "source": "noise03.pt"
+    },
+    {
+      "episode": 832,
+      "t_lift": 8,
+      "t_fall": 11,
+      "p_before": 0.5644909143447876,
+      "p_after": 0.4178785979747772,
+      "drop": 0.14661231637001038,
+      "source": "noise03.pt"
+    },
+    {
+      "episode": 833,
+      "t_lift": 15,
+      "t_fall": 19,
+      "p_before": 0.5157191753387451,
+      "p_after": 0.18159432709217072,
+      "drop": 0.3341248482465744,
+      "source": "noise03.pt"
+    },
+    {
+      "episode": 836,
+      "t_lift": 6,
+      "t_fall": 11,
+      "p_before": 0.5769102573394775,
+      "p_after": 0.20435811579227448,
+      "drop": 0.37255214154720306,
+      "source": "noise03.pt"
+    },
+    {
+      "episode": 838,
+      "t_lift": 7,
+      "t_fall": 9,
+      "p_before": 0.6287587881088257,
+      "p_after": 0.3391976058483124,
+      "drop": 0.2895611822605133,
+      "source": "noise03.pt"
+    },
+    {
+      "episode": 842,
+      "t_lift": 9,
+      "t_fall": 12,
+      "p_before": 0.568993091583252,
+      "p_after": 0.21599575877189636,
+      "drop": 0.3529973328113556,
+      "source": "noise03.pt"
+    },
+    {
+      "episode": 843,
+      "t_lift": 8,
+      "t_fall": 15,
+      "p_before": 0.6478416919708252,
+      "p_after": 0.29381346702575684,
+      "drop": 0.35402822494506836,
+      "source": "noise03.pt"
+    },
+    {
+      "episode": 845,
+      "t_lift": 7,
+      "t_fall": 18,
+      "p_before": 0.5737282037734985,
+      "p_after": 0.4408949315547943,
+      "drop": 0.13283327221870422,
+      "source": "noise03.pt"
+    },
+    {
+      "episode": 847,
+      "t_lift": 7,
+      "t_fall": 11,
+      "p_before": 0.43779489398002625,
+      "p_after": 0.3684544265270233,
+      "drop": 0.06934046745300293,
+      "source": "noise03.pt"
+    },
+    {
+      "episode": 848,
+      "t_lift": 7,
+      "t_fall": 13,
+      "p_before": 0.5703698396682739,
+      "p_after": 0.13380880653858185,
+      "drop": 0.4365610331296921,
+      "source": "noise03.pt"
+    },
+    {
+      "episode": 850,
+      "t_lift": 8,
+      "t_fall": 15,
+      "p_before": 0.5557491779327393,
+      "p_after": 0.05049103870987892,
+      "drop": 0.5052581392228603,
+      "source": "noise03.pt"
+    },
+    {
+      "episode": 851,
+      "t_lift": 6,
+      "t_fall": 11,
+      "p_before": 0.9102017879486084,
+      "p_after": 0.2765015661716461,
+      "drop": 0.6337002217769623,
+      "source": "noise03.pt"
+    },
+    {
+      "episode": 854,
+      "t_lift": 9,
+      "t_fall": 15,
+      "p_before": 0.6385701894760132,
+      "p_after": 0.418728232383728,
+      "drop": 0.21984195709228516,
+      "source": "noise03.pt"
+    },
+    {
+      "episode": 857,
+      "t_lift": 7,
+      "t_fall": 45,
+      "p_before": 0.8953374028205872,
+      "p_after": 0.15855182707309723,
+      "drop": 0.7367855757474899,
+      "source": "noise03.pt"
+    },
+    {
+      "episode": 858,
+      "t_lift": 8,
+      "t_fall": 28,
+      "p_before": 0.8617170453071594,
+      "p_after": 0.4731399714946747,
+      "drop": 0.38857707381248474,
+      "source": "noise03.pt"
+    },
+    {
+      "episode": 871,
+      "t_lift": 8,
+      "t_fall": 34,
+      "p_before": 0.9918963313102722,
+      "p_after": 1.6411251024806006e-08,
+      "drop": 0.9918963148990212,
+      "source": "noise03.pt"
+    },
+    {
+      "episode": 873,
+      "t_lift": 7,
+      "t_fall": 30,
+      "p_before": 0.99244624376297,
+      "p_after": 0.1370113641023636,
+      "drop": 0.8554348796606064,
+      "source": "noise03.pt"
+    },
+    {
+      "episode": 880,
+      "t_lift": 37,
+      "t_fall": 41,
+      "p_before": 1.0754510346502877e-12,
+      "p_after": 1.1271020854979773e-19,
+      "drop": 1.0754509219400791e-12,
+      "source": "noise03.pt"
+    },
+    {
+      "episode": 884,
+      "t_lift": 7,
+      "t_fall": 34,
+      "p_before": 0.8981406688690186,
+      "p_after": 0.5860547423362732,
+      "drop": 0.31208592653274536,
+      "source": "noise03.pt"
+    },
+    {
+      "episode": 891,
+      "t_lift": 7,
+      "t_fall": 28,
+      "p_before": 0.9276200532913208,
+      "p_after": 0.09628397971391678,
+      "drop": 0.831336073577404,
+      "source": "noise03.pt"
+    },
+    {
+      "episode": 896,
+      "t_lift": 7,
+      "t_fall": 14,
+      "p_before": 0.9704747200012207,
+      "p_after": 0.2108272761106491,
+      "drop": 0.7596474438905716,
+      "source": "noise03.pt"
+    },
+    {
+      "episode": 897,
+      "t_lift": 9,
+      "t_fall": 14,
+      "p_before": 0.7333471179008484,
+      "p_after": 0.24781396985054016,
+      "drop": 0.4855331480503082,
+      "source": "noise03.pt"
+    },
+    {
+      "episode": 898,
+      "t_lift": 7,
+      "t_fall": 44,
+      "p_before": 0.9493972063064575,
+      "p_after": 0.510944664478302,
+      "drop": 0.4384525418281555,
+      "source": "noise03.pt"
+    },
+    {
+      "episode": 901,
+      "t_lift": 8,
+      "t_fall": 13,
+      "p_before": 0.6401280760765076,
+      "p_after": 0.18327777087688446,
+      "drop": 0.4568503051996231,
+      "source": "noise03.pt"
+    },
+    {
+      "episode": 904,
+      "t_lift": 8,
+      "t_fall": 11,
+      "p_before": 0.4471336305141449,
+      "p_after": 0.3186400830745697,
+      "drop": 0.1284935474395752,
+      "source": "noise03.pt"
+    },
+    {
+      "episode": 906,
+      "t_lift": 7,
+      "t_fall": 38,
+      "p_before": 0.9772521257400513,
+      "p_after": 0.3353371024131775,
+      "drop": 0.6419150233268738,
+      "source": "noise03.pt"
+    },
+    {
+      "episode": 910,
+      "t_lift": 7,
+      "t_fall": 32,
+      "p_before": 0.9267346858978271,
+      "p_after": 0.28501731157302856,
+      "drop": 0.6417173743247986,
+      "source": "noise03.pt"
+    },
+    {
+      "episode": 911,
+      "t_lift": 32,
+      "t_fall": 35,
+      "p_before": 0.757724404335022,
+      "p_after": 0.437386691570282,
+      "drop": 0.32033771276474,
+      "source": "noise03.pt"
+    },
+    {
+      "episode": 913,
+      "t_lift": 8,
+      "t_fall": 14,
+      "p_before": 0.9716442227363586,
+      "p_after": 0.19290664792060852,
+      "drop": 0.7787375748157501,
+      "source": "noise03.pt"
+    },
+    {
+      "episode": 915,
+      "t_lift": 8,
+      "t_fall": 27,
+      "p_before": 0.7533299922943115,
+      "p_after": 0.4012507200241089,
+      "drop": 0.35207927227020264,
+      "source": "noise03.pt"
+    },
+    {
+      "episode": 917,
+      "t_lift": 7,
+      "t_fall": 19,
+      "p_before": 0.8170989751815796,
+      "p_after": 0.3858186900615692,
+      "drop": 0.4312802851200104,
+      "source": "noise03.pt"
+    },
+    {
+      "episode": 920,
+      "t_lift": 7,
+      "t_fall": 14,
+      "p_before": 0.8878069519996643,
+      "p_after": 0.2500919997692108,
+      "drop": 0.6377149522304535,
+      "source": "noise03.pt"
+    },
+    {
+      "episode": 922,
+      "t_lift": 7,
+      "t_fall": 40,
+      "p_before": 0.7947235703468323,
+      "p_after": 0.37485256791114807,
+      "drop": 0.4198710024356842,
+      "source": "noise03.pt"
+    },
+    {
+      "episode": 929,
+      "t_lift": 8,
+      "t_fall": 35,
+      "p_before": 0.9884364604949951,
+      "p_after": 0.4023682177066803,
+      "drop": 0.5860682427883148,
+      "source": "noise03.pt"
+    },
+    {
+      "episode": 932,
+      "t_lift": 6,
+      "t_fall": 21,
+      "p_before": 0.9565025568008423,
+      "p_after": 0.2787682116031647,
+      "drop": 0.6777343451976776,
+      "source": "noise03.pt"
+    },
+    {
+      "episode": 934,
+      "t_lift": 8,
+      "t_fall": 25,
+      "p_before": 0.72247314453125,
+      "p_after": 0.17995291948318481,
+      "drop": 0.5425202250480652,
+      "source": "noise03.pt"
+    },
+    {
+      "episode": 937,
+      "t_lift": 8,
+      "t_fall": 17,
+      "p_before": 0.8171448707580566,
+      "p_after": 0.15345118939876556,
+      "drop": 0.6636936813592911,
+      "source": "noise03.pt"
+    },
+    {
+      "episode": 939,
+      "t_lift": 8,
+      "t_fall": 18,
+      "p_before": 0.7557625770568848,
+      "p_after": 0.39050886034965515,
+      "drop": 0.3652537167072296,
+      "source": "noise03.pt"
+    },
+    {
+      "episode": 941,
+      "t_lift": 6,
+      "t_fall": 9,
+      "p_before": 0.4579329490661621,
+      "p_after": 0.22971564531326294,
+      "drop": 0.22821730375289917,
+      "source": "noise03.pt"
+    },
+    {
+      "episode": 944,
+      "t_lift": 8,
+      "t_fall": 41,
+      "p_before": 0.9999895095825195,
+      "p_after": 0.45176881551742554,
+      "drop": 0.548220694065094,
+      "source": "noise03.pt"
+    },
+    {
+      "episode": 945,
+      "t_lift": 35,
+      "t_fall": 47,
+      "p_before": 0.7704315185546875,
+      "p_after": 0.22015005350112915,
+      "drop": 0.5502814650535583,
+      "source": "noise03.pt"
+    },
+    {
+      "episode": 950,
+      "t_lift": 7,
+      "t_fall": 21,
+      "p_before": 0.8062248229980469,
+      "p_after": 0.38213208317756653,
+      "drop": 0.42409273982048035,
+      "source": "noise03.pt"
+    },
+    {
+      "episode": 952,
+      "t_lift": 8,
+      "t_fall": 21,
+      "p_before": 0.9811097383499146,
+      "p_after": 0.26983195543289185,
+      "drop": 0.7112777829170227,
+      "source": "noise03.pt"
+    },
+    {
+      "episode": 953,
+      "t_lift": 7,
+      "t_fall": 23,
+      "p_before": 0.7916849851608276,
+      "p_after": 0.1907782256603241,
+      "drop": 0.6009067595005035,
+      "source": "noise03.pt"
+    },
+    {
+      "episode": 960,
+      "t_lift": 8,
+      "t_fall": 17,
+      "p_before": 0.712060272693634,
+      "p_after": 0.4912674129009247,
+      "drop": 0.22079285979270935,
+      "source": "noise03.pt"
+    },
+    {
+      "episode": 963,
+      "t_lift": 17,
+      "t_fall": 30,
+      "p_before": 0.9908707737922668,
+      "p_after": 0.011296075768768787,
+      "drop": 0.9795746980234981,
+      "source": "noise03.pt"
+    },
+    {
+      "episode": 972,
+      "t_lift": 7,
+      "t_fall": 17,
+      "p_before": 0.9115107655525208,
+      "p_after": 0.7847258448600769,
+      "drop": 0.12678492069244385,
+      "source": "noise03.pt"
+    },
+    {
+      "episode": 974,
+      "t_lift": 9,
+      "t_fall": 21,
+      "p_before": 0.8645405769348145,
+      "p_after": 0.2909276783466339,
+      "drop": 0.5736128985881805,
+      "source": "noise03.pt"
+    },
+    {
+      "episode": 976,
+      "t_lift": 8,
+      "t_fall": 16,
+      "p_before": 0.6664144396781921,
+      "p_after": 0.07126504927873611,
+      "drop": 0.595149390399456,
+      "source": "noise03.pt"
+    },
+    {
+      "episode": 977,
+      "t_lift": 7,
+      "t_fall": 14,
+      "p_before": 0.5626125931739807,
+      "p_after": 0.18730492889881134,
+      "drop": 0.3753076642751694,
+      "source": "noise03.pt"
+    },
+    {
+      "episode": 978,
+      "t_lift": 14,
+      "t_fall": 16,
+      "p_before": 0.5467614531517029,
+      "p_after": 0.13031771779060364,
+      "drop": 0.41644373536109924,
+      "source": "noise03.pt"
+    },
+    {
+      "episode": 980,
+      "t_lift": 7,
+      "t_fall": 13,
+      "p_before": 0.7906975150108337,
+      "p_after": 0.0022977653425186872,
+      "drop": 0.788399749668315,
+      "source": "noise03.pt"
+    },
+    {
+      "episode": 983,
+      "t_lift": 7,
+      "t_fall": 19,
+      "p_before": 0.9958024621009827,
+      "p_after": 0.22648222744464874,
+      "drop": 0.7693202346563339,
+      "source": "noise03.pt"
+    },
+    {
+      "episode": 986,
+      "t_lift": 7,
+      "t_fall": 28,
+      "p_before": 0.9992732405662537,
+      "p_after": 0.37505388259887695,
+      "drop": 0.6242193579673767,
+      "source": "noise03.pt"
+    },
+    {
+      "episode": 988,
+      "t_lift": 7,
+      "t_fall": 19,
+      "p_before": 0.9761606454849243,
+      "p_after": 0.24587136507034302,
+      "drop": 0.7302892804145813,
+      "source": "noise03.pt"
+    },
+    {
+      "episode": 989,
+      "t_lift": 16,
+      "t_fall": 19,
+      "p_before": 0.5726999640464783,
+      "p_after": 0.2531735301017761,
+      "drop": 0.31952643394470215,
+      "source": "noise03.pt"
+    },
+    {
+      "episode": 991,
+      "t_lift": 7,
+      "t_fall": 17,
+      "p_before": 0.8217085599899292,
+      "p_after": 0.5584675669670105,
+      "drop": 0.2632409930229187,
+      "source": "noise03.pt"
+    },
+    {
+      "episode": 992,
+      "t_lift": 7,
+      "t_fall": 25,
+      "p_before": 0.8615294694900513,
+      "p_after": 0.7054200768470764,
+      "drop": 0.15610939264297485,
+      "source": "noise03.pt"
+    },
+    {
+      "episode": 994,
+      "t_lift": 6,
+      "t_fall": 17,
+      "p_before": 0.7814194560050964,
+      "p_after": 0.46002790331840515,
+      "drop": 0.3213915526866913,
+      "source": "noise03.pt"
+    },
+    {
+      "episode": 1000,
+      "t_lift": 7,
+      "t_fall": 15,
+      "p_before": 0.9493547677993774,
+      "p_after": 0.6558820605278015,
+      "drop": 0.2934727072715759,
+      "source": "noise03.pt"
+    },
+    {
+      "episode": 1002,
+      "t_lift": 8,
+      "t_fall": 15,
+      "p_before": 0.9264692068099976,
+      "p_after": 0.18761427700519562,
+      "drop": 0.7388549298048019,
+      "source": "noise03.pt"
+    },
+    {
+      "episode": 1003,
+      "t_lift": 8,
+      "t_fall": 21,
+      "p_before": 0.995563268661499,
+      "p_after": 0.43387046456336975,
+      "drop": 0.5616928040981293,
+      "source": "noise03.pt"
+    },
+    {
+      "episode": 1004,
+      "t_lift": 9,
+      "t_fall": 14,
+      "p_before": 0.539009690284729,
+      "p_after": 0.4272143244743347,
+      "drop": 0.11179536581039429,
+      "source": "noise03.pt"
+    },
+    {
+      "episode": 1006,
+      "t_lift": 10,
+      "t_fall": 17,
+      "p_before": 0.7641879916191101,
+      "p_after": 0.38501372933387756,
+      "drop": 0.37917426228523254,
+      "source": "noise03.pt"
+    },
+    {
+      "episode": 1008,
+      "t_lift": 6,
+      "t_fall": 23,
+      "p_before": 0.9297276139259338,
+      "p_after": 0.2568346858024597,
+      "drop": 0.6728929281234741,
+      "source": "noise03.pt"
+    },
+    {
+      "episode": 1009,
+      "t_lift": 7,
+      "t_fall": 15,
+      "p_before": 0.799857497215271,
+      "p_after": 0.28725114464759827,
+      "drop": 0.5126063525676727,
+      "source": "noise03.pt"
+    },
+    {
+      "episode": 1012,
+      "t_lift": 22,
+      "t_fall": 29,
+      "p_before": 0.8896528482437134,
+      "p_after": 0.27407994866371155,
+      "drop": 0.6155728995800018,
+      "source": "noise03.pt"
+    },
+    {
+      "episode": 1013,
+      "t_lift": 24,
+      "t_fall": 38,
+      "p_before": 0.7610756754875183,
+      "p_after": 0.06685794144868851,
+      "drop": 0.6942177340388298,
+      "source": "noise03.pt"
+    },
+    {
+      "episode": 1014,
+      "t_lift": 8,
+      "t_fall": 10,
+      "p_before": 0.5307426452636719,
+      "p_after": 0.2974122166633606,
+      "drop": 0.23333042860031128,
+      "source": "noise03.pt"
+    },
+    {
+      "episode": 1015,
+      "t_lift": 7,
+      "t_fall": 29,
+      "p_before": 0.9267884492874146,
+      "p_after": 0.4560231566429138,
+      "drop": 0.47076529264450073,
+      "source": "noise03.pt"
+    },
+    {
+      "episode": 1016,
+      "t_lift": 8,
+      "t_fall": 16,
+      "p_before": 0.663054347038269,
+      "p_after": 0.2884831428527832,
+      "drop": 0.37457120418548584,
+      "source": "noise03.pt"
+    },
+    {
+      "episode": 1017,
+      "t_lift": 8,
+      "t_fall": 12,
+      "p_before": 0.6173986792564392,
+      "p_after": 0.18777678906917572,
+      "drop": 0.4296218901872635,
+      "source": "noise03.pt"
+    },
+    {
+      "episode": 1019,
+      "t_lift": 9,
+      "t_fall": 39,
+      "p_before": 0.8736045956611633,
+      "p_after": 0.19705188274383545,
+      "drop": 0.6765527129173279,
+      "source": "noise03.pt"
+    },
+    {
+      "episode": 1020,
+      "t_lift": 8,
+      "t_fall": 22,
+      "p_before": 0.9262738227844238,
+      "p_after": 0.42491254210472107,
+      "drop": 0.5013612806797028,
+      "source": "noise03.pt"
+    },
+    {
+      "episode": 1022,
+      "t_lift": 6,
+      "t_fall": 18,
+      "p_before": 0.9498081803321838,
+      "p_after": 0.48404526710510254,
+      "drop": 0.4657629132270813,
+      "source": "noise03.pt"
+    }
+  ]
+}

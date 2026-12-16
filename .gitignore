@@ -11,3 +11,13 @@ wandb/
 __pycache__/
 *.py[cod]
 /send_package
+
+# live status page of running experiments (experiments/running_status.py)
+/results/running.md
+/results/running_fig.png
+/results/running_fig_b3.png
+/results/running_fig_b4.png
+/results/running_fig_b5.png
+/results/running_fig_b5_2.png
+/results/running_fig_b6.png
+CLAUDE.md

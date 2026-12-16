@@ -1,0 +1,172 @@
+{
+  "bc_success": 0.318359375,
+  "per_seed": {
+    "ibrl": {
+      "0": {
+        "init": 0.0,
+        "init_student": 0.0,
+        "init_step": 0,
+        "sr@100k": 0.671875,
+        "student@100k": 0.5078125,
+        "sr@300k": 0.8125,
+        "student@300k": 0.6796875,
+        "sr@500k": 0.8359375,
+        "student@500k": 0.6875,
+        "sr@1M": 0.90625,
+        "student@1M": 0.859375,
+        "auc_0_100k": 0.47265625,
+        "auc_0_1M": 0.7806372549019608,
+        "s_bc": 60000,
+        "s_bc_censored": false,
+        "s90": 1000000,
+        "bc_frac_eval@0": 0.5020312070846558,
+        "steps": 1000000,
+        "done": true
+      },
+      "1": {
+        "init": 0.0078125,
+        "init_student": 0.0,
+        "init_step": 0,
+        "sr@100k": 0.6171875,
+        "student@100k": 0.1171875,
+        "sr@300k": 0.796875,
+        "student@300k": 0.53125,
+        "sr@500k": 0.8828125,
+        "student@500k": 0.7578125,
+        "sr@1M": 0.904296875,
+        "student@1M": 0.861328125,
+        "auc_0_100k": 0.4635416666666667,
+        "auc_0_1M": 0.7766544117647058,
+        "s_bc": 40000,
+        "s_bc_censored": false,
+        "s90": null,
+        "bc_frac_eval@0": 0.4635937213897705,
+        "steps": 1000000,
+        "done": true
+      },
+      "2": {
+        "init": 0.0,
+        "init_student": 0.0,
+        "init_step": 0,
+        "sr@100k": 0.6640625,
+        "student@100k": 0.359375,
+        "sr@300k": null,
+        "student@300k": null,
+        "sr@500k": null,
+        "student@500k": null,
+        "sr@1M": null,
+        "student@1M": null,
+        "auc_0_100k": 0.4466145833333333,
+        "auc_0_1M": null,
+        "s_bc": 60000,
+        "s_bc_censored": false,
+        "s90": null,
+        "bc_frac_eval@0": 0.46406248211860657,
+        "steps": 280000,
+        "done": false
+      }
+    },
+    "q2rl": {
+      "0": {
+        "init": 0.1640625,
+        "init_student": 0.046875,
+        "init_step": 4800,
+        "sr@100k": 0.421875,
+        "student@100k": 0.5546875,
+        "sr@300k": 0.4765625,
+        "student@300k": 0.6484375,
+        "sr@500k": 0.5078125,
+        "student@500k": 0.7109375,
+        "sr@1M": 0.552734375,
+        "student@1M": 0.83203125,
+        "auc_0_100k": 0.3515625,
+        "auc_0_1M": 0.5018382352941176,
+        "s_bc": 60000,
+        "s_bc_censored": false,
+        "s90": null,
+        "bc_frac_eval@0": 0.7885937690734863,
+        "steps": 1000000,
+        "done": true
+      },
+      "1": {
+        "init": 0.265625,
+        "init_student": 0.0390625,
+        "init_step": 4992,
+        "sr@100k": 0.53125,
+        "student@100k": 0.515625,
+        "sr@300k": 0.6875,
+        "student@300k": 0.8828125,
+        "sr@500k": 0.703125,
+        "student@500k": 0.90625,
+        "sr@1M": null,
+        "student@1M": null,
+        "auc_0_100k": 0.3125,
+        "auc_0_1M": null,
+        "s_bc": 100000,
+        "s_bc_censored": false,
+        "s90": null,
+        "bc_frac_eval@0": 0.8610937595367432,
+        "steps": 580000,
+        "done": false
+      },
+      "2": {
+        "init": 0.2578125,
+        "init_student": 0.0546875,
+        "init_step": 4800,
+        "sr@100k": null,
+        "student@100k": null,
+        "sr@300k": null,
+        "student@300k": null,
+        "sr@500k": null,
+        "student@500k": null,
+        "sr@1M": null,
+        "student@1M": null,
+        "auc_0_100k": 0.251953125,
+        "auc_0_1M": null,
+        "s_bc": null,
+        "s_bc_censored": true,
+        "s90": null,
+        "bc_frac_eval@0": 0.7803124785423279,
+        "steps": 60000,
+        "done": false
+      }
+    }
+  },
+  "criteria": {
+    "H1": {
+      "init_q2rl_mean": 0.22916666666666666,
+      "need_init": 0.1591796875,
+      "auc100k_diff_mean": -0.15559895833333334,
+      "auc100k_diff_positive": 0,
+      "n": 3,
+      "pass": false
+    },
+    "H2": {
+      "s_bc_ibrl": [
+        60000,
+        40000
+      ],
+      "s_bc_q2rl": [
+        60000,
+        100000
+      ],
+      "earlier": 0,
+      "n": 2,
+      "pass": false
+    },
+    "H3": {
+      "sr500k_q2rl_mean": 0.60546875,
+      "need": 0.418359375,
+      "above_bc": 2,
+      "n": 2,
+      "pass": true
+    },
+    "H4": {
+      "sr1M_diff_mean": -0.353515625,
+      "n": 1,
+      "sr500k_diff_mean": -0.25390625,
+      "pass": false
+    },
+    "complete": false
+  }
+}

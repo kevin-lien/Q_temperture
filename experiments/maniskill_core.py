@@ -59,6 +59,7 @@ def make_stackcube_env(
     ignore_terminations: bool = True,
     reconfiguration_freq: Optional[int] = None,
     render_backend: Optional[str] = None,
+    sim_backend: str = "gpu",
 ) -> ManiSkillVectorEnv:
     # State observations never render. "cpu" (with VK_ICD_FILENAMES pointing at the CPU Vulkan
     # driver, set by run_maniskill_compare.sh) keeps SAPIEN's Vulkan off every GPU, so only the CUDA
@@ -70,7 +71,7 @@ def make_stackcube_env(
         obs_mode="state",
         control_mode=control_mode,
         reward_mode=reward_mode,
-        sim_backend="gpu",
+        sim_backend=sim_backend,   # "cpu" only for CPU tests (num_envs 1)
         render_backend=render_backend,
     )
     if reconfiguration_freq is not None:
@@ -288,6 +289,47 @@ class GPULabelBuffer:
         return self.obs[idx], self.act[idx]
 
 
+class SelfBCBuffer(GPULabelBuffer):
+    """exp_x1 self-BC rows (s_t, a_t executed, weight w_t, teacher executed?) chosen at round ends."""
+
+    def __init__(self, capacity: int, obs_dim: int, act_dim: int, device: torch.device, seed: int = 0) -> None:
+        super().__init__(capacity, obs_dim, act_dim, device, seed=seed)
+        self.rng.manual_seed(20261213 + int(seed) * 1031)  # own stream, not the live-label one
+        self.w = torch.zeros((self.capacity,), dtype=torch.float32, device=device)
+        self.teacher = torch.zeros((self.capacity,), dtype=torch.bool, device=device)
+
+        # Unfilled last row supplies a zero-loss batch until the first full minibatch.
+        self.obs[-1].zero_()
+        self.act[-1].zero_()
+
+    def graph_indices(self, out, batch_size):
+        if self.size < batch_size:
+            out.fill_(self.capacity - 1)
+        else:
+            torch.randint(0, self.size, out.shape, generator=self.rng, out=out)
+
+    def add_weighted(self, obs: torch.Tensor, act: torch.Tensor, w: torch.Tensor, teacher: torch.Tensor) -> None:
+        n = int(obs.shape[0])
+        if n == 0:
+            return
+        if n >= self.capacity:
+            obs, act, w, teacher = (x[-self.capacity:] for x in (obs, act, w, teacher))
+            n = self.capacity
+        rows = (self.ptr + torch.arange(n, device=self.device)) % self.capacity
+        self.w[rows] = w.float()
+        self.teacher[rows] = teacher.bool()
+        self.add_batch(obs, act)
+
+    def sample_weighted(self, batch_size: int) -> Tuple[torch.Tensor, torch.Tensor, torch.Tensor]:
+        idx = torch.randint(0, self.size, (batch_size,), generator=self.rng, device=self.device)
+        return self.obs[idx], self.act[idx], self.w[idx]
+
+
+def self_bc_loss(actor: nn.Module, obs: torch.Tensor, act: torch.Tensor, w: torch.Tensor) -> torch.Tensor:
+    """E[w * ||pi(s) - a||^2] (sum over action dims, mean over rows; rows with w = 0 count in the mean)."""
+    return (w * (actor(obs) - act).square().sum(dim=-1)).mean()
+
+
 class FrozenTeacher:
     """Frozen deterministic ManiSkill3 teacher policy loaded from a .pt checkpoint."""
 
@@ -369,6 +411,8 @@ class ActionSelector:
         self.probe_mask: Optional[torch.Tensor] = None
         self.last_use: Optional[torch.Tensor] = None  # ema: rows the teacher executed at the last choose()
         self.last_teacher_actions: Optional[torch.Tensor] = None
+        # Every mode: rows the teacher executed at the last choose() (exp_x1 self-BC source; None = none).
+        self.last_exec_teacher: Optional[torch.Tensor] = None
         self.mode = mode
         self.teacher = teacher
         self.label = label or mode
@@ -518,6 +562,7 @@ class ActionSelector:
             return actions
         if self.mode == "learner" and self.labels is None:
             self.total += n
+            self.last_exec_teacher = None
             return learner_actions
 
         assert self.teacher is not None
@@ -537,6 +582,7 @@ class ActionSelector:
             self._win_count += n
             self._win_use_sum += use.to(torch.float64).sum()
             self.last_use, self.last_teacher_actions = use, teacher_actions
+            self.last_exec_teacher = use
             return torch.where(use.unsqueeze(-1), teacher_actions, learner_actions)
 
         if self.segment is not None:
@@ -568,6 +614,7 @@ class ActionSelector:
         self._win_gap_sum += gap.to(torch.float64).sum()
         self._win_gap_abs_sum += gap.abs().to(torch.float64).sum()
         self._win_gap_pos_sum += (gap > 0.0).to(torch.float64).sum()
+        self.last_exec_teacher = use
         return torch.where(use.unsqueeze(-1), teacher_actions, learner_actions)
 
     @torch.no_grad()
@@ -594,6 +641,7 @@ class ActionSelector:
         self._win_gap_sum += (gap.to(torch.float64) * newf).sum()
         self._win_gap_abs_sum += (gap.abs().to(torch.float64) * newf).sum()
         self._win_gap_pos_sum += ((gap > 0.0).to(torch.float64) * newf).sum()
+        self.last_exec_teacher = use
         return torch.where(use.unsqueeze(-1), teacher_actions, learner_actions)
 
     def metrics(self) -> Dict[str, float]:
@@ -676,6 +724,10 @@ class TD3Agent:
         bootstrap_rule: str = "none",
         boot_teacher: Optional[Actor] = None,
         boot_temperature: float = 0.2,
+        self_bc: Optional[SelfBCBuffer] = None,
+        sbc_lambda: float = 0.0,
+        sbc_batch_size: int = 128,
+        b1_mode: Optional[str] = None,
     ) -> None:
         """bootstrap_rule chooses the next action of the TD target between the target actor's
         a~ = pi'(s') + clip(eps) and the frozen teacher's a^T = pi_T(s'):
@@ -720,21 +772,38 @@ class TD3Agent:
 
         if self.lambda2 > 0.0 and self.live_labels is None:
             raise ValueError("TD3Agent with lambda2 > 0 requires live_labels")
+        # exp_x1 self-BC: actor loss += sbc_lambda * E[w ||pi(s) - a||^2] over SelfBCBuffer rows.
+        self.self_bc = self_bc
+        self.sbc_lambda = float(sbc_lambda)
+        self.sbc_batch_size = int(sbc_batch_size)
+        if self.sbc_lambda > 0.0 and self.self_bc is None:
+            raise ValueError("TD3Agent with sbc_lambda > 0 requires a SelfBCBuffer")
 
         self.actor = Actor(obs_dim, act_dim, hidden_dims, action_high=action_high).to(device)
         self.actor_target = copy.deepcopy(self.actor)
         self.critic = TwinCritic(obs_dim, act_dim, hidden_dims, layer_norm=critic_layer_norm).to(device)
         self.critic_target = copy.deepcopy(self.critic)
 
+        self.independent = None
+        critic_params = list(self.critic.parameters())
+        target_params = list(self.critic_target.parameters())
+        if b1_mode is not None:
+            if b1_mode not in ("shadow", "dual") or bootstrap_rule != "hard":
+                raise ValueError("EXP_B1 requires hard bootstrap and shadow or dual")
+            from experiments.exp_b1 import IndependentCritic
+            self.independent = IndependentCritic(self.critic, mix=b1_mode == "dual")
+            critic_params.extend(self.independent.online.parameters())
+            target_params.extend(self.independent.target.parameters())
+
         use_fused = device.type == "cuda"
         self.actor_opt = torch.optim.Adam(
             self.actor.parameters(), lr=actor_lr, capturable=use_fused, fused=use_fused
         )
         self.critic_opt = torch.optim.Adam(
-            self.critic.parameters(), lr=critic_lr, capturable=use_fused, fused=use_fused
+            critic_params, lr=critic_lr, capturable=use_fused, fused=use_fused
         )
-        self._critic_params = list(self.critic.parameters())
-        self._critic_target_params = list(self.critic_target.parameters())
+        self._critic_params = critic_params
+        self._critic_target_params = target_params
         self._actor_params = list(self.actor.parameters())
         self._actor_target_params = list(self.actor_target.parameters())
         self.critic_updates = 0
@@ -742,8 +811,9 @@ class TD3Agent:
         self.last_metrics: Dict[str, float] = {}
         self.use_cudagraph = bool(compile_updates and device.type == "cuda")
         self._cg_graph: Optional[torch.cuda.CUDAGraph] = None
-        self._cg_meta: Optional[Tuple[int, int, bool]] = None  # (n_pairs, batch_size, use_bc)
+        self._cg_meta: Optional[Tuple[int, int, bool, bool]] = None  # (n_pairs, batch_size, use_bc, use_sbc)
         self._cg_bufs: Dict[str, torch.Tensor] = {}
+        self._last_sbc: Tuple[Optional[torch.Tensor], Optional[torch.Tensor]] = (None, None)
 
     @torch.no_grad()
     def act(self, obs: torch.Tensor, expl_noise: float = 0.0, random_eps: float = 0.0) -> torch.Tensor:
@@ -756,6 +826,24 @@ class TD3Agent:
             rand_act = torch.empty_like(a).uniform_(-self.action_high, self.action_high)
             a = torch.where(rand_mask, rand_act, a)
         return a
+
+    def _use_sbc(self) -> bool:
+        return self.sbc_lambda > 0.0 and self.self_bc is not None and self.self_bc.size >= self.sbc_batch_size
+
+    def _sbc_eager(self) -> Tuple[torch.Tensor, torch.Tensor]:
+        """Eager self-BC term: (sbc_lambda * loss, batch mean weight)."""
+        assert self.self_bc is not None
+        s_obs, s_act, s_w = self.self_bc.sample_weighted(self.sbc_batch_size)
+        return self.sbc_lambda * self_bc_loss(self.actor, s_obs, s_act, s_w), s_w.mean().detach()
+
+    def _sbc_metrics(self, sbc_term: Optional[torch.Tensor], sbc_w: Optional[torch.Tensor]) -> Dict[str, float]:
+        if self.sbc_lambda <= 0.0:
+            return {}
+        if sbc_term is None:
+            return {"train/sbc_term": 0.0, "train/sbc_loss": 0.0, "train/sbc_batch_mean_w": 0.0}
+        term = float(sbc_term.item())
+        return {"train/sbc_term": term, "train/sbc_loss": term / self.sbc_lambda,
+                "train/sbc_batch_mean_w": float(sbc_w.item()) if sbc_w is not None else 0.0}
 
     def _polyak(self) -> None:
         with torch.no_grad():
@@ -778,6 +866,8 @@ class TD3Agent:
         """TD3 target; with a bootstrap rule the next action is chosen between a~ and a^T (no_grad)."""
         noise = (torch.randn_like(act) * self.policy_noise).clamp(-self.noise_clip, self.noise_clip)
         next_act = (self.actor_target(next_obs) + noise).clamp(-self.action_high, self.action_high)
+        if self.independent is not None:
+            self._student_target = self.independent.bootstrap(next_obs, next_act, rew, mask * self.gamma)
         q_learner = self.critic_target.min_q(next_obs, next_act)
         if self.bootstrap_rule == "none":
             return rew + mask * self.gamma * q_learner
@@ -839,19 +929,37 @@ class TD3Agent:
             target = self._td_target(act, rew, next_obs, mask, next_tact, next_tvalid)
         q1, q2 = self.critic(obs, act)
         critic_loss = F.mse_loss(q1, target) + F.mse_loss(q2, target)
+        if self.independent is not None:
+            critic_loss = critic_loss + self.independent.loss(obs, act, self._student_target)
         self.critic_opt.zero_grad(set_to_none=True)
         critic_loss.backward()
         self.critic_opt.step()
         return critic_loss.detach(), (0.5 * (q1.detach().mean() + q2.detach().mean())), target.detach().mean()
 
+    def _actor_q(self, obs, act):
+        assisted = self.critic.q1(obs, act)
+        if self.independent is None:
+            return assisted
+        return self.independent.actor_q(obs, act, assisted)
+
     def _actor_step_eager(self, obs: torch.Tensor) -> Tuple[torch.Tensor, torch.Tensor]:
         pred_online = self.actor(obs)
-        rl_term = -self.lambda1 * self.critic.q1(obs, pred_online).mean()
+        rl_term = -self.lambda1 * self._actor_q(obs, pred_online).mean()
+        actor_loss = rl_term + self._add_sbc_eager()
         self.actor_opt.zero_grad(set_to_none=True)
-        rl_term.backward()
+        actor_loss.backward()
         self.actor_opt.step()
         self._polyak()
-        return rl_term.detach(), rl_term.detach()
+        return actor_loss.detach(), rl_term.detach()
+
+    def _add_sbc_eager(self):
+        """Self-BC term for this actor step (0.0 when off); remembers it for the metrics."""
+        if self._use_sbc():
+            term, w = self._sbc_eager()
+            self._last_sbc = (term.detach(), w)
+            return term
+        self._last_sbc = (None, None)
+        return 0.0
 
     def _compute_bc_mask(
         self, q_teacher: torch.Tensor, q_learner: torch.Tensor, q_mean: torch.Tensor
@@ -874,7 +982,7 @@ class TD3Agent:
         q_mean: torch.Tensor,
     ) -> Tuple[torch.Tensor, torch.Tensor, torch.Tensor, torch.Tensor, torch.Tensor, torch.Tensor]:
         pred_online = self.actor(obs)
-        rl_term = -self.lambda1 * self.critic.q1(obs, pred_online).mean()
+        rl_term = -self.lambda1 * self._actor_q(obs, pred_online).mean()
         pred_bc = self.actor(bc_obs)
         with torch.no_grad():
             q_teacher = self.critic.min_q(bc_obs, bc_act)
@@ -883,7 +991,7 @@ class TD3Agent:
             q_gap = q_teacher - q_learner
         bc_loss = ((pred_bc - bc_act).square().sum(dim=-1) * mask_bc.float()).mean()
         bc_term = self.lambda2 * bc_loss
-        actor_loss = rl_term + bc_term
+        actor_loss = rl_term + bc_term + self._add_sbc_eager()
         self.actor_opt.zero_grad(set_to_none=True)
         actor_loss.backward()
         self.actor_opt.step()
@@ -903,6 +1011,7 @@ class TD3Agent:
         n_pairs: int,
         batch_size: int,
         use_bc: bool,
+        use_sbc: bool = False,
     ) -> None:
         """Capture `n_pairs` of (policy_delay critic steps + 1 actor step + Polyak) into one CUDAGraph."""
         dev = self.device
@@ -922,6 +1031,11 @@ class TD3Agent:
         out_bct = torch.zeros((), dtype=torch.float32, device=dev)
         out_acc = torch.zeros((), dtype=torch.float32, device=dev)
         out_gap = torch.zeros((), dtype=torch.float32, device=dev)
+        sbc_idx_buf = (
+            torch.zeros((n_pairs, self.sbc_batch_size), dtype=torch.long, device=dev) if use_sbc else None
+        )
+        out_sbc = torch.zeros((), dtype=torch.float32, device=dev)
+        out_sbc_w = torch.zeros((), dtype=torch.float32, device=dev)
 
         def body() -> None:
             last_cl = out_cl
@@ -933,6 +1047,8 @@ class TD3Agent:
             last_bct = out_bct
             last_acc = out_acc
             last_gap = out_gap
+            last_sbc = out_sbc
+            last_sbc_w = out_sbc_w
             for p in range(n_pairs):
                 for d in range(delay):
                     ix = idx_buf[p, d]
@@ -948,6 +1064,8 @@ class TD3Agent:
                                                  replay.next_tvalid[ix] if lazy else None)
                     q1, q2 = self.critic(o, a)
                     cl = F.mse_loss(q1, target) + F.mse_loss(q2, target)
+                    if self.independent is not None:
+                        cl = cl + self.independent.loss(o, a, self._student_target)
                     self.critic_opt.zero_grad(set_to_none=False)
                     cl.backward()
                     self.critic_opt.step()
@@ -956,7 +1074,7 @@ class TD3Agent:
                     last_tqm = target.detach().mean()
                     last_o = o
                 pred_online = self.actor(last_o)
-                rl_term = -self.lambda1 * self.critic.q1(last_o, pred_online).mean()
+                rl_term = -self.lambda1 * self._actor_q(last_o, pred_online).mean()
                 if use_bc:
                     assert self.live_labels is not None and bc_idx_buf is not None
                     bix = bc_idx_buf[p]
@@ -977,6 +1095,15 @@ class TD3Agent:
                     last_gap = q_gap.mean().detach()
                 else:
                     actor_loss = rl_term
+                if use_sbc:
+                    assert self.self_bc is not None and sbc_idx_buf is not None
+                    six = sbc_idx_buf[p]
+                    s_w = self.self_bc.w[six]
+                    sbc_term = self.sbc_lambda * self_bc_loss(
+                        self.actor, self.self_bc.obs[six], self.self_bc.act[six], s_w)
+                    actor_loss = actor_loss + sbc_term
+                    last_sbc = sbc_term.detach()
+                    last_sbc_w = s_w.mean().detach()
                 self.actor_opt.zero_grad(set_to_none=False)
                 actor_loss.backward()
                 self.actor_opt.step()
@@ -993,6 +1120,9 @@ class TD3Agent:
                 out_bct.copy_(last_bct)
                 out_acc.copy_(last_acc)
                 out_gap.copy_(last_gap)
+            if use_sbc:
+                out_sbc.copy_(last_sbc)
+                out_sbc_w.copy_(last_sbc_w)
 
         # Populate valid initial indices before warmup/capture
         idx_buf.copy_(torch.randint(0, replay.size, idx_buf.shape, device=dev))
@@ -1001,6 +1131,9 @@ class TD3Agent:
             bc_idx_buf.copy_(
                 torch.randint(0, self.live_labels.size, bc_idx_buf.shape, generator=self.live_labels.rng, device=dev)
             )
+        if use_sbc:
+            assert self.self_bc is not None and sbc_idx_buf is not None
+            self.self_bc.graph_indices(sbc_idx_buf, self.sbc_batch_size)
 
         s = torch.cuda.Stream()
         s.wait_stream(torch.cuda.current_stream())
@@ -1014,8 +1147,10 @@ class TD3Agent:
             body()
 
         self._cg_graph = graph
-        self._cg_meta = (n_pairs, batch_size, use_bc)
+        self._cg_meta = (n_pairs, batch_size, use_bc, use_sbc)
         self._cg_bufs = {
+            "sbc": out_sbc,
+            "sbc_w": out_sbc_w,
             "idx": idx_buf,
             "cl": out_cl,
             "qm": out_qm,
@@ -1029,6 +1164,8 @@ class TD3Agent:
         }
         if bc_idx_buf is not None:
             self._cg_bufs["bc_idx"] = bc_idx_buf
+        if sbc_idx_buf is not None:
+            self._cg_bufs["sbc_idx"] = sbc_idx_buf
 
     def update_many(
         self,
@@ -1040,6 +1177,7 @@ class TD3Agent:
     ) -> Dict[str, float]:
         """Run `num_critic_updates` critic steps (and paired actor steps), using CUDAGraph when enabled."""
         use_bc = self.lambda2 > 0.0 and self.live_labels is not None and self.live_labels.size >= self.bc_batch_size
+        use_sbc = self.sbc_lambda > 0 and self.self_bc is not None
         can_cg = (
             self.use_cudagraph
             and not log_grads
@@ -1048,9 +1186,9 @@ class TD3Agent:
         )
         if can_cg:
             n_pairs = num_critic_updates // self.policy_delay
-            meta = (n_pairs, batch_size, use_bc)
+            meta = (n_pairs, batch_size, use_bc, use_sbc)
             if self._cg_graph is None or self._cg_meta != meta:
-                self._init_cudagraph(replay, n_pairs, batch_size, use_bc)
+                self._init_cudagraph(replay, n_pairs, batch_size, use_bc, use_sbc)
             assert self._cg_graph is not None
             idx = self._cg_bufs["idx"]
             idx.copy_(torch.randint(0, replay.size, idx.shape, device=self.device))
@@ -1062,6 +1200,10 @@ class TD3Agent:
                         0, self.live_labels.size, bidx.shape, generator=self.live_labels.rng, device=self.device
                     )
                 )
+            if use_sbc:
+                assert self.self_bc is not None
+                sidx = self._cg_bufs["sbc_idx"]
+                self.self_bc.graph_indices(sidx, self.sbc_batch_size)
             self._cg_graph.replay()
             self.critic_updates += num_critic_updates
             self.actor_updates += n_pairs
@@ -1087,6 +1229,8 @@ class TD3Agent:
                 else:
                     m["train/bc_loss"] = 0.0
                     m["train/actor_bc_term"] = 0.0
+                m.update(self._sbc_metrics(self._cg_bufs["sbc"] if use_sbc else None,
+                                           self._cg_bufs["sbc_w"] if use_sbc else None))
                 self.last_metrics.update(m)
             return self.last_metrics
 
@@ -1128,7 +1272,7 @@ class TD3Agent:
             use_bc = self.lambda2 > 0.0 and self.live_labels is not None and self.live_labels.size >= self.bc_batch_size
             if log_grads:
                 pred_online = self.actor(obs)
-                rl_term = -self.lambda1 * self.critic.q1(obs, pred_online).mean()
+                rl_term = -self.lambda1 * self._actor_q(obs, pred_online).mean()
                 if use_bc:
                     assert self.live_labels is not None
                     bc_obs, bc_act = self.live_labels.sample(self.bc_batch_size)
@@ -1172,6 +1316,7 @@ class TD3Agent:
                             "train/actor_bc_grad_norm": 0.0,
                         }
                     )
+                actor_loss = actor_loss + self._add_sbc_eager()
                 self.actor_opt.zero_grad(set_to_none=True)
                 actor_loss.backward()
                 self.actor_opt.step()
@@ -1179,6 +1324,7 @@ class TD3Agent:
                 self._polyak()
                 metrics["train/actor_loss"] = float(actor_loss.item())
                 metrics["train/actor_rl_loss"] = float(rl_term.item())
+                metrics.update(self._sbc_metrics(*self._last_sbc))
             else:
                 if use_bc:
                     assert self.live_labels is not None
@@ -1200,6 +1346,7 @@ class TD3Agent:
                                 "train/effective_bc_lambda": self.lambda2 * accepted,
                             }
                         )
+                        metrics.update(self._sbc_metrics(*self._last_sbc))
                 else:
                     actor_loss, rl_term = self._actor_step_eager(obs)
                     self.actor_updates += 1
@@ -1212,6 +1359,7 @@ class TD3Agent:
                                 "train/actor_bc_term": 0.0,
                             }
                         )
+                        metrics.update(self._sbc_metrics(*self._last_sbc))
 
         if metrics:
             self.last_metrics.update(metrics)

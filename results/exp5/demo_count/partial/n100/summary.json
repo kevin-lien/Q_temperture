@@ -1,0 +1,62 @@
+{
+  "ibrl_soft": {
+    "label": "IBRL (soft, T=0.2)",
+    "per_seed": {
+      "0": {
+        "average": 0.8041666666666667,
+        "final": 0.93125,
+        "teacher_total": 1919781.0,
+        "queries": 3000064.0,
+        "steps_0.5": 500224.0,
+        "reached_0.5": true,
+        "teacher_0.5": 291751.0,
+        "steps_0.8": 700160.0,
+        "reached_0.8": true,
+        "teacher_0.8": 428160.0,
+        "steps_0.9": 900096.0,
+        "reached_0.9": true,
+        "teacher_0.9": 565605.0
+      }
+    }
+  },
+  "e1": {
+    "label": "EMA linear (ours)",
+    "per_seed": {
+      "0": {
+        "average": 0.5240885416666666,
+        "final": 0.796875,
+        "teacher_total": 1059771.0,
+        "queries": 1059771.0,
+        "steps_0.5": 1250048.0,
+        "reached_0.5": true,
+        "teacher_0.5": 561257.0,
+        "steps_0.8": 2800128.0,
+        "reached_0.8": true,
+        "teacher_0.8": 1004155.0,
+        "steps_0.9": 3000000.0,
+        "reached_0.9": false,
+        "teacher_0.9": 1059771.0
+      }
+    }
+  },
+  "lqbc": {
+    "label": "Live Q-filter BC",
+    "per_seed": {
+      "0": {
+        "average": 0.42669270833333334,
+        "final": 0.8078125,
+        "teacher_total": 0.0,
+        "queries": 3000064.0,
+        "steps_0.5": 2000128.0,
+        "reached_0.5": true,
+        "teacher_0.5": 0.0,
+        "steps_0.8": 2600192.0,
+        "reached_0.8": true,
+        "teacher_0.8": 0.0,
+        "steps_0.9": 3000000.0,
+        "reached_0.9": false,
+        "teacher_0.9": 0.0
+      }
+    }
+  }
+}

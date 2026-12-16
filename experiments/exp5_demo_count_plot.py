@@ -26,6 +26,7 @@ ARMS = (  # arm, legend name, color
     ("ibrl_soft", "IBRL soft", "#1f77e4"),
     ("e1", "E1 (ours)", "#d62728"),
     ("lqbc", "Live Q-filter BC", "#f0a30a"),
+    ("td3", "TD3, no teacher", "#7f7f7f"),
 )
 
 

@@ -126,3 +126,9 @@
 - **N 同時改變兩件事**：老師強度（SR(μ_N)）和 replay 裡的 demo 數。這是刻意的（「demo 稀缺」的自然情境），但交叉若出現，不能直接歸因於其中一個。若需要拆開，在 N\* 附近補兩組：(a) 老師 μ_200、replay 放 N 條；(b) 老師 μ_N、replay 放 200 條。
 - 老師和 exp5 舊實驗不同：exp5 的 BC-25／BC-50 是**同一份 200 條 demo**的不同快照；這裡每個 N 都取最高快照。N = 200 的 μ_200（48.8%）和 exp5 的 `stackcube_bc50.pt`（46.7%）接近但不是同一個檔案。
 - 隊友的 EXP_B4／B5（flow BC 老師、另一套學習器：γ 0.99、n-step 3、UTD 0.5）在 N = 100、50 時各方法擠在一起；本子實驗用 exp5 的學習器，結果不能直接和 EXP_B 比。
+
+## 10. 變更紀錄
+
+- **2026-12-16 00:10（看過 N = 100、75 的 pilot 後，跑完之前不看結果改判讀規則）**：兩個 N 都是 IBRL soft 領先，所以把下一批從 {50, 200} 改成 {50, 25, 10}（N = 200 延後；N = 10 的老師 SR = 0.000，38 個快照全部 ≈ 0，依規則取最早的 1k 步快照，寫入 `teachers/exp5_demo_count/stackcube_n10.pt`）。另加 **TD3（不用老師，replay 一樣放 N 條 demo，arm `td3`）** 於 N = 100、75、50、25、10：用來分辨「E1／LQBC 比 IBRL 會用老師」和「IBRL 被接近 0% 的老師拖累」。§6 的判讀規則不變；TD3 只作參考，不參與 N\* 的定義。
+- 隊友的 EXP_B7（25 demos、老師 0.4%、EXP_B 學習器：γ 0.99、n-step 3、UTD 0.5、1M 步）E1、LQBC 贏 IBRL；學習器不同，不併入本表，只在報告中並列。
+- 成果：`experiments/exp5_demo_count_summary.py` 產生跨 N 的表與圖（`results/exp5/demo_count/partial/`），`experiments/exp5_demo_count_plot.py` 產生各 N 的兩欄圖（含 TD3）。

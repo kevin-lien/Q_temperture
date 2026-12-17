@@ -1,0 +1,250 @@
+#!/usr/bin/env bash
+# exp_001: SAC-backbone comparison (Hard/Soft LQBC from exp6 vs E1, JSRL, TGRL) on StackCube-v1 n75.
+# GPU 1 ONLY.
+#
+# Usage:
+#   scripts/run_exp_001.sh test        # CPU unit tests (GPU hidden)
+#   scripts/run_exp_001.sh smoke       # 100k smoke test on seed 0 for e1, jsrl, tgrl (GPU 1)
+#   scripts/run_exp_001.sh main        # detached 12-run formal queue (3 arms x 4 seeds, 2 concurrent, GPU 1)
+#   scripts/run_exp_001.sh status      # show progress of the 12 runs
+#   scripts/run_exp_001.sh plot [--partial]  # generate merged results & figures (CPU)
+set -euo pipefail
+
+ROOT="$(cd "$(dirname "${BASH_SOURCE[0]}")/.." && pwd)"
+cd "${ROOT}"
+
+set -a
+# shellcheck disable=SC1091
+source "${ROOT}/.env"
+set +a
+
+GPU1_LAB1011="GPU-c8a07b96-f3f6-7cf0-a329-3ec69caa4a7e"
+GPU1_3080="GPU-55c00979-9658-3e7c-daa9-8289ef5fe362"
+GPU1_USER3080="GPU-47502714-7697-fd8b-5049-e1d212ef36a7"
+case "${SPRED_GPU_UUID:-}" in
+    "${GPU1_LAB1011}"|"${GPU1_3080}"|"${GPU1_USER3080}") ;;
+    *)
+        echo "Refusing: SPRED_GPU_UUID in .env must be a known GPU 1. Got '${SPRED_GPU_UUID:-}'." >&2
+        exit 1
+        ;;
+esac
+
+PY="${MANISKILL_PYTHON:?set MANISKILL_PYTHON in .env}"
+RUN_ROOT="${EXP_001_RUN_ROOT:-${ROOT}/runs/tmp2/exp_001}"
+TEACHER="${ROOT}/teachers/exp5_demo_count/stackcube_n75.pt"
+ARMS=(e1 jsrl tgrl)
+SEEDS=(0 1 2 3)
+MAXC="${EXP_001_MAX_CONCURRENT:-2}"
+PRIO="${ROOT}/runs/tmp2/PRIORITY_WAITING"
+
+mkdir -p "${RUN_ROOT}"
+
+cpu_env() {
+    export CUDA_VISIBLE_DEVICES=""
+    export VK_ICD_FILENAMES=/usr/share/vulkan/icd.d/lvp_icd.json
+    export OMP_NUM_THREADS=4 MKL_NUM_THREADS=4 OPENBLAS_NUM_THREADS=4
+}
+
+gpu_env() {
+    export CUDA_VISIBLE_DEVICES="${SPRED_GPU_UUID}"
+    export LAB_GPU_INDEX=1
+    export MUJOCO_EGL_DEVICE_ID=1
+    export VK_ICD_FILENAMES=/usr/share/vulkan/icd.d/lvp_icd.json
+    export MANISKILL_RENDER_BACKEND=cpu
+    export OMP_NUM_THREADS=1 MKL_NUM_THREADS=1 OPENBLAS_NUM_THREADS=1
+    export WANDB_MODE="${MANISKILL_WANDB_MODE:-online}"
+    export WANDB_PROJECT="${MANISKILL_WANDB_PROJECT:-RL-finalproject}"
+    export WANDB_DIR="${RUN_ROOT}/wandb"
+    export WANDB_SILENT=true
+    mkdir -p "${WANDB_DIR}"
+}
+
+note() { echo "[$(date '+%F %T')] $*" | tee -a "${RUN_ROOT}/status"; }
+
+gpu1_check() {
+    local idx
+    idx="$(nvidia-smi -i "${SPRED_GPU_UUID}" --query-gpu=index --format=csv,noheader | tr -d ' ')"
+    [[ "${idx}" == "1" ]] || { note "ERROR: GPU UUID ${SPRED_GPU_UUID} is index ${idx}, not 1"; return 1; }
+    local me pid owner
+    me="$(id -un)"
+    for pid in $(nvidia-smi -i "${SPRED_GPU_UUID}" --query-compute-apps=pid --format=csv,noheader | tr -d ' '); do
+        [[ -n "${pid}" ]] || continue
+        owner="$(ps -o user= -p "${pid}" 2>/dev/null | tr -d ' ' || true)"
+        [[ -z "${owner}" || "${owner}" == "${me}" ]] || { note "ERROR: GPU 1 used by ${owner} pid ${pid}"; return 1; }
+    done
+}
+
+busy_slots() {
+    pgrep -fc "experiments/exp_001_sac_baselines.py" || true
+}
+
+wait_slot() {
+    while true; do
+        while (( $(busy_slots) >= MAXC )) || [[ -e "${PRIO}" ]]; do
+            sleep 15
+        done
+        sleep 10
+        if (( $(busy_slots) < MAXC )) && [[ ! -e "${PRIO}" ]]; then
+            break
+        fi
+    done
+    gpu1_check
+}
+
+is_completed() {
+    local rj="$1/run.json"
+    [[ -f "${rj}" ]] || return 1
+    "${PY}" -c "import json,sys; d=json.load(open(sys.argv[1])); sys.exit(0 if d.get('status')=='completed' else 1)" "${rj}"
+}
+
+run_one() {
+    # arm seed steps out_dir wandb_group
+    local arm="$1" seed="$2" steps="$3" out_dir="$4" wgroup="$5"
+    mkdir -p "${out_dir}"
+    taskset -c 0-9 "${PY}" "${ROOT}/experiments/exp_001_sac_baselines.py" \
+        --arm "${arm}" \
+        --teacher "${TEACHER}" \
+        --teacher-tag n75 \
+        --seed "${seed}" \
+        --max-steps "${steps}" \
+        --out-dir "${out_dir}" \
+        --wandb-group "${wgroup}" > "${out_dir}/train.log" 2>&1
+}
+
+cmd="${1:-}"
+shift || true
+
+case "${cmd}" in
+    test)
+        cpu_env
+        exec "${PY}" -m pytest -q experiments/test_exp_001_sac_baselines.py experiments/test_exp6_sac_lqbc.py "$@"
+        ;;
+
+    smoke)
+        gpu_env
+        gpu1_check
+        SMOKE_DIR="${RUN_ROOT}/smoke"
+        note "Starting exp_001 smoke (100k steps, n75 seed 0): e1, jsrl, tgrl"
+        run_one e1 0 100000 "${SMOKE_DIR}/e1_n75_s0" "exp_001-smoke" &
+        p1=$!
+        run_one jsrl 0 100000 "${SMOKE_DIR}/jsrl_n75_s0" "exp_001-smoke" &
+        p2=$!
+        wait "${p1}"
+        wait "${p2}"
+        run_one tgrl 0 100000 "${SMOKE_DIR}/tgrl_n75_s0" "exp_001-smoke"
+        note "Smoke runs finished. Checking outputs..."
+        cpu_env
+        "${PY}" - "${SMOKE_DIR}" <<'EOF'
+import json, math, sys
+from pathlib import Path
+root = Path(sys.argv[1])
+for name in ("e1_n75_s0", "jsrl_n75_s0", "tgrl_n75_s0"):
+    d = root / name
+    rj = json.loads((d / "run.json").read_text())
+    rows = [json.loads(x) for x in (d / "metrics.jsonl").read_text().splitlines() if x.strip()]
+    assert rj["status"] == "completed", f"{name}: status={rj['status']}"
+    assert rj["train_env_steps"] >= 100000, f"{name}: steps={rj['train_env_steps']}"
+    assert len(rows) >= 2, f"{name}: only {len(rows)} eval rows"
+    last = rows[-1]
+    for k in ("eval/success_rate", "eval/success_once", "sac/alpha", "sac/entropy", "sac/policy_std"):
+        assert k in last and math.isfinite(last[k]), f"{name}: bad {k}"
+    print(f"OK {name}: sr={last['eval/success_rate']:.3f}, sps={last['perf/avg_sps']:.0f}, "
+          f"tfrac={last.get('exec/teacher_fraction', 0.0):.3f}, std={last['sac/policy_std']:.3f}")
+EOF
+        note "Smoke check PASSED."
+        ;;
+
+    main)
+        setsid nohup taskset -c 0-9 bash "${ROOT}/scripts/run_exp_001.sh" _main \
+            >> "${RUN_ROOT}/main_scheduler.log" 2>&1 </dev/null &
+        echo "Started exp_001 detached scheduler pid=$! log=${RUN_ROOT}/main_scheduler.log status=${RUN_ROOT}/status"
+        ;;
+
+    _main)
+        gpu_env
+        MAIN_DIR="${RUN_ROOT}/main"
+        mkdir -p "${MAIN_DIR}"
+        note "exp_001 main started: n75, arms=(e1, jsrl, tgrl), seeds=(0..3), max_concurrent=${MAXC}"
+
+        # Seed-major queue order (per CLAUDE.md §3)
+        jobs=()
+        for s in "${SEEDS[@]}"; do
+            for arm in "${ARMS[@]}"; do
+                jobs+=("${arm}:${s}")
+            done
+        done
+
+        pids=()
+        rc=0
+        for j in "${jobs[@]}"; do
+            IFS=':' read -r arm s <<< "${j}"
+            out="${MAIN_DIR}/${arm}_n75_s${s}"
+            if is_completed "${out}"; then
+                continue
+            fi
+            wait_slot
+            note "START ${arm} n75 s${s} -> ${out}"
+            run_one "${arm}" "${s}" 3000000 "${out}" "exp_001-sac-baselines-n75" &
+            pids+=($!)
+            sleep 20
+        done
+        for p in ${pids[@]+"${pids[@]}"}; do
+            wait "${p}" || rc=1
+        done
+        if (( rc == 0 )); then
+            note "EXP_001 COMPLETE (12/12 new runs)."
+        else
+            note "EXP_001 FINISHED WITH ERRORS (rc=${rc})."
+        fi
+        exit "${rc}"
+        ;;
+
+    status)
+        cpu_env
+        "${PY}" - "${RUN_ROOT}/main" <<'EOF'
+import json, sys
+from pathlib import Path
+root = Path(sys.argv[1])
+keys = [f"{arm}_n75_s{s}" for s in (0, 1, 2, 3) for arm in ("e1", "jsrl", "tgrl")]
+done = running = failed = queued = 0
+for k in keys:
+    d = root / k
+    rj = d / "run.json"
+    if not rj.exists():
+        queued += 1
+        continue
+    st = json.loads(rj.read_text())
+    s = st.get("status")
+    if s == "completed":
+        done += 1
+    elif s == "running":
+        running += 1
+        mj = d / "metrics.jsonl"
+        step, sr = 0, None
+        if mj.exists():
+            lines = [x for x in mj.read_text().splitlines() if x.strip()]
+            if lines:
+                last = json.loads(lines[-1])
+                step = last.get("train_env_steps", 0)
+                sr = last.get("eval/success_rate")
+        print(f"  RUNNING {k}: step={step/1e6:.2f}M sr={sr}")
+    else:
+        failed += 1
+        print(f"  FAILED  {k}: {st.get('error')}")
+print(f"Summary (new baselines): {done} completed, {running} running, {failed} failed, {queued} queued (total {len(keys)})")
+EOF
+        ;;
+
+    plot)
+        cpu_env
+        exec "${PY}" "${ROOT}/experiments/exp_001_plot.py" \
+            --root "${RUN_ROOT}/main" \
+            --anchor-root "${ROOT}/results/exp_001/exp6_anchors" \
+            --out-dir "${ROOT}/results/exp_001" "$@"
+        ;;
+
+    *)
+        echo "Usage: $0 {test|smoke|main|status|plot [--partial]}" >&2
+        exit 1
+        ;;
+esac

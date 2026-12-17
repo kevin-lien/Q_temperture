@@ -1,0 +1,111 @@
+{
+  "completed_runs": 12,
+  "total_expected_runs": 24,
+  "arms": {
+    "soft_lqbc": {
+      "name": "SAC + Soft LQBC (T=0.3, ours)",
+      "source": "anchor",
+      "seeds": [
+        0,
+        1,
+        2,
+        3
+      ],
+      "solved_count": 4,
+      "auc": {
+        "0": 0.7052083333333333,
+        "1": 0.6873697916666667,
+        "2": 0.7388020833333333,
+        "3": 0.6248697916666667
+      },
+      "last5": {
+        "0": 0.9453125,
+        "1": 0.909375,
+        "2": 0.9390625,
+        "3": 0.9265625
+      },
+      "teacher_steps_mean": 0.0,
+      "teacher_queries_mean": 3000064.0
+    },
+    "lqbc": {
+      "name": "SAC + Hard LQBC (ours)",
+      "source": "anchor",
+      "seeds": [
+        0,
+        1,
+        2,
+        3
+      ],
+      "solved_count": 3,
+      "auc": {
+        "0": 0.678515625,
+        "1": 0.461328125,
+        "2": 0.003515625,
+        "3": 0.48138020833333334
+      },
+      "last5": {
+        "0": 0.9078125,
+        "1": 0.890625,
+        "2": 0.0,
+        "3": 0.9296875
+      },
+      "teacher_steps_mean": 0.0,
+      "teacher_queries_mean": 3000064.0
+    },
+    "e1": {
+      "name": "SAC + E1 (EMA schedule)",
+      "source": "new",
+      "seeds": [],
+      "solved_count": 0,
+      "auc": {},
+      "last5": {},
+      "teacher_steps_mean": null,
+      "teacher_queries_mean": null
+    },
+    "jsrl": {
+      "name": "SAC + JSRL (Curriculum)",
+      "source": "new",
+      "seeds": [],
+      "solved_count": 0,
+      "auc": {},
+      "last5": {},
+      "teacher_steps_mean": null,
+      "teacher_queries_mean": null
+    },
+    "tgrl": {
+      "name": "SAC + TGRL (ICML'23)",
+      "source": "new",
+      "seeds": [],
+      "solved_count": 0,
+      "auc": {},
+      "last5": {},
+      "teacher_steps_mean": null,
+      "teacher_queries_mean": null
+    },
+    "sac": {
+      "name": "SAC (no teacher)",
+      "source": "anchor",
+      "seeds": [
+        0,
+        1,
+        2,
+        3
+      ],
+      "solved_count": 0,
+      "auc": {
+        "0": 0.0,
+        "1": 0.0,
+        "2": 0.0,
+        "3": 0.0
+      },
+      "last5": {
+        "0": 0.0,
+        "1": 0.0,
+        "2": 0.0,
+        "3": 0.0
+      },
+      "teacher_steps_mean": 0.0,
+      "teacher_queries_mean": 0.0
+    }
+  }
+}

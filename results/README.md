@@ -19,6 +19,7 @@
 | [EXP_B6](EXP_B6/partial/summary.md) | 學生沒有 demo、只能查詢 25% / 50% 老師 | StackCube | 🔄 學習器試驗 |
 | [EXP_X1](exp_x1/partial/summary.md) | 進度加權 Self-BC | StackCube | ⏸️ G4 未過 |
 | [EXP_X1.1](exp_x1/weighting/summary.md) | 回升動作計分驗證 | StackCube | ✅ |
+| [exp6](#exp6sac-下的-hard--soft-live-q-filter-bc) | SAC 下的 Hard / Soft Live Q-filter BC 與 Accept Rate 分析 | StackCube | ✅ |
 
 ---
 
@@ -192,3 +193,15 @@
 | 詳細 | [報告](exp_x1/weighting/summary.md)、[計畫](../roadmap/exp_x1_1_weighting.md) |
 
 ![EXP_X1.1](exp_x1/weighting/fig_weights.png)
+
+## exp6：SAC 下的 Hard / Soft Live Q-filter BC
+
+| 項目 | 內容 |
+|---|---|
+| 問題 | 在 SAC、零預載 demo、稀疏獎勵 `StackCube-v1` 上，橫跨 5 位 BC 老師（6.6%–48.8%），Hard / Soft Live Q-filter BC 效能與 BC Accept Rate 動態如何變化？ |
+| 任務／設定 | ManiSkill3 `StackCube-v1` sparse，SAC（$\gamma=0.99$、`backup_entropy=False`、`log_std_max=-1.6`），5 老師 × 4 seeds × 3M 步，共 44 runs（`T=0.3`、`lambda2=1.0`） |
+| 狀態 | ✅ 2026-12-17 完成（44/44 runs） |
+| 主要結果 | `soft_lqbc`（`T=0.3`）在 5/5 老師的 AUC（`+0.172` 至 `+0.320`）與最終成功率（`+0.048` 至 `+0.677`）全面勝過 `lqbc`，19/20 runs 成功收斂（`n75..n200` 達 `0.925–0.935`，連 `n50` 6.6% 老師也達 `0.687 ± 0.425`；`sac` 為 `0.000`）。後期 hard accept rate 收斂至 `0.11–0.15` 且未隨老師強度遞增（Spearman $\rho = -1.00$）。 |
+| 詳細 | [`exp6/summary.md`](exp6/summary.md)、[`exp6/results.md`](exp6/results.md)、[`../roadmap/exp6_sac_lqbc.md`](../roadmap/exp6_sac_lqbc.md) |
+
+![exp6](exp6/fig_exp6_overview.png)

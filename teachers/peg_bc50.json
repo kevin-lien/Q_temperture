@@ -1,0 +1,49 @@
+{
+  "kind": "bc_ibrl",
+  "task": "peg",
+  "env_id": "PegInsertionSide-v1",
+  "control_mode": "pd_joint_delta_pos",
+  "obs_dim": 43,
+  "act_dim": 8,
+  "input_normalizer": "none",
+  "arch": {
+    "hidden_dims": [
+      1024,
+      1024,
+      1024
+    ],
+    "activation": "relu",
+    "output": "tanh",
+    "dropout_train_only": 0.5
+  },
+  "recipe": {
+    "hidden": 1024,
+    "layers": 3,
+    "dropout": 0.5,
+    "lr": 0.0001,
+    "batch_size": 256,
+    "grad_clip": 100.0,
+    "steps": 1000000,
+    "seed": 1
+  },
+  "demo_file": "/workspace/q_temperature/runs/demos/peg_rl_demos900_jointdelta_cpu.pt",
+  "demo_sha256": "08bc7d8a92c13867cdb3409c69ff275c71bdf9cb63bea40a18f1b0cfe33ab314",
+  "num_demos": 900,
+  "num_demos_in_file": 900,
+  "num_transitions": 45000,
+  "bc_step": 280000,
+  "bc_loss": 0.07993729412555695,
+  "target_success": 0.5,
+  "success_at_end": 0.458984375,
+  "success_once": 0.478515625,
+  "eval_episodes": 512,
+  "eval_seed": 90000,
+  "screen_success_at_end": 0.4921875,
+  "screen_episodes": 128,
+  "screen_eval_seed": 20000,
+  "source_snapshot": "runs/exp5-teachers/peg_900d_cpu/snapshots/step0280000.pt",
+  "train_machine": "1f3e571d1559 / NVIDIA H100 80GB HBM3",
+  "eval_machine": "1f3e571d1559 / NVIDIA H100 80GB HBM3",
+  "git_commit": null,
+  "created_at_taipei": "2026-12-16T17:53:26+08:00"
+}

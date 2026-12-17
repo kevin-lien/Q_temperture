@@ -202,6 +202,6 @@
 | 任務／設定 | ManiSkill3 `StackCube-v1` sparse，SAC（$\gamma=0.99$、`backup_entropy=False`、`log_std_max=-1.6`），5 老師 × 4 seeds × 3M 步，共 44 runs（`T=0.3`、`lambda2=1.0`） |
 | 狀態 | ✅ 2026-12-17 完成（44/44 runs） |
 | 主要結果 | `soft_lqbc`（`T=0.3`）在 5/5 老師的 AUC（`+0.172` 至 `+0.320`）與最終成功率（`+0.048` 至 `+0.677`）全面勝過 `lqbc`，19/20 runs 成功收斂（`n75..n200` 達 `0.925–0.935`，連 `n50` 6.6% 老師也達 `0.687 ± 0.425`；`sac` 為 `0.000`）。後期 hard accept rate 收斂至 `0.11–0.15` 且未隨老師強度遞增（Spearman $\rho = -1.00$）。 |
-| 詳細 | [`exp6/summary.md`](exp6/summary.md)、[`exp6/results.md`](exp6/results.md)、[`../roadmap/exp6_sac_lqbc.md`](../roadmap/exp6_sac_lqbc.md) |
+| 詳細 | [`exp6/summary.md`](exp6/summary.md)、[`exp6/results.md`](exp6/results.md)、[`../roadmap/exp6_sac_lqbc.md`](../roadmap/exp6_sac_lqbc.md)；[n150 3M 實際 robot 並排影片](exp6/n150_trajectories/3m_cpu/partial/robot_scene/summary.md)、[成功軌跡統計（CPU）](exp6/n150_trajectories/3m_cpu/partial/summary.md)、[動畫程式與指令](exp6/n150_trajectories/README.md) |
 
 ![exp6](exp6/fig_exp6_overview.png)

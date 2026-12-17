@@ -1,0 +1,23 @@
+{
+  "status": "NOT FINISHED",
+  "data_dir": "/home/ronaldou/Q_temperture/runs/exp6-n150-visualization/n150-3m-cpu/raw",
+  "panels": [
+    {
+      "label": "Teacher n150",
+      "attempts": 10,
+      "successful_rollouts": 10,
+      "teacher_distance_mean_m": 0.0,
+      "teacher_distance_sd_m": 0.0,
+      "pairwise_distance_mean_m": 0.0
+    },
+    {
+      "label": "3M",
+      "attempts": 10,
+      "successful_rollouts": 10,
+      "teacher_distance_mean_m": 0.030951488773855416,
+      "teacher_distance_sd_m": 0.00359974491836827,
+      "pairwise_distance_mean_m": 0.015167932667666011
+    }
+  ],
+  "metric_note": "Time-aligned TCP distances, successful rollouts only; SD across rollouts, not training seeds."
+}

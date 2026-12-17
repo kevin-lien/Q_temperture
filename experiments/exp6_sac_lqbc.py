@@ -621,6 +621,8 @@ def main(argv: Optional[Sequence[str]] = None) -> None:
     parser.add_argument("--wandb-group", default="exp6-sac-lqbc-3m")
     parser.add_argument("--run-name", default=None)
     parser.add_argument("--max-steps", type=int, default=3_000_000)
+    parser.add_argument("--save-at-steps", type=int, nargs="*", default=[],
+                        help="Save phase actors at the first batch reaching each requested step (not resume checkpoints)")
     parser.add_argument("--num-envs", type=int, default=256)
     parser.add_argument("--eval-envs", type=int, default=64)
     parser.add_argument("--eval-episodes", type=int, default=128)
@@ -646,6 +648,9 @@ def main(argv: Optional[Sequence[str]] = None) -> None:
     parser.add_argument("--control-mode", default=DEFAULT_CONTROL_MODE)
     parser.add_argument("--reward-mode", default="sparse")
     args = parser.parse_args(argv)
+
+    if any(step <= 0 for step in args.save_at_steps):
+        parser.error("--save-at-steps values must be positive")
 
     if args.arm in ("lqbc", "soft_lqbc") and not args.teacher:
         parser.error(f"--arm {args.arm} requires --teacher")
@@ -768,6 +773,7 @@ def main(argv: Optional[Sequence[str]] = None) -> None:
         "control_mode": args.control_mode,
         "reward_mode": args.reward_mode,
         "max_env_steps": args.max_steps,
+        "save_at_steps": sorted(set(args.save_at_steps)),
         "train_env_steps": 0,
         "gamma": args.gamma,
         "lr": args.lr,
@@ -795,6 +801,7 @@ def main(argv: Optional[Sequence[str]] = None) -> None:
     eval_seed = 10_000 + args.seed * 100
     env_steps = 0
     next_eval = args.eval_every
+    pending_snapshots = sorted(set(args.save_at_steps))
     t0 = time.perf_counter()
     last_eval_t = t0
     last_eval_steps = 0
@@ -825,6 +832,17 @@ def main(argv: Optional[Sequence[str]] = None) -> None:
             need_eval = env_steps >= next_eval or env_steps >= args.max_steps
             if env_steps >= args.learning_starts and replay.size >= args.batch_size:
                 agent.update_many(replay, updates_per_iter, args.batch_size, collect_metrics=need_eval)
+
+            while pending_snapshots and env_steps >= pending_snapshots[0]:
+                requested_step = pending_snapshots.pop(0)
+                agent.save(out_dir / f"actor_{requested_step}.pt", {
+                    "arm": args.arm, "teacher_tag": args.teacher_tag, "seed": args.seed,
+                    "requested_env_steps": requested_step, "train_env_steps": env_steps,
+                    "env_id": args.env_id, "control_mode": args.control_mode,
+                    "reward_mode": args.reward_mode, "temperature": args.temperature,
+                    "lambda2": agent.lambda2, "log_std_max": args.log_std_max,
+                    "saved_at_taipei": taipei_now(),
+                })
 
             now = time.perf_counter()
             if need_eval:
@@ -899,6 +917,7 @@ def main(argv: Optional[Sequence[str]] = None) -> None:
             "reward_mode": args.reward_mode,
             "temperature": args.temperature,
             "lambda2": agent.lambda2,
+            "log_std_max": args.log_std_max,
             "wandb_url": run.url,
             "saved_at_taipei": taipei_now(),
         }

@@ -1,0 +1,49 @@
+{
+  "status": "complete",
+  "scene_cache": "/home/ronaldou/Q_temperture/runs/exp6-n150-visualization/n150-robot-replay-full/cache",
+  "source_data": "/home/ronaldou/Q_temperture/runs/exp6-n150-visualization/n150-3m-cpu/raw",
+  "frames": 550,
+  "fps": 20,
+  "seconds": 27.5,
+  "size": [
+    1280,
+    772
+  ],
+  "panels": [
+    {
+      "label": "Teacher n150",
+      "successes": 10,
+      "attempts": 10,
+      "first_success_steps": [
+        12,
+        12,
+        12,
+        12,
+        12,
+        12,
+        12,
+        12,
+        12,
+        12
+      ]
+    },
+    {
+      "label": "3M",
+      "successes": 10,
+      "attempts": 10,
+      "first_success_steps": [
+        12,
+        12,
+        13,
+        12,
+        13,
+        13,
+        14,
+        13,
+        22,
+        12
+      ]
+    }
+  ],
+  "note": "Actual CPU-rendered robot and environment, verified action replay; traces are projected overlays."
+}

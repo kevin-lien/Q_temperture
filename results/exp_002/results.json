@@ -1,5 +1,5 @@
 {
-  "completed_runs": 14,
+  "completed_runs": 20,
   "total_expected_runs": 20,
   "arms": {
     "soft_lqbc": {
@@ -15,100 +15,112 @@
         "0": 0.611328125,
         "1": 0.53916015625,
         "2": 0.45341796875,
-        "3": 0.4467230902777778
+        "3": 0.49794921875
       },
       "last5": {
         "0": 0.95625,
         "1": 0.9484375,
         "2": 0.9625,
-        "3": 0.9296875
+        "3": 0.9625
       },
       "teacher_steps_mean": 0.0,
-      "teacher_queries_mean": 3250048.0
+      "teacher_queries_mean": 4250048.0
     },
     "lqbc": {
       "name": "SAC + Hard LQBC (ours)",
       "seeds": [
         0,
         1,
-        2
+        2,
+        3
       ],
-      "solved_count": 2,
+      "solved_count": 3,
       "auc": {
         "0": 0.011328125,
         "1": 0.35986328125,
-        "2": 0.19990234375
+        "2": 0.19990234375,
+        "3": 0.513671875
       },
       "last5": {
         "0": 0.13125,
         "1": 0.9625,
-        "2": 0.9125
+        "2": 0.9125,
+        "3": 0.9578125
       },
       "teacher_steps_mean": 0.0,
-      "teacher_queries_mean": 4333397.333333333
+      "teacher_queries_mean": 4250048.0
     },
     "e1": {
       "name": "SAC + E1 (EMA schedule)",
       "seeds": [
         0,
         1,
-        2
+        2,
+        3
       ],
-      "solved_count": 3,
+      "solved_count": 4,
       "auc": {
         "0": 0.4982421875,
         "1": 0.42001953125,
-        "2": 0.52509765625
+        "2": 0.52509765625,
+        "3": 0.54228515625
       },
       "last5": {
         "0": 0.9859375,
         "1": 0.9296875,
-        "2": 0.9796875
+        "2": 0.9796875,
+        "3": 0.9484375
       },
-      "teacher_steps_mean": 849399.0,
-      "teacher_queries_mean": 849399.0
+      "teacher_steps_mean": 813446.25,
+      "teacher_queries_mean": 813446.25
     },
     "jsrl": {
       "name": "SAC + JSRL (Curriculum)",
       "seeds": [
         0,
         1,
-        2
+        2,
+        3
       ],
-      "solved_count": 3,
+      "solved_count": 4,
       "auc": {
         "0": 0.67236328125,
         "1": 0.70244140625,
-        "2": 0.65947265625
+        "2": 0.65947265625,
+        "3": 0.62265625
       },
       "last5": {
         "0": 0.9609375,
         "1": 0.9734375,
-        "2": 0.953125
+        "2": 0.953125,
+        "3": 0.921875
       },
-      "teacher_steps_mean": 401066.6666666667,
-      "teacher_queries_mean": 401066.6666666667
+      "teacher_steps_mean": 442880.0,
+      "teacher_queries_mean": 442880.0
     },
     "tgrl": {
       "name": "SAC + TGRL (ICML'23)",
       "seeds": [
         0,
         1,
-        2
+        2,
+        3
       ],
       "solved_count": 0,
       "auc": {
         "0": 0.0,
         "1": 0.0,
-        "2": 0.0
+        "2": 0.0,
+        "3": 0.0
       },
       "last5": {
         "0": 0.0,
         "1": 0.0,
-        "2": 0.0
+        "2": 0.0,
+        "3": 0.0
       },
       "teacher_steps_mean": 0.0,
-      "teacher_queries_mean": 170240682.66666666
+      "teacher_queries_mean": 255361024.0
     }
   }
 }

@@ -41,7 +41,7 @@ detach() {
     local name=$1; shift
     local snap="$ROOT/source-$name"
     rm -rf "$snap"; mkdir -p "$snap/experiments" "$snap/scripts"
-    cp experiments/*.py "$snap/experiments/"; cp scripts/run_exp_b3.sh "$snap/scripts/"
+    cp experiments/*.py "$snap/experiments/"; cp scripts/run_exp_b3.sh "$snap/scripts/"; cp -r repro "$snap/"   # maniskill_core imports repro.jsrl
     sha256sum "$snap"/experiments/*.py > "$snap/source.sha256"
     git rev-parse HEAD > "$snap/base_commit" 2>/dev/null || true
     EXP_B3_REPO="$PWD" EXP_B3_SRC="$snap" setsid nohup taskset -c 0-9 bash "$snap/scripts/run_exp_b3.sh" "_$name" "$@" \

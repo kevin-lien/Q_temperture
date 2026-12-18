@@ -11,6 +11,7 @@ from __future__ import annotations
 import argparse
 import datetime as dt
 import json
+import re
 import subprocess
 import time
 from pathlib import Path
@@ -998,6 +999,10 @@ def b6_runs() -> dict:
                 r = read_run(B6 / "formal" / f"{a}-{t}-s{sd}", BUDGET)
                 r["budget"] = BUDGET
                 out[f"formal:{a}:{t}:{sd}"] = r
+    if (B6 / "PAUSED").exists():
+        for k, r in out.items():
+            if r["status"] == "queued":
+                r.update(status="stopped", note="使用者暫停（23:36，只跑 EXP_B7）")
     cf = B6 / "chosen_cfg"
     out["_cfg"] = cf.read_text().strip() if cf.exists() else None
     return out
@@ -1049,7 +1054,8 @@ def _b6_row(no, r, name, method, seed, note="") -> str:
 
 
 def b6_lines(b6: dict, te: dict, first_no: int) -> list:
-    lines = ["## EXP_B6：學生沒有 demo，只能查詢爛老師（25%、50%）（StackCube；主要指標＝學生成功率）", ""] + HEAD13
+    pz = "　⚠️ 使用者暫停（2026-12-15 23:36，只跑 EXP_B7）" if (B6 / "PAUSED").exists() else ""
+    lines = [f"## EXP_B6：學生沒有 demo，只能查詢爛老師（25%、50%）（StackCube；主要指標＝學生成功率）{pz}", ""] + HEAD13
     no = first_no
     for key, lab in (("train", "flow BC 訓練（200 條 demo）"), ("p25", "老師 p25 快照"), ("p50", "老師 p50 快照"),
                      ("mix", "老師混合量測")):
@@ -1073,7 +1079,10 @@ def b6_lines(b6: dict, te: dict, first_no: int) -> list:
     return lines + ["", "- 學生的 replay 一開始是空的，沒有 demo、沒有預訓練；200 條 demo 只拿來訓練老師（一個 flow BC，取成功率約 25%、50% 的快照）。",
                     f"- 先用 p50 老師試兩種學習器（試驗列），學生 AUC 高的那一種用在正式 run（目前：{B6_CFG.get(cfg, '還沒決定')}）。都學不到 0.10 就停下回報。",
                     "- 正式：6 組 × 2 個老師 × 3 個 seed，每個 1M 步，seed-major（seed → 老師 p50、p25 → 組）。",
-                    "- 狀態檔：`runs/tmp2/EXP_B6/status`；計畫：`roadmap/EXP_B6_no_demo.md`；W&B group `EXP_B6`。", "",
+                    "- 狀態檔：`runs/tmp2/EXP_B6/status`；計畫：`roadmap/EXP_B6_no_demo.md`；W&B group `EXP_B6`。",
+                    *(["- ⚠️ 2026-12-15 23:36 使用者暫停（只跑 EXP_B7）：正在跑的 e1 p25 s0、explore p25 s0 用 PID 停掉（各約 25%），"
+                       "資料夾改名 `*.stopped-233601`，之後從頭跑。續跑：`bash scripts/run_exp_b6.sh queue`（會跳過已完成的 run）。"]
+                      if (B6 / "PAUSED").exists() else []), "",
                     "![running B6](running_fig_b6.png)", ""]
 
 
@@ -1127,6 +1136,854 @@ def b6_plot(b6: dict, te: dict) -> None:
     plt.close(fig)
 
 
+# ---------------------------------------------------------------------------------------------- EXP_B7
+B7 = ROOT / "runs" / "tmp2" / "EXP_B7"
+OUT_STORAGE = ROOT / "results" / "running_storage.md"   # paused experiments (user 2026-12-15 23:36: keep them out of running.md)
+OUT_FIG_B7 = ROOT / "results" / "running_fig_b7.png"
+B7_ARMS = ["ibrl_soft", "e1", "lqbc"]
+B7_FIRST = 147                       # EXP_B6 uses rows 103-146
+B7_LABEL = {"ibrl_soft": "A IBRL soft", "e1": "F E1（ours）", "lqbc": "G LQBC", "noteach": "J 純 TD3"}
+B7_EN = {"ibrl_soft": "IBRL soft", "e1": "E1 (ours)", "lqbc": "Live Q-filter BC", "noteach": "TD3 + demos, no teacher"}
+B7_COLOR = {"ibrl_soft": "#257de0", "e1": "#d63031", "lqbc": "#f2a600", "noteach": "#222222"}
+
+
+B7_TEACHER_NS = ["25", "10", "50"]       # rows 147-149 (order they were made)
+B7_NS = ["10", "25", "50"]               # user 2026-12-15 23:50: N = 10, 25, 50 (no 40), seeds 0, 1, 2
+B7_EXTRA_N = "20"                        # user 2026-12-15 23:55: extra N = 20, seeds 0-2, after row 176
+B7_SEEDS = ["0", "1", "2"]
+B7_X5 = "25_x5"                          # user 2026-12-16 00:00: cut-in, 25 demos, exp5-like learner, rows 187-195
+B7_X5_LABEL = "γ 0.9, n-step 1, UTD 0.125, lr 3e-4"
+B7_PLOT_NS = ["10", "20", "25", "50", B7_X5]
+B7_MIN = {"ibrl_soft": 46, "e1": 36, "lqbc": 36, "noteach": 34}   # measured wall minutes per 1M-step run, 3 runs in parallel
+B7_X5_MIN = 14                                     # exp5 learner (UTD 0.125): measured ~2000 SPS at 3 in parallel
+B7_SELECT_MIN = 5                                  # teacher select (GPU, 22 snapshots x 128 + 512 episodes)
+B7_TRAIN_MIN = 26                                  # MLP BC teacher, 40K steps on the CPU
+
+
+def b7_plan() -> list:
+    """Fixed plan, also the launch order: teachers 147-149 (cut-in jobs), the runs seed-major (seed -> N -> arm,
+    normal jobs), then the extra N = 20 (teacher cut-in, then seeds 0-2): [("teacher", n) | ("run", arm, n, seed)]."""
+    plan = [("teacher", n) for n in B7_TEACHER_NS]
+    for s in B7_SEEDS:
+        for n in B7_NS:
+            plan += [("run", a, n, s) for a in B7_ARMS]
+    plan.append(("teacher", B7_EXTRA_N))
+    for s in B7_SEEDS:
+        plan += [("run", a, B7_EXTRA_N, s) for a in B7_ARMS]
+    for s in B7_SEEDS:                                   # cut-in jobs (own chain, `run_exp_b7.sh x5`)
+        plan += [("run", a, B7_X5, s) for a in B7_ARMS]
+    plan += [("run", "noteach", "25", s) for s in B7_SEEDS]   # cut-in, after x5 (`run_exp_b7.sh td3`), rows 196-198
+    return plan
+
+
+def _b7_cut(item) -> bool:   # cut-in: the teachers, and seed 0 of the exp5-learner and TD3 groups (00:06 reorder)
+    return item[0] == "teacher" or ((item[2] == B7_X5 or item[1] == "noteach") and item[3] == "0")
+
+
+def b7_launch_order(st: str) -> list:
+    """Plan items in the order the last job-list chain starts them (user 2026-12-16 00:06: seed 0 first)."""
+    m = [x for x in re.findall(r"CHAIN START \(jobs\): (.*?), arms", st) if "ext:" not in x]
+    out = []
+    for j in (m[-1].split() if m else []):
+        if j.startswith(("!", "ext:", "smoke", "td3x5:")):                 # EXP_B7-2 jobs (own table)
+            continue
+        if j.startswith("T"):
+            out.append(("teacher", j[1:]))
+        elif j.startswith("x5:"):
+            _, n, sd = j.split(":")
+            out += [("run", a, f"{n}_x5", sd) for a in B7_ARMS]
+        elif j.startswith("td3:"):
+            _, n, sd = j.split(":")
+            out.append(("run", "noteach", n, sd))
+        elif ":" in j:
+            n, sd = j.split(":")
+            out += [("run", a, n, sd) for a in B7_ARMS]
+    return out
+
+
+def b7_schedule(b7: dict) -> None:
+    """ETAs: one 3-slot pool on GPU 1 (only B7 runs now). One chain starts jobs one at a time in its launch order
+    (>= 45 s apart); a teacher select takes a slot for B7_SELECT_MIN; an N's runs start after its teacher."""
+    t0 = now()
+    running = [r["eta"] for k, r in b7.items() if k.startswith("r:") and r["status"] == "running" and r["eta"]]
+    slots = sorted(running)[:MAXC]
+    slots += [t0] * max(0, MAXC - len(slots))
+    st = (B7 / "status").read_text() if (B7 / "status").exists() else ""
+    m = re.findall(r"^(\S+ \S+) CHAIN START \(jobs\): (?!.*ext:)", st, re.M)
+    chain_t = dt.datetime.strptime(m[-1], "%Y-%m-%d %H:%M:%S").replace(tzinfo=TZ) if m else t0
+    prev = t0 - dt.timedelta(minutes=1)
+    ready = {n: t0 for n in B7_TEACHER_NS + [B7_EXTRA_N] if b7[f"t:{n}"]["status"] == "done"}
+    for item in b7_launch_order(st):
+        if item[0] == "teacher":
+            n = item[1]
+            t = b7[f"t:{n}"]
+            if t["status"] == "done":
+                continue
+            trained = (B7 / "teacher" / f"d{n}" / "snapshots" / "step0040000.pt").exists()
+            nb = max(prev, t0 if trained else chain_t + dt.timedelta(minutes=B7_TRAIN_MIN))
+            if f"teacher select START mlp d{n} " in st:
+                t["eta"] = t0 + dt.timedelta(minutes=B7_SELECT_MIN)
+            else:
+                slots.sort()
+                start = max(slots[0], nb)
+                t["eta"] = start + dt.timedelta(minutes=B7_SELECT_MIN)
+                slots[0] = t["eta"]
+                prev = start
+            ready[n] = t["eta"]
+            continue
+        _, a, n, s_ = item
+        r = b7.get(f"r:{a}:{n}:{s_}")
+        if r is None or r["status"] != "queued":
+            continue
+        slots.sort()
+        start = max(slots[0], prev + dt.timedelta(seconds=45), ready.get(n.split("_")[0], t0))
+        r["eta"] = start + dt.timedelta(minutes=B7_X5_MIN if n == B7_X5 else B7_MIN[a])
+        slots[0] = r["eta"]
+        prev = start
+
+
+def b7_teacher(n: str) -> dict:
+    st = (B7 / "status").read_text() if (B7 / "status").exists() else ""
+    r = {"status": "queued", "dep": None, "stu": None, "eta": None, "note": ""}
+    ev = B7 / "teacher" / f"d{n}" / "ckpt_eval.json"
+    if ev.exists():
+        e = json.loads(ev.read_text())
+        if e.get("pass"):
+            r.update(status="done", dep=e.get("chosen_confirm"),
+                     note=f"最好的快照 {e['chosen'].replace('ckpt_s', '').replace('.pt', '')} 步，"
+                          f"success_once {e['step_mode']['success_once']:.2f}")
+        else:
+            r.update(status="failed", note="所有快照都是 0 成功")
+    elif f"teacher select START mlp d{n} " in st:
+        r.update(status="running", note="GPU 挑最好的快照")
+    elif (B7 / "teacher" / f"d{n}" / "snapshots" / "step0040000.pt").exists() and \
+            (got := re.search(rf"pick: N = (\d+) for seed \d+ \(first teacher >= [\d.]+ among [\d ]*\b{n}\b", st)):
+        r.update(status="done", note=f"沒挑快照（已選 N = {got.group(1)}）")
+    elif (B7 / "teacher" / f"d{n}" / "snapshots" / "step0040000.pt").exists():
+        r.update(note="CPU 訓練完，等 GPU 挑快照")
+    elif f"teacher train START mlp d{n} " in st:
+        snaps = len(list((B7 / "teacher" / f"d{n}" / "snapshots").glob("step*.pt")))
+        r.update(status="running", note=f"CPU 訓練中（{snaps} / 22 個快照）")
+    return r
+
+
+def b7_data() -> dict:
+    out = {"_plan": b7_plan()}
+    for item in out["_plan"]:
+        if item[0] == "teacher":
+            out[f"t:{item[1]}"] = b7_teacher(item[1])
+        else:
+            _, a, n, s = item
+            r = read_run(B7 / f"d{n}" / f"{a}-s{s}", BUDGET)
+            r["budget"] = BUDGET
+            out[f"r:{a}:{n}:{s}"] = r
+    for n in B72_TD3 + [B72_TD3_50]:                      # EXP_B7-2 cut-in TD3 runs (1M): plotted with B7
+        for s in B7_SEEDS:
+            r = read_run(B7 / f"d{n}" / f"noteach-s{s}", BUDGET)
+            r["budget"] = BUDGET
+            out[f"r:noteach:{n}:{s}"] = r
+    return out
+
+
+def _b7_rows(b7: dict, mark: str) -> list:
+    """(#, row) for every planned B7 job; mark = 🔴 (cut-in section) or ⚠️ (own table) for queued jobs."""
+    rows = []
+    for i, item in enumerate(b7["_plan"]):
+        no = B7_FIRST + i
+        if item[0] == "teacher":
+            t = b7[f"t:{item[1]}"]
+            dep = "—" if t["dep"] is None else f"{t['dep']:.3f}"
+            rows.append((no, t, f"| {no} | B7 老師 | MLP BC（{item[1]} 條 demo） | — | {cutin_status(t, mark)} | — | — | — | — | "
+                             f"{dep} | — | {_eta(t)} | 插隊；{t['note'] or '最好的快照'} |"))
+        else:
+            _, a, n, s = item
+            r = b7[f"r:{a}:{n}:{s}"]
+            step = min(r["step"], BUDGET)
+            sps = "—" if r["sps"] is None or r["status"] != "running" else f"{r['sps']:.0f}"
+            avg = "—" if r["avg_sps"] is None else f"{r['avg_sps']:.0f}"
+            if a == "noteach":                                                                 # cut-in if seed 0
+                st_ = cutin_status(r, mark) if s == "0" else ICON[r["status"]]
+                rows.append((no, r, f"| {no} | B7 25 demo | {B7_LABEL[a]} | {s} | {st_} | "
+                                    f"{fmt_k(step)}/{fmt_k(BUDGET)} | {100 * step / BUDGET:.0f}% | {sps} | {avg} | — | "
+                                    f"{F2(r['stu'])} | {_eta(r)} | {'插隊；' if s == '0' else ''}demo 在 replay、不用老師 |"))
+                continue
+            if n == B7_X5:                                                                             # cut-in
+                st_ = cutin_status(r, mark) if s == "0" else ICON[r["status"]]
+                rows.append((no, r, f"| {no} | B7 25 demo exp5 參數 | {B7_LABEL[a]} | {s} | {st_} | "
+                                    f"{fmt_k(step)}/{fmt_k(BUDGET)} | {100 * step / BUDGET:.0f}% | {sps} | {avg} | — | "
+                                    f"{F2(r['stu'])} | {_eta(r)} | {'插隊；' if s == '0' else ''}γ0.9 n1 UTD0.125 lr3e-4 |"))
+                continue
+            rows.append((no, r, f"| {no} | B7 {n} demo | {B7_LABEL[a]} | {s} | {ICON[r['status']]} | "     # normal run
+                                f"{fmt_k(step)}/{fmt_k(BUDGET)} | {100 * step / BUDGET:.0f}% | {sps} | {avg} | — | "
+                                f"{F2(r['stu'])} | {_eta(r)} | {n} 條 demo：老師＋replay |"))
+    return rows
+
+
+def b7_cutin_rows(b7: dict) -> list:   # cut-in jobs: the teachers and the exp5-learner runs
+    return [row for (no, r, row), it in zip(_b7_rows(b7, "🔴"), b7["_plan"]) if _b7_cut(it) and r["status"] != "done"]
+
+
+def b7_lines(b7: dict) -> list:
+    if not b7["_plan"]:
+        return []
+    lines = ["## EXP_B7：很少的 demo（同一批 demo 訓練 MLP 老師、也放進 replay）（StackCube；主要指標＝學生成功率）", ""] + HEAD13
+    lines += [row for _, _, row in _b7_rows(b7, "⚠️")]
+    return lines + ["", "- 排程（00:06 起，使用者要求 seed 0 優先）：seed 0 全部先跑（exp5 參數 → 純 TD3 → N = 50 → N = 20），再 seed 1、seed 2（每個 seed：exp5 參數 → 純 TD3 → N = 10、25、50、20）。",
+                    "- 插隊：老師（訓練＋挑快照），以及 exp5 參數和純 TD3 的 seed 0；其他是一般排程。",
+                    "- 組別：A IBRL soft（對照）、F E1（ours）、G LQBC（ours）；同一批 N 條 demo 訓練 MLP BC 老師、也放進 replay；每個 run 1M 步。",
+                    "- 學習器：γ 0.99、n-step 3、UTD 0.5、lr 1e-4、256 envs；187–195 是插隊的 exp5 參數版本（N = 25，γ 0.9、n-step 1、UTD 0.125、lr 3e-4）。",
+                    "- 狀態檔：`runs/tmp2/EXP_B7/status`；計畫：`roadmap/EXP_B7_few_demo.md`；W&B group `EXP_B7`。", "",
+                    "![running B7](running_fig_b7.png)", ""] + b7_setting_lines()
+
+
+B7_SETTINGS = [  # (dir, title, learner, teacher success, arms, rows)
+    ("d10", "設定 1：N = 10 demo", "學習器 B（γ 0.99、n-step 3、UTD 0.5、lr 1e-4）", "0.002", "A IBRL soft、F E1、G LQBC", "147–176 中的 N = 10 列"),
+    ("d20", "設定 2：N = 20 demo", "學習器 B（γ 0.99、n-step 3、UTD 0.5、lr 1e-4）", "0.004", "A IBRL soft、F E1、G LQBC", "177–186"),
+    ("d25", "設定 3：N = 25 demo", "學習器 B（γ 0.99、n-step 3、UTD 0.5、lr 1e-4）", "0.004", "A IBRL soft、F E1、G LQBC、J 純 TD3（demo 在 replay、無老師）", "147–176 中的 N = 25 列、196–198"),
+    ("d50", "設定 4：N = 50 demo", "學習器 B（γ 0.99、n-step 3、UTD 0.5、lr 1e-4）", "0.059", "A IBRL soft、F E1、G LQBC", "147–176 中的 N = 50 列"),
+    ("d25_x5", "設定 5：N = 25 demo，exp5 參數", "exp5 學習器（γ 0.9、n-step 1、UTD 0.125、lr 3e-4）", "0.004", "A IBRL soft、F E1、G LQBC", "187–195"),
+]
+
+
+def b7_setting_lines() -> list:
+    """One section per B7 setting, each with its own large figure from results/EXP_B7/."""
+    lines = ["### EXP_B7 五個設定（每個設定一張大圖：左＝學生成功率，右＝老師執行比例；3 seeds，Mean ± sample SD）", "",
+             "| 設定 | demo N | 學習器 | 老師成功率 | 組別 |", "|---|---|---|---|---|"]
+    for i, (d, title, learner, teach, arms, _) in enumerate(B7_SETTINGS, 1):
+        lines.append(f"| {i} | {d[1:].split('_')[0]} | {learner} | {teach} | {arms} |")
+    lines.append("")
+    for d, title, learner, teach, arms, rows in B7_SETTINGS:
+        lines += [f"#### {title}", "",
+                  f"- 學習器：{learner}；256 envs；每個 run 1M 步。",
+                  f"- 老師：同一批 demo 訓練的 MLP BC，成功率 {teach}；demo 也放進學生 replay。",
+                  f"- 組別：{arms}；表格列：{rows}。", "",
+                  f"![B7 {d}](EXP_B7/fig_{d}.png)", ""]
+    return lines
+
+
+# ---------------------------------------------------------------------------------------------- EXP_B7-2
+# user 2026-12-16 08:40: cut-in plain TD3 (noteach, 1M) for settings 2 (N = 20) and 5 (N = 25, exp5 learner), seeds
+# 0-2; then normal runs extend to 2M: settings 2 and 5 (IBRL, E1, LQBC first, then their TD3) and setting 3 (N = 25).
+# An extension copies the 1M run to runs/tmp2/EXP_B7/2m/ and resumes its last checkpoint (908.8K) to 2M with
+# 2M-row replay / label buffers. Row 199 is a short resume smoke test (cut-in).
+B72_FIRST = 199
+B72_ROOT = B7 / "2m"
+B72_SMOKE = B7 / "2m_smoke" / "d25_x5" / "lqbc-s0"
+B72_SMOKE_STEPS = 935_000
+B72_STEPS = 2_000_000
+B72_TD3 = ["20", B7_X5]
+B72_DIRS = ["20", "25", B7_X5]
+B72_TD3_50 = "50"                                     # user 2026-12-16 08:50: cut-in TD3 for N = 50 too (1M), rows 242-244
+B72_FROM = 908_800                                    # last 1M-run checkpoint (episode end before 1M)
+B72_X5_MIN = 16                                       # exp5 learner, measured 14-17 min per 1M at 3 in parallel
+OUT_FIG_B72 = ROOT / "results" / "running_fig_b7_2m.png"
+
+
+def b72_plan() -> list:
+    """Launch order (= row order): smoke, TD3 cut-ins seed-major, then the extensions seed-major in two groups."""
+    plan = [("smoke", "lqbc", B7_X5, "0")]
+    for s in B7_SEEDS:
+        plan += [("td3", "noteach", n, s) for n in B72_TD3]
+    for s in B7_SEEDS:
+        plan += [("ext", a, n, s) for n in B72_TD3 for a in B7_ARMS]
+    for s in B7_SEEDS:
+        plan += [("ext", "noteach", n, s) for n in B72_TD3] + [("ext", a, "25", s) for a in B7_ARMS + ["noteach"]]
+    plan += [("td3", "noteach", B72_TD3_50, s) for s in B7_SEEDS]
+    return plan
+
+
+def _b72_job(item) -> str:
+    kind, a, n, s = item
+    if kind == "smoke":
+        return "!smoke"
+    if kind == "td3":
+        return f"!td3x5:25:{s}" if n == B7_X5 else f"!td3:{n}:{s}"
+    return f"ext:d{n}:{a}:{s}"
+
+
+def b72_launch() -> list:
+    """Launch order (08:50 reorder): cut-ins first, seed-major (smoke; seed 0: N = 20, exp5, N = 50; seed 1; seed 2),
+    then the extensions in plan order."""
+    plan = b72_plan()
+    cut = [plan[0]] + [("td3", "noteach", n, s) for s in B7_SEEDS for n in B72_TD3 + [B72_TD3_50]]
+    return cut + [it for it in plan if it[0] == "ext"]
+
+
+def b72_jobs() -> str:
+    """The job list for `run_exp_b7.sh jobs` (launch order)."""
+    return " ".join(_b72_job(it) for it in b72_launch())
+
+
+def b72_data() -> dict:
+    out = {"_plan": b72_plan()}
+    for kind, a, n, s in out["_plan"]:
+        if kind == "smoke":
+            r = read_run(B72_SMOKE, B72_SMOKE_STEPS)
+            r["budget"] = B72_SMOKE_STEPS
+        elif kind == "td3":
+            r = read_run(B7 / f"d{n}" / f"{a}-s{s}", BUDGET)
+            r["budget"] = BUDGET
+        else:
+            r = read_run(B72_ROOT / f"d{n}" / f"{a}-s{s}", B72_STEPS)
+            r["budget"] = B72_STEPS
+        out[f"{kind}:{a}:{n}:{s}"] = r
+    return out
+
+
+def b72_schedule(d: dict) -> None:
+    """ETAs: 3 slots on GPU 1 (only B7-2 now); one chain starts jobs in plan order, >= 45 s apart; an extension of a
+    TD3 run waits for that run to finish."""
+    t0 = now()
+    keys = [f"{k}:{a}:{n}:{s}" for k, a, n, s in d["_plan"]]
+    slots = sorted(d[k]["eta"] for k in keys if d[k]["status"] == "running" and d[k]["eta"])[:MAXC]
+    slots += [t0] * max(0, MAXC - len(slots))
+    prev = t0 - dt.timedelta(minutes=1)
+    for kind, a, n, s in b72_launch():
+        key = f"{kind}:{a}:{n}:{s}"
+        r = d[key]
+        if r["status"] != "queued":
+            continue
+        if kind == "smoke":
+            dur = 3
+        else:
+            base = B72_X5_MIN if n == B7_X5 else B7_MIN[a]
+            dur = base if kind == "td3" else base * (B72_STEPS - B72_FROM) / 1e6
+        src = d.get(f"td3:{a}:{n}:{s}") if kind == "ext" and a == "noteach" and n in B72_TD3 else None
+        nb = src["eta"] if src is not None and src["status"] != "done" and src["eta"] else t0
+        slots.sort()
+        start = max(slots[0], prev + dt.timedelta(seconds=45), nb)
+        r["eta"] = start + dt.timedelta(minutes=dur)
+        slots[0] = r["eta"]
+        prev = start
+
+
+def _b72_rows(d: dict, mark: str) -> list:
+    rows = []
+    for i, (kind, a, n, s) in enumerate(d["_plan"]):
+        no = B72_FIRST + i
+        r = d[f"{kind}:{a}:{n}:{s}"]
+        step = min(r["step"], r["budget"])
+        sps = "—" if r["sps"] is None or r["status"] != "running" else f"{r['sps']:.0f}"
+        avg = "—" if r["avg_sps"] is None else f"{r['avg_sps']:.0f}"
+        nm = "25 demo exp5" if n == B7_X5 else f"{n} demo"
+        if kind == "smoke":
+            name, st_, note = "B7-2 smoke", cutin_status(r, mark), "插隊；1M 的 ckpt 續跑到 935K（測續跑）"
+        elif kind == "td3":
+            name, st_, note = f"B7-2 {nm}", cutin_status(r, mark), "插隊；demo 在 replay、不用老師"
+        else:
+            name, st_, note = f"B7-2 {nm} 2M", ICON[r["status"]], "908.8K 續跑到 2M；replay 2M"
+        prog = f"{fmt_k(step)}/{fmt_k(r['budget'])}" if r["budget"] < B72_STEPS else f"{step / 1e6:.2f}M/2M"
+        rows.append((no, r, f"| {no} | {name} | {B7_LABEL[a]} | {s} | {st_} | {prog} | {100 * step / r['budget']:.0f}% | "
+                            f"{sps} | {avg} | — | {F2(r['stu'])} | {_eta(r)} | {note} |"))
+    return rows
+
+
+def b72_cutin_rows(d: dict) -> list:
+    return [row for (no, r, row), it in zip(_b72_rows(d, "🔴"), d["_plan"]) if it[0] != "ext" and r["status"] != "done"]
+
+
+def b72_lines(d: dict) -> list:
+    n_done = sum(d[f"{k}:{a}:{n}:{s}"]["status"] == "done" for k, a, n, s in d["_plan"])
+    lines = [f"## EXP_B7-2：純 TD3 補跑（設定 2、5）＋延長到 2M（設定 2、3、5）（{n_done} / {len(d['_plan'])} 完成）", ""] + HEAD13
+    lines += [row for _, _, row in _b72_rows(d, "⚠️")]
+    return lines + ["",
+                    "- 插隊（199–205、242–244）：199 續跑 smoke（2 分鐘）；純 TD3（demo 在 replay、無老師），設定 2（20 demo）、設定 5（25 demo、exp5 參數）和設定 4（50 demo，242–244），seed 0、1、2，各 1M；08:50 起插隊按 seed 排（seed 0 → 1 → 2）。",
+                    "- 一般排程（206–241，seed-major）：先把設定 2、5 的 IBRL、E1、LQBC 延長到 2M（206–223），再延長設定 2、5 的純 TD3 和設定 3（25 demo）的四組（224–241）。",
+                    "- 延長的做法：把 1M 的 run 複製到 `runs/tmp2/EXP_B7/2m/`，從最後的 checkpoint（908.8K，1M 前最後一個 episode 結束點）續跑到 2M；"
+                    "replay 和 label buffer 放大到 2M 列，demo 不會被擠掉。原本的 1M run 和 W&B run 不動；新的 W&B group `EXP_B7_2M`。",
+                    "- 圖：每條線是 3 個 seed 的平均；還沒延長的 seed 用它的 1M 資料（所以 1M 之後的 n 可能比較少）。", "",
+                    "![running B7-2](running_fig_b7_2m.png)", ""]
+
+
+def b72_plot(d: dict) -> None:
+    """Columns: N = 20, N = 25, N = 25 exp5 learner; x to 2M. A seed's curve is its 2M copy when that exists, else
+    its 1M run. Top: student-alone success; bottom: teacher-executed fraction."""
+    import matplotlib
+    matplotlib.use("Agg")
+    import matplotlib.pyplot as plt
+    fig, axes = plt.subplots(2, len(B72_DIRS), figsize=(6.4 * len(B72_DIRS), 8.4), squeeze=False)
+    exts = {(a, n, s): d[f"ext:{a}:{n}:{s}"] for k, a, n, s in d["_plan"] if k == "ext"}
+    for j, n in enumerate(B72_DIRS):
+        for a in B7_ARMS + ["noteach"]:
+            group = []
+            for s in B7_SEEDS:
+                e = exts.get((a, n, s))
+                if e is None:
+                    continue
+                r = e if e["rows"] else read_run(B7 / f"d{n}" / f"{a}-s{s}", BUDGET)
+                if r["rows"]:
+                    group.append(r)
+            if not group:
+                continue
+            steps = sorted({x["train_env_steps"] for r in group for x in r["rows"]})
+            k = sum(r["status"] == "running" for r in group)
+            for i, key in enumerate(("eval_student/success", "exec/teacher_frac")):
+                Y = np.full((len(group), len(steps)), np.nan)
+                for gi, r in enumerate(group):
+                    for x in r["rows"]:
+                        if x.get(key) is not None:
+                            Y[gi, steps.index(x["train_env_steps"])] = x[key]
+                cnt = np.sum(~np.isnan(Y), 0)
+                ok = cnt > 0
+                if not ok.any():
+                    continue
+                st = np.array(steps, dtype=float)[ok] / 1e6
+                with np.errstate(all="ignore"):
+                    mu = np.nanmean(Y[:, ok], 0)
+                    sd_ = np.nanstd(Y[:, ok], 0, ddof=1)
+                ax = axes[i][j]
+                ax.plot(st, mu, color=B7_COLOR[a], lw=2, label=f"{B7_EN[a]} (n={len(group)}" + (f", {k} running)" if k else ")"))
+                band = cnt[ok] >= 2
+                ax.fill_between(st, np.where(band, mu - sd_, np.nan), np.where(band, mu + sd_, np.nan),
+                                color=B7_COLOR[a], alpha=0.15, lw=0)
+        ev = B7 / "teacher" / f"d{n.split('_')[0]}" / "bc_eval.json"
+        tp = B7 / "teacher" / f"d{n.split('_')[0]}" / "ckpt_eval.json"
+        if tp.exists() and json.loads(tp.read_text()).get("chosen_confirm") is not None:
+            tv = json.loads(tp.read_text())["chosen_confirm"]
+            axes[0][j].axhline(tv, color="#666666", ls=":", lw=1, label=f"MLP BC teacher alone {tv:.3f}")
+        nm = f"25 demos, exp5 learner ({B7_X5_LABEL})" if n == B7_X5 else f"{n} demos (teacher + replay)"
+        axes[0][j].set_title(f"{nm}: student alone success", fontsize=9)
+        axes[1][j].set_title(f"{nm}: teacher-executed fraction", fontsize=9)
+        axes[0][j].set_ylim(-0.02, 1.02)
+        axes[1][j].set_ylim(-0.02, 0.62)
+        for i in (0, 1):
+            ax = axes[i][j]
+            ax.axvline(1.0, color="#999999", lw=0.8, ls="--")
+            ax.set_xlabel("Train env steps (M)")
+            ax.set_xlim(0, 2.0)
+            ax.grid(alpha=0.25, lw=0.5)
+            if ax.get_legend_handles_labels()[0]:
+                ax.legend(fontsize=8, loc="best", frameon=False)
+            for sp in ("top", "right"):
+                ax.spines[sp].set_visible(False)
+    n_ext = sum(r["status"] == "done" for r in exts.values())
+    fig.suptitle(f"EXP_B7-2 StackCube, extended to 2M | Mean ± sample SD | {n_ext} of {len(exts)} 2M runs complete", fontsize=12)
+    fig.tight_layout()
+    fig.savefig(OUT_FIG_B72, dpi=110)
+    plt.close(fig)
+
+
+# ---------------------------------------------------------------------------------------------- EXP_B8
+# user 2026-12-16 14:15 (after the meeting): EXP_B7 settings 1-4 with SAC instead of TD3, n-step 1, gamma 0.99,
+# UTD 0.5, 2M steps; arms IBRL soft, E1, LQBC, plain SAC; B7 teachers and demos reused; seeds 0-2. B7 paused.
+B8 = ROOT / "runs" / "tmp2" / "EXP_B8"
+OUT_FIG_B8 = ROOT / "results" / "running_fig_b8.png"
+B8_FIRST = 245                                   # EXP_B7-2 uses rows 199-244
+B8_ARMS = ["ibrl_soft", "e1", "lqbc", "noteach"]
+B8_NS = ["20", "25", "50", "10"]                 # launch order within a seed
+B8_PLOT_NS = ["10", "20", "25", "50"]
+B8_STEPS = 2_000_000
+B8_SMOKE = 30_000
+B8_LABEL = {**B7_LABEL, "noteach": "J 純 SAC"}
+B8_EN = {"ibrl_soft": "IBRL soft (SAC)", "e1": "E1 (ours, SAC)", "lqbc": "Live Q-filter BC (SAC)",
+         "noteach": "SAC + demos, no teacher"}
+B8_MIN_PRIOR = {a: 2 * 1.15 * m for a, m in B7_MIN.items()}   # TD3 1M minutes x 2M x SAC overhead (until measured)
+
+
+def b8_plan() -> list:
+    plan = [("smoke", a, "25", "0") for a in B8_ARMS] + [("resume", "lqbc", "25", "0")]
+    for s in B7_SEEDS:
+        plan += [("run", a, n, s) for n in B8_NS for a in B8_ARMS]
+    return plan
+
+
+def b8_data() -> dict:
+    out = {"_plan": b8_plan()}
+    for kind, a, n, s in out["_plan"]:
+        if kind == "run":
+            r = read_run(B8 / f"d{n}" / f"{a}-s{s}", B8_STEPS)
+            r["budget"] = B8_STEPS
+        else:
+            d = B8 / "smoke" / f"d{n}" / f"{a}-s{s}"
+            budget = 45_000 if kind == "resume" else B8_SMOKE
+            r = read_run(d, budget)
+            r["budget"] = budget
+            st = (B8 / "status").read_text() if (B8 / "status").exists() else ""
+            if kind == "resume":
+                run = json.loads((d / "run.json").read_text()) if (d / "run.json").exists() else {}
+                if not run.get("resumes"):
+                    r = {**r, "status": "queued", "step": 0, "eta": None, "rows": []}
+                elif run.get("status") == "completed" and run.get("train_env_steps", 0) < 45_000:
+                    r["status"] = "running"
+            elif r["status"] == "done" and "SMOKE FAILED" in st:
+                r["status"] = "failed"
+            if (B8 / "smoke" / "PASSED").exists() and r["status"] != "failed":
+                r["status"] = "done"
+        out[f"{kind}:{a}:{n}:{s}"] = r
+    return out
+
+
+def b8_minutes(d: dict, a: str) -> float:
+    """Wall minutes of one 2M run of arm a at 3 in parallel: measured from finished formal runs, else from the
+    running ones' average SPS, else the TD3-based prior."""
+    done = [k for k in d if k.startswith(f"run:{a}:") and d[k]["status"] == "done"]
+    mins = []
+    for k in done:
+        run = json.loads((d[k]["dir"] / "run.json").read_text())
+        if run.get("elapsed_seconds"):
+            mins.append(run["elapsed_seconds"] / 60)
+    if mins:
+        return float(np.mean(mins))
+    sps = [d[k]["avg_sps"] for k in d if k.startswith(f"run:{a}:") and d[k]["status"] == "running"
+           and d[k]["avg_sps"] and d[k]["step"] >= 200_000]
+    return B8_STEPS / float(np.mean(sps)) / 60 if sps else B8_MIN_PRIOR[a]
+
+
+def b8_schedule(d: dict) -> None:
+    t0 = now()
+    keys = [f"{k}:{a}:{n}:{s}" for k, a, n, s in d["_plan"]]
+    busy_etas = [d[k]["eta"] for k in keys if d[k]["status"] == "running" and d[k]["eta"]]
+    slots = sorted(busy_etas + [x for x in _b7_running_etas() if x])[:MAXC]
+    slots += [t0] * max(0, MAXC - len(slots))
+    prev = t0 - dt.timedelta(minutes=1)
+    smoke_end = t0
+    for key, (kind, a, n, s) in zip(keys, d["_plan"]):
+        r = d[key]
+        if r["status"] != "queued":
+            if kind != "run" and r["eta"]:
+                smoke_end = max(smoke_end, r["eta"])
+            continue
+        dur = 4 if kind == "smoke" else 3 if kind == "resume" else b8_minutes(d, a)
+        slots.sort()
+        nb = smoke_end if kind != "smoke" else t0
+        start = max(slots[0], prev + dt.timedelta(seconds=45), nb)
+        r["eta"] = start + dt.timedelta(minutes=dur)
+        slots[0] = r["eta"]
+        prev = start
+        if kind != "run":
+            smoke_end = max(smoke_end, r["eta"])
+
+
+def _b7_running_etas() -> list:
+    """ETAs of EXP_B7 / B7-2 runs still running after the pause (they take GPU-1 slots)."""
+    out = []
+    for d in list(B7.glob("d*/*-s[0-9]")) + list((B7 / "2m").glob("d*/*-s[0-9]")):
+        budget = B72_STEPS if "/2m/" in str(d) else BUDGET
+        r = read_run(d, budget)
+        if r["status"] == "running" and alive(str(d)):
+            out.append(r["eta"])
+    return out
+
+
+def _b8_rows(d: dict, mark: str) -> list:
+    rows = []
+    for i, (kind, a, n, s) in enumerate(d["_plan"]):
+        no = B8_FIRST + i
+        r = d[f"{kind}:{a}:{n}:{s}"]
+        step = min(r["step"], r["budget"])
+        sps = "—" if r["sps"] is None or r["status"] != "running" else f"{r['sps']:.0f}"
+        avg = "—" if r["avg_sps"] is None else f"{r['avg_sps']:.0f}"
+        if kind == "run":
+            name, st_, note, prog = f"B8 {n} demo", ICON[r["status"]], "SAC n1；老師＋replay", f"{step / 1e6:.2f}M/2M"
+        else:
+            name, st_ = ("B8 smoke" if kind == "smoke" else "B8 續跑測試"), cutin_status(r, mark)
+            note = "插隊；30K 步" if kind == "smoke" else "插隊；25.6K→45K"
+            prog = f"{fmt_k(step)}/{fmt_k(r['budget'])}"
+        rows.append((no, r, f"| {no} | {name} | {B8_LABEL[a]} | {s} | {st_} | {prog} | {100 * step / r['budget']:.0f}% | "
+                            f"{sps} | {avg} | — | {F2(r['stu'])} | {_eta(r)} | {note} |"))
+    return rows
+
+
+def b8_cutin_rows(d: dict) -> list:
+    return [row for (no, r, row), it in zip(_b8_rows(d, "🔴"), d["_plan"]) if it[0] != "run" and r["status"] != "done"]
+
+
+def b8_lines(d: dict) -> list:
+    runs = [d[f"{k}:{a}:{n}:{s}"] for k, a, n, s in d["_plan"] if k == "run"]
+    n_done = sum(r["status"] == "done" for r in runs)
+    lines = [f"## EXP_B8：B7 的設定 1–4 改用 SAC（n-step 1）（StackCube；{n_done} / {len(runs)} 完成）", ""] + HEAD13
+    lines += [row for _, _, row in _b8_rows(d, "⚠️")]
+    return lines + ["",
+                    "- 改動（使用者 2026-12-16 14:15，和教授討論後）：TD3 → SAC；n-step 3 → 1；γ 0.99、UTD 0.5 不變；每個 run 2M 步；replay 2M（demo 不會被擠掉）；LQBC 的 label buffer 1M（B7 預設；2M 會讓第三個 run 記憶體不夠，252 列 14:46 OOM 後重排）。",
+                    "- 其他和 EXP_B7 設定 1–4 一樣：N = 10、20、25、50 條 demo，用 B7 同一個 MLP BC 老師（成功率 0.002、0.004、0.004、0.059），同一批 demo 也放進 replay；lr 1e-4、寬 256、batch 256、256 envs。",
+                    "- 組別：A IBRL soft、F E1（ours）、G LQBC（ours）、J 純 SAC（demo 在 replay、無老師）；學習器都是 SAC。",
+                    "- 245–249 插隊：smoke（4 組 × 30K 步）＋續跑測試；過了才自動開始正式 run。250–297 一般排程，seed-major（seed 0 → 1 → 2；每個 seed：N = 20、25、50、10）。",
+                    "- SAC：tanh-Gaussian actor、α 自動調（起始 1、目標熵 −動作維度）；評估用 tanh(μ)（學生、無噪音）。計畫：`roadmap/EXP_B8_sac.md`；狀態檔：`runs/tmp2/EXP_B8/status`；W&B group `EXP_B8`。",
+                    "", "![running B8](running_fig_b8.png)", ""]
+
+
+def b8_plot(d: dict) -> None:
+    """One column per N: top student-alone success, bottom teacher-executed fraction; x to 2M."""
+    import matplotlib
+    matplotlib.use("Agg")
+    import matplotlib.pyplot as plt
+    fig, axes = plt.subplots(2, len(B8_PLOT_NS), figsize=(5.6 * len(B8_PLOT_NS), 8.4), squeeze=False)
+    n_done = n_all = 0
+    for j, n in enumerate(B8_PLOT_NS):
+        for a in B8_ARMS:
+            group = [d[f"run:{a}:{n}:{s}"] for s in B7_SEEDS]
+            n_all += len(group)
+            n_done += sum(r["status"] == "done" for r in group)
+            have = [r for r in group if r["rows"]]
+            if not have:
+                continue
+            steps = sorted({x["train_env_steps"] for r in have for x in r["rows"]})
+            k = sum(r["status"] == "running" for r in have)
+            for i, key in enumerate(("eval_student/success", "exec/teacher_frac")):
+                Y = np.full((len(have), len(steps)), np.nan)
+                for gi, r in enumerate(have):
+                    for x in r["rows"]:
+                        if x.get(key) is not None:
+                            Y[gi, steps.index(x["train_env_steps"])] = x[key]
+                cnt = np.sum(~np.isnan(Y), 0)
+                ok = cnt > 0
+                if not ok.any():
+                    continue
+                st = np.array(steps, dtype=float)[ok] / 1e6
+                with np.errstate(all="ignore"), __import__("warnings").catch_warnings():
+                    __import__("warnings").simplefilter("ignore")
+                    mu = np.nanmean(Y[:, ok], 0)
+                    sd_ = np.nanstd(Y[:, ok], 0, ddof=1)
+                ax = axes[i][j]
+                ax.plot(st, mu, color=B7_COLOR[a], lw=2, label=f"{B8_EN[a]} (n={len(have)}" + (f", {k} running)" if k else ")"))
+                band = cnt[ok] >= 2
+                ax.fill_between(st, np.where(band, mu - sd_, np.nan), np.where(band, mu + sd_, np.nan),
+                                color=B7_COLOR[a], alpha=0.15, lw=0)
+        tp = B7 / "teacher" / f"d{n}" / "ckpt_eval.json"
+        if tp.exists():
+            tv = json.loads(tp.read_text()).get("chosen_confirm")
+            if tv is not None:
+                axes[0][j].axhline(tv, color="#666666", ls=":", lw=1, label=f"MLP BC teacher alone {tv:.3f}")
+        axes[0][j].set_title(f"{n} demos (teacher + replay), SAC: student alone success", fontsize=9)
+        axes[1][j].set_title(f"{n} demos (teacher + replay), SAC: teacher-executed fraction", fontsize=9)
+        axes[0][j].set_ylim(-0.02, 1.02)
+        axes[1][j].set_ylim(-0.02, 0.62)
+        for i in (0, 1):
+            ax = axes[i][j]
+            ax.set_xlabel("Train env steps (M)")
+            ax.set_xlim(0, 2.0)
+            ax.grid(alpha=0.25, lw=0.5)
+            if ax.get_legend_handles_labels()[0]:
+                ax.legend(fontsize=8, loc="best", frameon=False)
+            for sp in ("top", "right"):
+                ax.spines[sp].set_visible(False)
+    fig.suptitle(f"EXP_B8 StackCube, few demos, SAC (n-step 1, γ 0.99, UTD 0.5) | Mean ± sample SD | "
+                 f"{n_done} of {n_all} runs complete", fontsize=12)
+    fig.tight_layout()
+    fig.savefig(OUT_FIG_B8, dpi=110)
+    plt.close(fig)
+
+
+def b7_plot(b7: dict) -> None:
+    """One column per N (10, 25, 50). Top: student-alone success; bottom: fraction of steps the teacher executes."""
+    import matplotlib
+    matplotlib.use("Agg")
+    import matplotlib.pyplot as plt
+    ns = B7_PLOT_NS
+    fig, axes = plt.subplots(2, len(ns), figsize=(5.6 * len(ns), 8.4), squeeze=False)
+    n_done = n_all = 0
+    for j, n in enumerate(ns):
+        for a in B7_ARMS + ["noteach"]:
+            group = [b7[k] for k in b7 if k.startswith(f"r:{a}:{n}:")]
+            if not group:
+                continue
+            n_all += len(group)
+            n_done += sum(r["status"] == "done" for r in group)
+            have = [r for r in group if r["rows"]]
+            if not have:
+                continue
+            L = min(len(r["rows"]) for r in have)
+            st = np.array([x["train_env_steps"] for x in have[0]["rows"][:L]], dtype=float)
+            k = sum(r["status"] == "running" for r in have)
+            for i, key in enumerate(("eval_student/success", "exec/teacher_frac")):
+                Y = np.array([[np.nan if x.get(key) is None else x[key] for x in r["rows"][:L]] for r in have], dtype=float)
+                if np.all(np.isnan(Y)):
+                    continue
+                mu = np.nanmean(Y, 0)
+                axes[i][j].plot(st / 1e6, mu, color=B7_COLOR[a], lw=2,
+                                label=f"{B7_EN[a]} (n={len(have)}" + (f", {k} running)" if k else ")"))
+                if len(have) >= 2:
+                    sd_ = np.nanstd(Y, 0, ddof=1)
+                    axes[i][j].fill_between(st / 1e6, mu - sd_, mu + sd_, color=B7_COLOR[a], alpha=0.15, lw=0)
+        t = b7[f"t:{n.split('_')[0]}"]
+        if t["dep"] is not None:
+            axes[0][j].axhline(t["dep"], color="#666666", ls=":", lw=1, label=f"MLP BC teacher alone {t['dep']:.3f}")
+        nm = f"25 demos, exp5 learner ({B7_X5_LABEL})" if n == B7_X5 else f"{n} demos (teacher + replay)"
+        axes[0][j].set_title(f"{nm}: student alone success", fontsize=9)
+        axes[1][j].set_title(f"{nm}: teacher-executed fraction", fontsize=9)
+        axes[0][j].set_ylim(-0.02, 1.02)
+        axes[1][j].set_ylim(-0.02, 0.62)
+        for i in (0, 1):
+            ax = axes[i][j]
+            ax.set_xlabel("Train env steps (M)")
+            ax.set_xlim(0, 1.0)
+            ax.grid(alpha=0.25, lw=0.5)
+            if ax.get_legend_handles_labels()[0]:
+                ax.legend(fontsize=8, loc="best", frameon=False)
+            for sp in ("top", "right"):
+                ax.spines[sp].set_visible(False)
+    fig.suptitle(f"EXP_B7 StackCube, few demos | Mean ± sample SD | {n_done} of {n_all} runs complete", fontsize=12)
+    fig.tight_layout()
+    fig.savefig(OUT_FIG_B7, dpi=110)
+    plt.close(fig)
+
+
+# ---------------------------------------------------------------------------------------------- EXP_M1 (AntMaze)
+M1 = ROOT / "runs" / "tmp2" / "EXP_M1"
+OUT_FIG_M1 = ROOT / "results" / "running_fig_m1.png"
+M1_FIRST = 298                                   # EXP_B8 uses rows 245-297
+M1_ARMS = ["sac", "lqbc", "soft_lqbc", "e1", "jsrl", "tgrl"]
+M1_SETS = [("antmaze-umaze", "n100"), ("antmaze-umaze", "n300")]   # = EXP_M1_SETTINGS of the chain (maze, teacher)
+M1_STEPS = {"antmaze-umaze": 2_000_000, "antmaze-medium": 3_000_000}
+M1_SEEDS = ["0", "1", "2"]
+M1_SMOKE = 30_000
+M1_SPS_PRIOR = 520.0
+M1_LABEL = {"sac": "SAC", "lqbc": "LQBC", "soft_lqbc": "soft LQBC", "e1": "E1", "jsrl": "JSRL", "tgrl": "TGRL"}
+M1_EN = {"sac": "SAC (no teacher)", "lqbc": "LQBC (ours)", "soft_lqbc": "soft LQBC (ours)", "e1": "E1 (ours)",
+         "jsrl": "JSRL", "tgrl": "TGRL"}
+M1_COLOR = {"sac": "#7f7f7f", "lqbc": "#2ca02c", "soft_lqbc": "#17becf", "e1": "#d62728", "jsrl": "#9467bd",
+            "tgrl": "#ff7f0e"}
+M1_SHORT = {"antmaze-umaze": "U", "antmaze-medium": "M"}
+
+
+def m1_sac_set(m: str) -> str:
+    """Plain SAC ignores the teacher: one run per seed and maze, under the first setting of that maze (shared)."""
+    return next(t for mm, t in M1_SETS if mm == m)
+
+
+def m1_plan() -> list:
+    m0, t0 = M1_SETS[0]
+    plan = [("smoke", a, f"{m0}-{t0}", "0") for a in M1_ARMS]
+    for s in M1_SEEDS:
+        plan += [("run", a, f"{m}-{t}", s) for m, t in M1_SETS for a in M1_ARMS if a != "sac" or t == m1_sac_set(m)]
+    return plan
+
+
+def m1_read(d: Path, budget: int) -> dict:
+    r = read_run(d, budget, wall_sps=M1_SPS_PRIOR)
+    r["budget"] = budget
+    ev = [x for x in r["rows"] if "eval/success_rate" in x]
+    r["evals"] = ev
+    r["stu"] = ev[-1]["eval/success_rate"] if ev else None
+    return r
+
+
+def m1_data() -> dict:
+    out = {"_plan": m1_plan()}
+    st = (M1 / "status").read_text() if (M1 / "status").exists() else ""
+    for kind, a, m, s in out["_plan"]:
+        if kind == "run":
+            r = m1_read(M1 / m / f"{a}-s{s}", M1_STEPS[m.rsplit("-", 1)[0]])
+        else:
+            r = m1_read(M1 / "smoke" / f"{a}-s{s}", M1_SMOKE)
+            if r["status"] == "done" and "SMOKE FAILED" in st:
+                r["status"] = "failed"
+        out[f"{kind}:{a}:{m}:{s}"] = r
+    return out
+
+
+def m1_schedule(d: dict) -> None:
+    t0 = now()
+    keys = [f"{k}:{a}:{m}:{s}" for k, a, m, s in d["_plan"]]
+    sps = [d[k]["avg_sps"] for k in keys if k.startswith("run:") and d[k]["avg_sps"] and d[k]["step"] >= 200_000]
+    rate = float(np.mean(sps)) if sps else M1_SPS_PRIOR
+    slots = sorted(d[k]["eta"] for k in keys if d[k]["status"] == "running" and d[k]["eta"])[:MAXC]
+    slots += [t0] * max(0, MAXC - len(slots))
+    prev = t0 - dt.timedelta(minutes=1)
+    smoke_end = t0
+    for key, (kind, a, m, s) in zip(keys, d["_plan"]):
+        r = d[key]
+        if r["status"] != "queued":
+            if kind == "smoke" and r["eta"]:
+                smoke_end = max(smoke_end, r["eta"])
+            continue
+        dur = 3 if kind == "smoke" else M1_STEPS[m.rsplit("-", 1)[0]] / rate / 60
+        slots.sort()
+        start = max(slots[0], prev + dt.timedelta(seconds=45), smoke_end if kind == "run" else t0)
+        r["eta"] = start + dt.timedelta(minutes=dur)
+        slots[0] = r["eta"]
+        prev = start
+        if kind == "smoke":
+            smoke_end = max(smoke_end, r["eta"])
+
+
+def m1_teacher(m: str, t: str):
+    p = ROOT / "teachers" / "maze" / f"{m}_{t}.json"
+    return json.loads(p.read_text()) if p.exists() else None
+
+
+def m1_lines(d: dict) -> list:
+    runs = [d[f"{k}:{a}:{m}:{s}"] for k, a, m, s in d["_plan"] if k == "run"]
+    n_done = sum(r["status"] == "done" for r in runs)
+    lines = [f"## EXP_M1：AntMaze（D4RL）上的 exp_001 比較（{n_done} / {len(runs)} 完成）", ""] + HEAD13
+    for i, (kind, a, m, s) in enumerate(d["_plan"]):
+        no = M1_FIRST + i
+        r = d[f"{kind}:{a}:{m}:{s}"]
+        step = min(r["step"], r["budget"])
+        sps = "—" if r["sps"] is None or r["status"] != "running" else f"{r['sps']:.0f}"
+        avg = "—" if r["avg_sps"] is None else f"{r['avg_sps']:.0f}"
+        mz, tg = m.rsplit("-", 1)
+        name = "M1 smoke" if kind == "smoke" else f"M1 {M1_SHORT[mz]} {tg}"
+        prog = f"{fmt_k(step)}/{fmt_k(r['budget'])}" if kind == "smoke" else f"{step / 1e6:.2f}M/{r['budget'] / 1e6:.0f}M"
+        note = f"30K 步，U {tg}" if kind == "smoke" else ("無老師；兩組共用" if a == "sac" else "0 demo；BC 老師")
+        lines.append(f"| {no} | {name} | {M1_LABEL[a]} | {s} | {ICON[r['status']]} | {prog} | "
+                     f"{100 * step / r['budget']:.0f}% | {sps} | {avg} | — | {F2(r['stu'])} | {_eta(r)} | {note} |")
+    tl = []
+    for m, tg in M1_SETS:
+        t = m1_teacher(m, tg)
+        tl.append(f"{m} {tg} " + ("（未選）" if t is None else f"= {t['episodes']} 條 D4RL 軌跡、{t['step'] // 1000}K 步，成功率 {t['confirm_end']:.2f}（256 局）"))
+    return lines + ["",
+                    "- 任務：D4RL AntMaze-UMaze（gymnasium-robotics、MuJoCo、CPU 32 envs，horizon 700），sparse；主要指標 success_at_end（最後一步在終點）；每個 run 2M 步。",
+                    "- 學生 0 demo；MLP BC 老師（少量 D4RL 軌跡）：" + "；".join(tl) + "。純 SAC 不用老師，每個 seed 只跑一次，兩組共用。",
+                    "- 方法：SAC、LQBC、soft LQBC（T 0.3）、E1（ours）、JSRL、TGRL；SAC 設定同 exp6/exp_001，但 UTD 0.5、評估 64 局。",
+                    f"- {M1_FIRST}–{M1_FIRST + len(M1_ARMS) - 1} smoke（6 組 × 30K 步）；過了才開始正式 run，seed-major（seed → 老師 → 方法）。PointMaze 太簡單（純 SAC 100K 步就 100%）；AntMaze-Medium 的 BC 老師 140K 步仍 0%，都沒有列入。",
+                    "- 計畫：`roadmap/EXP_M1_maze.md`；狀態檔：`runs/tmp2/EXP_M1/status`；W&B group `EXP_M1-<maze>`。",
+                    "", "![running M1](running_fig_m1.png)", ""]
+
+
+def m1_plot(d: dict) -> None:
+    import warnings
+    import matplotlib
+    matplotlib.use("Agg")
+    import matplotlib.pyplot as plt
+    fig, axes = plt.subplots(1, len(M1_SETS), figsize=(6.4 * len(M1_SETS), 4.6), squeeze=False)
+    n_done = n_all = 0
+    for j, (mz, tg) in enumerate(M1_SETS):
+        ax = axes[0][j]
+        m = f"{mz}-{tg}"
+        for a in M1_ARMS:
+            src = f"{mz}-{m1_sac_set(mz)}" if a == "sac" else m
+            group = [d[f"run:{a}:{src}:{s}"] for s in M1_SEEDS]
+            if src == m:
+                n_all += len(group)
+                n_done += sum(r["status"] == "done" for r in group)
+            have = [r for r in group if r["evals"]]
+            if not have:
+                continue
+            steps = sorted({x["train_env_steps"] for r in have for x in r["evals"]})
+            Y = np.full((len(have), len(steps)), np.nan)
+            for gi, r in enumerate(have):
+                for x in r["evals"]:
+                    Y[gi, steps.index(x["train_env_steps"])] = x["eval/success_rate"]
+            cnt = np.sum(~np.isnan(Y), 0)
+            st = np.array(steps, dtype=float) / 1e6
+            with np.errstate(all="ignore"), warnings.catch_warnings():
+                warnings.simplefilter("ignore")
+                mu = np.nanmean(Y, 0)
+                sd_ = np.nanstd(Y, 0, ddof=1)
+            k = sum(r["status"] == "running" for r in have)
+            ax.plot(st, mu, color=M1_COLOR[a], lw=2, label=f"{M1_EN[a]} (n={len(have)}" + (f", {k} running)" if k else ")"))
+            band = cnt >= 2
+            ax.fill_between(st, np.where(band, mu - sd_, np.nan), np.where(band, mu + sd_, np.nan),
+                            color=M1_COLOR[a], alpha=0.15, lw=0)
+        t = m1_teacher(mz, tg)
+        if t is not None:
+            ax.axhline(t["confirm_end"], color="#666666", ls=":", lw=1, label=f"BC teacher alone {t['confirm_end']:.2f}")
+        ax.set_title(f"{mz}, BC teacher {tg}: success at end (zero demos)", fontsize=10)
+        ax.set_xlabel("Train env steps (M)")
+        ax.set_xlim(0, M1_STEPS[mz] / 1e6)
+        ax.set_ylim(-0.02, 1.02)
+        ax.grid(alpha=0.25, lw=0.5)
+        if ax.get_legend_handles_labels()[0]:
+            ax.legend(fontsize=8, loc="best", frameon=False)
+        for sp in ("top", "right"):
+            ax.spines[sp].set_visible(False)
+    fig.suptitle(f"EXP_M1 D4RL AntMaze-UMaze, SAC learner | Mean ± sample SD | {n_done} of {n_all} runs complete", fontsize=12)
+    fig.tight_layout()
+    fig.savefig(OUT_FIG_M1, dpi=110)
+    plt.close(fig)
+
+
 def update() -> bool:
     runs = {}
     for job in FORMAL:
@@ -1158,10 +2015,25 @@ def update() -> bool:
     b6 = b6_runs()
     b6_schedule(b6, b6_te, [r["eta"] for k, r in b5.items() if k != "_rate" and r["status"] == "running"])
     b6_plot(b6, b6_te)
+    b7 = b7_data()
+    b7_schedule(b7)
+    b7_plot(b7)
+    b72 = b72_data()
+    b72_schedule(b72)
+    b72_plot(b72)
+    b8 = b8_data()
+    b8_schedule(b8)
+    b8_plot(b8)
+    m1 = m1_data()
+    m1_schedule(m1)
+    m1_plot(m1)
+    b7_paused = (B7 / "PAUSED").exists()                            # user 2026-12-16 14:15: B7 paused for B8
     # order: cut-in jobs, then the experiment that is running / queued, then the resource check,
     # then the paused experiments (tables and figures), last the finished EXP_B2 pointer
     cut = cutin_lines(b3, len(ORDER) + 1, runs, len(ORDER) + len(B3_JOBS) + 1, b4_first + len(B4_TEACHERS) + 7 * 4, b4)
-    active = b6_lines(b6, b6_te, b6_first)
+    b6_paused = (B6 / "PAUSED").exists()
+    b7_all = b72_lines(b72) + b7_lines(b7)
+    active = m1_lines(m1) + ([] if b7_paused else b7_all) + ([] if b6_paused else b6_lines(b6, b6_te, b6_first))
     finished_b52 = b52_lines(b52, b52_no)
     if b52["status"] != "done":                                     # cut-in section row (same # and data)
         add = _b52_row(b52_no, b52, cutin_status(b52, "🔴"), True)
@@ -1171,15 +2043,33 @@ def update() -> bool:
         else:
             j = max(k for k, ln in enumerate(cut) if ln.startswith("| "))
             cut = cut[:j + 1] + [add] + cut[j + 1:]
-    paused = b5_lines(b5, b5_teacher, b5_first) + b4_lines(b4, teachers, b4_first) + b3_lines(b3, len(ORDER) + 1)
+    b7_cut = ([] if b7_paused else b7_cutin_rows(b7) + b72_cutin_rows(b72)) + b8_cutin_rows(b8)
+    if b7_cut:                                                      # cut-in section rows (same # and data)
+        if "目前沒有插隊實驗。" in cut:
+            i = cut.index("目前沒有插隊實驗。")
+            cut = cut[:i] + HEAD13 + b7_cut + cut[i + 1:]
+        else:
+            j = max(k for k, ln in enumerate(cut) if ln.startswith("| "))
+            cut = cut[:j + 1] + b7_cut + cut[j + 1:]
+    paused = ((b7_all if b7_paused else []) + (b6_lines(b6, b6_te, b6_first) if b6_paused else []) + b5_lines(b5, b5_teacher, b5_first)
+              + b4_lines(b4, teachers, b4_first) + b3_lines(b3, len(ORDER) + 1))
+    if b52["status"] == "done":                                     # finished: one-line pointer only
+        finished_b52 = ["## EXP_B5-2：✅ 已完成（第 102 列），結果在 [`EXP_B5/mlp_teacher/summary.md`](EXP_B5/mlp_teacher/summary.md)", ""]
     lines = [f"# 正在跑的實驗（running）", "",
              f"**上次更新：{now():%Y-%m-%d %H:%M:%S}（台北）**　自動每 10 分鐘更新；說「renew running」會立刻更新。", "",
              *cut, *running_lines(active + paused + finished_b52, cut),
              "# ⏳ 待跑的實驗（這一組還有 run 在排隊或在跑；剛跑完的也在這裡）", "", *active, *resources(),
-             "", "# ⚠️ 已暫停的實驗", "", *paused,
-             "# ✅ 已跑完的實驗", "", *finished_b52,
+             "", "# ⚠️ 已暫停的實驗", "",
+             f"EXP_B3、B4、B5、B6{'、B7（含 B7-2）' if b7_paused else ''} 都已暫停，表格和圖移到 [`running_storage.md`](running_storage.md)（需要時再拿出來）。", "",
+             "# ✅ 已跑完的實驗", "",
+             *b8_lines(b8), *finished_b52,
              "## EXP_B2：✅ 已完成（1–18 列和拆解補跑 28–33 列），結果移到 [`results/README.md`](README.md#exp_b2tigeribrl-對-ibrl)、[`EXP_B2/summary.md`](EXP_B2/summary.md)", ""]
     OUT_MD.write_text("\n".join(lines))
+    OUT_STORAGE.write_text("\n".join([
+        "# 暫停中的實驗（running storage）", "",
+        f"**上次更新：{now():%Y-%m-%d %H:%M:%S}（台北）**　使用者 2026-12-15 23:36：EXP_B7 以外的實驗都先暫停，不放在 "
+        "[`running.md`](running.md)；需要時再從這裡拿出來（續跑指令寫在各實驗的說明裡）。`#` 和 running.md 共用同一套編號。", "",
+        *paused]))
     return any(r["status"] in ("running", "queued") for r in list(runs.values()) + list(b3.values()))
 
 
@@ -1192,7 +2082,8 @@ def main() -> None:
         time.sleep(args.loop)
         update()
         if not (alive("scripts/run_exp_b2.sh _") or alive("scripts/run_exp_b3.sh _") or alive("scripts/run_exp_b4.sh _")
-                or alive("scripts/run_exp_b5.sh _") or alive("scripts/run_exp_b6.sh _")):
+                or alive("scripts/run_exp_b5.sh _") or alive("scripts/run_exp_b6.sh _") or alive("scripts/run_exp_b7.sh _")
+                or alive("scripts/run_exp_b8.sh _") or alive("scripts/run_exp_m1.sh _")):
             break
 
 

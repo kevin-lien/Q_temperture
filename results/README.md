@@ -17,6 +17,7 @@
 | [EXP_B4](EXP_B4/partial/summary.md) | 弱老師 0.35、100 demos 下 7 種方法 | StackCube | ⏸️ seed 0 |
 | [EXP_B5](EXP_B5/partial/summary.md) | 很爛的老師 0.09、50 demos ＋ Explore；B5-2 MLP 老師 | StackCube | ⏸️ seed 0（B5-2 ✅） |
 | [EXP_B6](EXP_B6/partial/summary.md) | 學生沒有 demo、只能查詢 25% / 50% 老師 | StackCube | 🔄 學習器試驗 |
+| [EXP_B7](EXP_B7/summary.md) | demo 很少（10–50 條）：同一批 demo 訓練 MLP 老師、也放進 replay | StackCube | ✅ 2026-12-16 |
 | [EXP_X1](exp_x1/partial/summary.md) | 進度加權 Self-BC | StackCube | ⏸️ G4 未過 |
 | [EXP_X1.1](exp_x1/weighting/summary.md) | 回升動作計分驗證 | StackCube | ✅ |
 | [exp6](#exp6sac-下的-hard--soft-live-q-filter-bc) | SAC 下的 Hard / Soft Live Q-filter BC 與 Accept Rate 分析 | StackCube | ✅ |
@@ -217,3 +218,15 @@
 | 詳細 | [`exp_001/summary.md`](exp_001/summary.md)、[`exp_001/results.md`](exp_001/results.md)、[`../roadmap/exp_001_sac_baselines.md`](../roadmap/exp_001_sac_baselines.md) |
 
 ![exp_001](exp_001/fig_exp_001.png)
+
+## EXP_B7：demo 很少時，IBRL soft 被幾乎 0 成功的老師拖垮，E1、LQBC 不會
+
+| 項目 | 內容 |
+|---|---|
+| 問題 | 同一批 N 條 demo 訓練 BC 老師、也放進 replay（IBRL 論文的設定），N 很少時 IBRL 是否學不起來、E1／LQBC 仍學得起來？ |
+| 任務／設定 | StackCube，MLP BC 老師（IBRL 配方），N = 10、20、25、50，IBRL soft／E1／LQBC × 3 seeds × 1M；N = 25 另加純 TD3 對照和 exp5 學習器版本 |
+| 狀態 | ✅ 2026-12-16 08:20（48 個 run） |
+| 主要結果 | N = 25（老師 0.004）：學生 AUC IBRL soft 0.05 ± 0.08（3 個 seed 有 2 個 1M 時 0.00），E1 0.31 ± 0.03、LQBC 0.38 ± 0.03（都學到 0.90 以上），但純 TD3 也有 0.31 ± 0.11：我們的方法不被爛老師拖累，沒有比不用老師更好。N ≤ 20 大家都學不起來，N = 50（老師 0.06）大家都學得起來。 |
+| 詳細 | [摘要](EXP_B7/summary.md)、[計畫](../roadmap/EXP_B7_few_demo.md) |
+
+![EXP_B7](EXP_B7/fig_auc_vs_n.png)

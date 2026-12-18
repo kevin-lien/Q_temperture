@@ -1,0 +1,47 @@
+{
+  "kind": "bc_ibrl",
+  "task": "stackcube",
+  "env_id": "StackCube-v1",
+  "control_mode": "pd_ee_delta_pos",
+  "obs_dim": 48,
+  "act_dim": 4,
+  "input_normalizer": "none",
+  "arch": {
+    "hidden_dims": [
+      1024,
+      1024,
+      1024
+    ],
+    "activation": "relu",
+    "output": "tanh",
+    "dropout_train_only": 0.5
+  },
+  "recipe": {
+    "hidden": 1024,
+    "layers": 3,
+    "dropout": 0.5,
+    "lr": 0.0001,
+    "batch_size": 256,
+    "grad_clip": 100.0,
+    "steps": 40000,
+    "seed": 1
+  },
+  "bc_step": 13000,
+  "bc_loss": 0.289656400680542,
+  "train_env_steps": 0,
+  "demo_file": "/tmp2/kevinlien/Q_temperture/artifacts/maniskill-stackcube/demos/stackcube_rl_demos10.pt",
+  "demo_sha256": "6c2280b78a8f1c448514fb2e4b18c1fe2c7f2c105b9c9c944012d2eba39447c0",
+  "num_demos": 10,
+  "num_demos_in_file": 10,
+  "num_transitions": 469,
+  "train_machine": "rll1011 / cpu",
+  "git_commit": null,
+  "saved_at_taipei": "2026-12-15T20:58:32+08:00",
+  "selected_checkpoint": "ckpt_s013000.pt",
+  "step_mode_success": 0.001953125,
+  "success_once": 0.001953125,
+  "chunk_mode_success": null,
+  "eval_seed": 20000,
+  "selection": "best",
+  "source_dir": "/home/kevinlien/Q_temperture/runs/tmp2/EXP_B7/teacher/d10"
+}

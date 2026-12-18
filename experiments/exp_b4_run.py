@@ -29,6 +29,8 @@ lambda1 (-Q) + lambda2 mean(mask * ||pi(s) - a_T||^2) on a 128-row label batch, 
 
 Checkpoints (--ckpt-every): at the first episode end after each mark, ckpt.pt holds networks, optimizers, replay,
 labels, E1 state and counters; --resume continues from it (also to a larger --max-steps).
+
+--algo sac (EXP_B8): the learner is SAC (experiments/exp_b8_sac.py); arms and everything else unchanged.
 """
 from __future__ import annotations
 
@@ -396,7 +398,9 @@ def main() -> None:
     ap.add_argument("--nstep", type=int, default=3)
     ap.add_argument("--gamma", type=float, default=0.99)
     ap.add_argument("--lr", type=float, default=1e-4)
-    ap.add_argument("--std", type=float, default=0.1)
+    ap.add_argument("--std", type=float, default=0.1, help="TD3 exploration / target noise (unused with --algo sac)")
+    ap.add_argument("--algo", choices=("td3", "sac"), default="td3", help="learner: TD3-style (EXP_B2-B7) or SAC (EXP_B8)")
+    ap.add_argument("--alpha-init", type=float, default=1.0, help="SAC: initial entropy temperature (learned)")
     ap.add_argument("--beta", type=float, default=10.0)
     ap.add_argument("--hidden", type=int, default=256)
     ap.add_argument("--TH", type=int, default=10)
@@ -442,9 +446,14 @@ def main() -> None:
     eval_guide = TigerGuide(tmap, args.eval_envs, act_dim, TH=args.TH, device=dev) if rules["tiger"] else None
 
     labels = LabelBuffer(args.label_buffer_size, obs_dim, act_dim, dev) if rules["bc"] else None
-    agent = B4Agent(obs_dim, act_dim, dev, q_max=q_max, gamma=args.gamma, lr=args.lr, std=args.std, beta=args.beta,
-                    hidden=args.hidden, use_cudagraph=not args.no_cudagraph, boot=rules["boot"], bc=rules["bc"],
-                    labels=labels, bc_batch=args.bc_batch_size)
+    akw = dict(q_max=q_max, gamma=args.gamma, lr=args.lr, std=args.std, beta=args.beta, hidden=args.hidden,
+               use_cudagraph=not args.no_cudagraph, boot=rules["boot"], bc=rules["bc"], labels=labels,
+               bc_batch=args.bc_batch_size)
+    if args.algo == "sac":                                  # EXP_B8: SAC learner (experiments/exp_b8_sac.py)
+        from experiments.exp_b8_sac import B8SACAgent
+        agent = B8SACAgent(obs_dim, act_dim, dev, alpha_init=args.alpha_init, **akw)
+    else:
+        agent = B4Agent(obs_dim, act_dim, dev, **akw)
     replay = NStepReplay(args.buffer_size, obs_dim, act_dim, dev)
     e1 = E1Schedule(args.num_envs, dev) if rules["exec"] == "ema" else None
     gen = torch.Generator(device=dev)

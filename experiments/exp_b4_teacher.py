@@ -195,6 +195,14 @@ def pick(results: Dict[str, float], last: str, lo: float = RANGE[0], hi: float =
     return inside[-1] if inside else None
 
 
+def pick_best(results: Dict[str, float]) -> Optional[str]:
+    """The checkpoint with the highest scan success; the latest one on ties. None if all are 0."""
+    if not results or max(results.values()) <= 0.0:
+        return None
+    top = max(results.values())
+    return sorted(k for k, v in results.items() if v == top)[-1]
+
+
 def select(args) -> None:
     from experiments.maniskill_core import make_stackcube_env
     dev = torch.device("cuda:0")
@@ -212,12 +220,17 @@ def select(args) -> None:
     rec["checkpoints"][last.name] = {"episodes": CONFIRM_EPISODES, **r_last}
     rec["last"] = {"name": last.name, "success": r_last["success_at_end"]}
     scan = {last.name: r_last["success_at_end"]}
-    if not (lo <= r_last["success_at_end"] <= hi):
+    if args.best or not (lo <= r_last["success_at_end"] <= hi):
         for c in reversed(cks[:-1]):
             r = step_success(c, env, dev, SCAN_EPISODES)
             rec["checkpoints"][c.name] = {"episodes": SCAN_EPISODES, **r}
             scan[c.name] = r["success_at_end"]
-    chosen = pick(scan, last.name, lo, hi)
+    if args.best:   # EXP_B7: the most successful checkpoint (latest on ties), confirmed on 512, no range check
+        rec["rule"] = "best"
+        lo, hi = 0.0, 1.0
+        chosen = pick_best(scan)
+    else:
+        chosen = pick(scan, last.name, lo, hi)
     rec["chosen"] = chosen
     if chosen is not None and chosen != last.name:   # confirm on 512 episodes
         r = step_success(out / chosen, env, dev, CONFIRM_EPISODES)
@@ -254,9 +267,16 @@ def select(args) -> None:
         pct = int(round(100 * rec["chosen_confirm"]))
         tpath = Path(args.teacher_out.replace("XX", f"{pct:02d}"))
         info = {**meta, "selected_checkpoint": chosen, "step_mode_success": rec["chosen_confirm"],
+                "success_once": rec["step_mode"]["success_once"],
                 "chunk_mode_success": rec.get("chunk_mode", {}).get("success_at_end"),
-                "eval_seed": BC_EVAL_SEED, "selection": rec["range"], "source_dir": str(out)}
-        save_teacher(tpath, args.kind, model, info)
+                "eval_seed": BC_EVAL_SEED, "selection": "best" if args.best else rec["range"], "source_dir": str(out)}
+        if isinstance(model, IBRLMLPTeacher):   # keep the IBRL-recipe payload as is (load_teacher reads actor_state_dict)
+            tpath.parent.mkdir(parents=True, exist_ok=True)
+            payload = torch.load(out / chosen, map_location="cpu", weights_only=False)
+            payload["meta"] = {**dict(payload.get("meta", {})), **info}
+            torch.save(payload, tpath)
+        else:
+            save_teacher(tpath, args.kind, model, info)
         tpath.with_suffix(".json").write_text(json.dumps(info, indent=2) + "\n")
         rec["teacher_file"] = str(tpath)
         (out / "ckpt_eval.json").write_text(json.dumps(rec, indent=2) + "\n")
@@ -292,6 +312,7 @@ def main() -> None:
     s.add_argument("--envs", type=int, default=128)
     s.add_argument("--lo", type=float, default=RANGE[0])
     s.add_argument("--hi", type=float, default=RANGE[1])
+    s.add_argument("--best", action="store_true", help="EXP_B7: scan every checkpoint, take the most successful one")
     args = ap.parse_args()
     train(args) if args.cmd == "train" else select(args)
 

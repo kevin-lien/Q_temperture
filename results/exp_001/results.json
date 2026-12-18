@@ -1,6 +1,6 @@
 {
   "completed_runs": 12,
-  "total_expected_runs": 24,
+  "total_expected_runs": 12,
   "arms": {
     "soft_lqbc": {
       "name": "SAC + Soft LQBC (T=0.3, ours)",
@@ -55,32 +55,77 @@
     "e1": {
       "name": "SAC + E1 (EMA schedule)",
       "source": "new",
-      "seeds": [],
-      "solved_count": 0,
-      "auc": {},
-      "last5": {},
-      "teacher_steps_mean": null,
-      "teacher_queries_mean": null
+      "seeds": [
+        0,
+        1,
+        2,
+        3
+      ],
+      "solved_count": 1,
+      "auc": {
+        "0": 0.387109375,
+        "1": 0.01015625,
+        "2": 0.0013020833333333333,
+        "3": 0.0
+      },
+      "last5": {
+        "0": 0.90625,
+        "1": 0.0640625,
+        "2": 0.0125,
+        "3": 0.0
+      },
+      "teacher_steps_mean": 1293296.25,
+      "teacher_queries_mean": 1293296.25
     },
     "jsrl": {
       "name": "SAC + JSRL (Curriculum)",
       "source": "new",
-      "seeds": [],
-      "solved_count": 0,
-      "auc": {},
-      "last5": {},
-      "teacher_steps_mean": null,
-      "teacher_queries_mean": null
+      "seeds": [
+        0,
+        1,
+        2,
+        3
+      ],
+      "solved_count": 4,
+      "auc": {
+        "0": 0.7643229166666666,
+        "1": 0.76484375,
+        "2": 0.728125,
+        "3": 0.75703125
+      },
+      "last5": {
+        "0": 0.9671875,
+        "1": 0.934375,
+        "2": 0.9375,
+        "3": 0.940625
+      },
+      "teacher_steps_mean": 328960.0,
+      "teacher_queries_mean": 328960.0
     },
     "tgrl": {
       "name": "SAC + TGRL (ICML'23)",
       "source": "new",
-      "seeds": [],
-      "solved_count": 0,
-      "auc": {},
-      "last5": {},
-      "teacher_steps_mean": null,
-      "teacher_queries_mean": null
+      "seeds": [
+        0,
+        1,
+        2,
+        3
+      ],
+      "solved_count": 2,
+      "auc": {
+        "0": 0.029557291666666666,
+        "1": 0.004296875,
+        "2": 0.40065104166666665,
+        "3": 0.3453125
+      },
+      "last5": {
+        "0": 0.0046875,
+        "1": 0.0,
+        "2": 0.9640625,
+        "3": 0.9296875
+      },
+      "teacher_steps_mean": 0.0,
+      "teacher_queries_mean": 191365120.0
     },
     "sac": {
       "name": "SAC (no teacher)",

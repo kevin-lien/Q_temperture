@@ -1,0 +1,29 @@
+{
+  "env_id": "PegInsertionSide-v1",
+  "control_mode": "pd_joint_delta_pos",
+  "reward_mode": "normalized_dense",
+  "seed": 42,
+  "train_env_steps": 3650048,
+  "eval_success_rate_128": 0.2421875,
+  "eval_success_once_128": 0.2734375,
+  "eval_mean_return_128": 51.46508026123047,
+  "gamma": 0.95,
+  "hidden_dims": [
+    256,
+    256
+  ],
+  "critic_layer_norm": true,
+  "git_commit": "3fc8738",
+  "wandb_url": "https://forge.coreweave.com/wandb/hsunnn06-national-taiwan-university/RL-finalproject/runs/8f3udw6h",
+  "saved_at_taipei": "2026-12-18T21:30:35+08:00",
+  "selected_from": "/tmp2/kevinlien/Q_temperture/artifacts/exp_002_td3_25pct/teacher/td3_25pct_snapshots/step_3650048_sr_0.242.pt",
+  "eval_episodes_verified": 512,
+  "eval_seed_verified": 90000,
+  "eval_success_rate": 0.220703125,
+  "eval_success_once": 0.25,
+  "eval_mean_return": 51.87770462036133,
+  "peak_training_success_rate_128": 0.4453125,
+  "verified_at_taipei": "2026-12-18T21:35:04+08:00",
+  "success_at_end": 0.220703125,
+  "success_once": 0.25
+}

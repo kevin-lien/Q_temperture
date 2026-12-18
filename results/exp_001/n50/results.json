@@ -4,7 +4,7 @@
   "arms": {
     "soft_lqbc": {
       "name": "SAC + Soft LQBC (T=0.3, ours)",
-      "source": "exp6_table",
+      "source": "anchor",
       "seeds": [
         0,
         1,
@@ -25,11 +25,11 @@
         "3": 0.9015625
       },
       "teacher_steps_mean": 0.0,
-      "teacher_queries_mean": null
+      "teacher_queries_mean": 3000064.0
     },
     "lqbc": {
       "name": "SAC + Hard LQBC (ours)",
-      "source": "exp6_table",
+      "source": "anchor",
       "seeds": [
         0,
         1,
@@ -50,7 +50,7 @@
         "3": 0.0375
       },
       "teacher_steps_mean": 0.0,
-      "teacher_queries_mean": null
+      "teacher_queries_mean": 3000064.0
     },
     "e1": {
       "name": "SAC + E1 (EMA schedule)",

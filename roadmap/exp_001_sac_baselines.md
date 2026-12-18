@@ -1,6 +1,7 @@
 # exp_001：統一 SAC 骨幹下的黑盒弱老師方法比較（Hard/Soft LQBC vs. E1 / JSRL / TGRL）
 
-> 狀態：📝 程式與 CPU 測試已備妥（2026-12-17），待隊友於 GPU 1 執行 `e1`、`jsrl`、`tgrl`（共 12 runs）。
+> 狀態：✅ 完成（2026-12-18 05:32，3080 Ti server GPU 1，e1 / jsrl / tgrl 共 12 runs）。結果：`results/exp_001/summary.md`。
+> 換老師（例如 n50）：`EXP_001_TEACHER_TAG=n50 EXP_001_ARMS="jsrl" bash scripts/run_exp_001.sh smoke|main|status|plot`，run 放 `runs/tmp2/exp_001_n50/`，成果放 `results/exp_001/n50/`。
 > **不用重跑** `sac`、`lqbc`、`soft_lqbc`：三組來自 `exp6` 的 `n75`（4 seeds）已打包為輕量錨點資料放於 `results/exp_001/exp6_anchors/`，畫圖腳本會自動合併所有 6 組。
 > 規則：`AGENTS.md`、`CLAUDE.md`（只用 GPU 1、`taskset -c 0-9`、CPU 測試先過、smoke 過才跑正式）。
 

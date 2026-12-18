@@ -1,5 +1,9 @@
 #!/usr/bin/env bash
-# exp_001: SAC-backbone comparison (Hard/Soft LQBC from exp6 vs E1, JSRL, TGRL) on StackCube-v1 n75.
+# exp_001: SAC-backbone comparison (Hard/Soft LQBC from exp6 vs E1, JSRL, TGRL) on StackCube-v1.
+# Teacher defaults to n75 (the original exp_001). Other teachers from teachers/exp5_demo_count/:
+#   EXP_001_TEACHER_TAG=n50 EXP_001_ARMS="jsrl e1 tgrl" scripts/run_exp_001.sh smoke|main|status|plot
+# n75 keeps its original paths (runs/tmp2/exp_001, results/exp_001); other tags use
+# runs/tmp2/exp_001_<tag> and results/exp_001/<tag>.
 # GPU 1 ONLY.
 #
 # Usage:
@@ -30,9 +34,20 @@ case "${SPRED_GPU_UUID:-}" in
 esac
 
 PY="${MANISKILL_PYTHON:?set MANISKILL_PYTHON in .env}"
-RUN_ROOT="${EXP_001_RUN_ROOT:-${ROOT}/runs/tmp2/exp_001}"
-TEACHER="${ROOT}/teachers/exp5_demo_count/stackcube_n75.pt"
-ARMS=(e1 jsrl tgrl)
+TAG="${EXP_001_TEACHER_TAG:-n75}"
+if [[ "${TAG}" == "n75" ]]; then
+    RUN_ROOT="${EXP_001_RUN_ROOT:-${ROOT}/runs/tmp2/exp_001}"
+    OUT_DIR="${ROOT}/results/exp_001"
+else
+    RUN_ROOT="${EXP_001_RUN_ROOT:-${ROOT}/runs/tmp2/exp_001_${TAG}}"
+    OUT_DIR="${ROOT}/results/exp_001/${TAG}"
+fi
+TEACHER="${ROOT}/teachers/exp5_demo_count/stackcube_${TAG}.pt"
+[[ -f "${TEACHER}" ]] || { echo "Teacher not found: ${TEACHER}" >&2; exit 1; }
+read -r -a ARMS <<< "${EXP_001_ARMS:-e1 jsrl tgrl}"
+for a in "${ARMS[@]}"; do
+    case "${a}" in e1|jsrl|tgrl) ;; *) echo "Unknown arm in EXP_001_ARMS: ${a}" >&2; exit 1 ;; esac
+done
 SEEDS=(0 1 2 3)
 MAXC="${EXP_001_MAX_CONCURRENT:-2}"
 PRIO="${ROOT}/runs/tmp2/PRIORITY_WAITING"
@@ -104,7 +119,7 @@ run_one() {
     taskset -c 0-9 "${PY}" "${ROOT}/experiments/exp_001_sac_baselines.py" \
         --arm "${arm}" \
         --teacher "${TEACHER}" \
-        --teacher-tag n75 \
+        --teacher-tag "${TAG}" \
         --seed "${seed}" \
         --max-steps "${steps}" \
         --out-dir "${out_dir}" \
@@ -124,21 +139,26 @@ case "${cmd}" in
         gpu_env
         gpu1_check
         SMOKE_DIR="${RUN_ROOT}/smoke"
-        note "Starting exp_001 smoke (100k steps, n75 seed 0): e1, jsrl, tgrl"
-        run_one e1 0 100000 "${SMOKE_DIR}/e1_n75_s0" "exp_001-smoke" &
-        p1=$!
-        run_one jsrl 0 100000 "${SMOKE_DIR}/jsrl_n75_s0" "exp_001-smoke" &
-        p2=$!
-        wait "${p1}"
-        wait "${p2}"
-        run_one tgrl 0 100000 "${SMOKE_DIR}/tgrl_n75_s0" "exp_001-smoke"
+        note "Starting exp_001 smoke (100k steps, ${TAG} seed 0): ${ARMS[*]}"
+        # at most 2 at a time (same as before: two, then the rest)
+        spids=()
+        for arm in "${ARMS[@]}"; do
+            if (( ${#spids[@]} >= 2 )); then
+                for p in "${spids[@]}"; do wait "${p}"; done
+                spids=()
+            fi
+            run_one "${arm}" 0 100000 "${SMOKE_DIR}/${arm}_${TAG}_s0" "exp_001-smoke-${TAG}" &
+            spids+=($!)
+        done
+        for p in ${spids[@]+"${spids[@]}"}; do wait "${p}"; done
         note "Smoke runs finished. Checking outputs..."
         cpu_env
-        "${PY}" - "${SMOKE_DIR}" <<'EOF'
+        "${PY}" - "${SMOKE_DIR}" "${TAG}" "${ARMS[@]}" <<'EOF'
 import json, math, sys
 from pathlib import Path
 root = Path(sys.argv[1])
-for name in ("e1_n75_s0", "jsrl_n75_s0", "tgrl_n75_s0"):
+tag = sys.argv[2]
+for name in [f"{a}_{tag}_s0" for a in sys.argv[3:]]:
     d = root / name
     rj = json.loads((d / "run.json").read_text())
     rows = [json.loads(x) for x in (d / "metrics.jsonl").read_text().splitlines() if x.strip()]
@@ -164,7 +184,7 @@ EOF
         gpu_env
         MAIN_DIR="${RUN_ROOT}/main"
         mkdir -p "${MAIN_DIR}"
-        note "exp_001 main started: n75, arms=(e1, jsrl, tgrl), seeds=(0..3), max_concurrent=${MAXC}"
+        note "exp_001 main started: ${TAG}, arms=(${ARMS[*]}), seeds=(0..3), max_concurrent=${MAXC}"
 
         # Seed-major queue order (per CLAUDE.md §3)
         jobs=()
@@ -178,13 +198,13 @@ EOF
         rc=0
         for j in "${jobs[@]}"; do
             IFS=':' read -r arm s <<< "${j}"
-            out="${MAIN_DIR}/${arm}_n75_s${s}"
+            out="${MAIN_DIR}/${arm}_${TAG}_s${s}"
             if is_completed "${out}"; then
                 continue
             fi
             wait_slot
-            note "START ${arm} n75 s${s} -> ${out}"
-            run_one "${arm}" "${s}" 3000000 "${out}" "exp_001-sac-baselines-n75" &
+            note "START ${arm} ${TAG} s${s} -> ${out}"
+            run_one "${arm}" "${s}" 3000000 "${out}" "exp_001-sac-baselines-${TAG}" &
             pids+=($!)
             sleep 20
         done
@@ -192,7 +212,7 @@ EOF
             wait "${p}" || rc=1
         done
         if (( rc == 0 )); then
-            note "EXP_001 COMPLETE (12/12 new runs)."
+            note "EXP_001 COMPLETE (${#jobs[@]}/${#jobs[@]} new runs, teacher ${TAG})."
         else
             note "EXP_001 FINISHED WITH ERRORS (rc=${rc})."
         fi
@@ -201,11 +221,12 @@ EOF
 
     status)
         cpu_env
-        "${PY}" - "${RUN_ROOT}/main" <<'EOF'
+        "${PY}" - "${RUN_ROOT}/main" "${TAG}" "${ARMS[@]}" <<'EOF'
 import json, sys
 from pathlib import Path
 root = Path(sys.argv[1])
-keys = [f"{arm}_n75_s{s}" for s in (0, 1, 2, 3) for arm in ("e1", "jsrl", "tgrl")]
+tag = sys.argv[2]
+keys = [f"{arm}_{tag}_s{s}" for s in (0, 1, 2, 3) for arm in sys.argv[3:]]
 done = running = failed = queued = 0
 for k in keys:
     d = root / k
@@ -240,7 +261,11 @@ EOF
         exec "${PY}" "${ROOT}/experiments/exp_001_plot.py" \
             --root "${RUN_ROOT}/main" \
             --anchor-root "${ROOT}/results/exp_001/exp6_anchors" \
-            --out-dir "${ROOT}/results/exp_001" "$@"
+            --exp6-results "${ROOT}/results/exp6/results.json" \
+            --teacher-tag "${TAG}" \
+            --teacher-json "${ROOT}/teachers/exp5_demo_count/stackcube_${TAG}.json" \
+            --arms "${ARMS[*]}" \
+            --out-dir "${OUT_DIR}" "$@"
         ;;
 
     *)

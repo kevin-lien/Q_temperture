@@ -82,8 +82,18 @@ def main(argv: Optional[Sequence[str]] = None) -> None:
     ap.add_argument("--root", default="runs/tmp2/exp_002/main")
     ap.add_argument("--out-dir", default="results/exp_002")
     ap.add_argument("--seeds", default="0,1,2,3")
+    ap.add_argument("--teacher-tag", default="peg_bc25")
+    ap.add_argument("--teacher-json", default=None)
     ap.add_argument("--partial", action="store_true")
     args = ap.parse_args(argv)
+
+    teacher_sr = TEACHER_SUCCESS_PEG25 if args.teacher_tag == "peg_bc25" else None
+    if args.teacher_json and Path(args.teacher_json).exists():
+        tj = json.loads(Path(args.teacher_json).read_text())
+        val = tj.get("eval_success_rate", tj.get("success_at_end"))
+        if val is not None:
+            teacher_sr = float(val)
+    tkind = "RL teacher" if ("td3" in args.teacher_tag.lower() or "rl" in args.teacher_tag.lower()) else "BC teacher"
 
     seeds = [int(s) for s in args.seeds.split(",") if s.strip()]
     root = Path(args.root)
@@ -116,7 +126,8 @@ def main(argv: Optional[Sequence[str]] = None) -> None:
         if len(runs) > 1:
             axes[1].fill_between(xt, np.clip(mut - sdt, 0, 1), np.clip(mut + sdt, 0, 1), color=color, alpha=0.12)
 
-    axes[0].axhline(TEACHER_SUCCESS_PEG25, color="#333333", ls=":", lw=1.4, label=f"BC teacher peg_bc25 ({TEACHER_SUCCESS_PEG25:.1%})")
+    if teacher_sr is not None:
+        axes[0].axhline(teacher_sr, color="#333333", ls=":", lw=1.4, label=f"{tkind} {args.teacher_tag} ({teacher_sr:.1%})")
     axes[0].set(title="Student-alone eval success rate (end, no noise)", xlabel="Train env steps (M)", ylabel="Success rate", ylim=(-0.02, 1.02))
     axes[1].set(title="Training: fraction of env steps executed by teacher", xlabel="Train env steps (M)", ylabel="Teacher execution fraction", ylim=(-0.02, 1.02))
     for ax in axes:
@@ -126,8 +137,9 @@ def main(argv: Optional[Sequence[str]] = None) -> None:
     axes[1].legend(fontsize=9, loc="upper right", frameon=False)
 
     prefix = "" if finished else "NOT FINISHED | "
+    sr_lbl = f" {teacher_sr:.1%}" if teacher_sr is not None else ""
     fig.suptitle(
-        f"{prefix}exp_002: PegInsertionSide-v1 sparse (peg_bc25 26.4%, zero-demo, SAC, 4M) | Mean ± sample SD",
+        f"{prefix}exp_002: PegInsertionSide-v1 sparse ({args.teacher_tag}{sr_lbl}, zero-demo, SAC, 4M) | Mean ± sample SD",
         fontsize=12.5,
     )
     fig.tight_layout(rect=(0, 0, 1, 0.94))
@@ -140,7 +152,7 @@ def main(argv: Optional[Sequence[str]] = None) -> None:
     lines = []
     if not finished:
         lines.append("> **尚未完成 / NOT FINISHED** — 僅含目前已完成或進行中的部分結果。\n")
-    lines.append("# exp_002 數值彙整表（`PegInsertionSide-v1` sparse，老師 `peg_bc25` 26.4%，統一 SAC 骨幹，4M 步）\n")
+    lines.append(f"# exp_002 數值彙整表（`PegInsertionSide-v1` sparse，老師 `{args.teacher_tag}`{sr_lbl}，統一 SAC 骨幹，4M 步）\n")
     lines.append("| 組別 | 成功啟動 (last-5 ≥ 0.5) | 曲線平均 AUC | 最終成功率 (last-5) | 老師執行總步數 | 老師查詢總次數 | 各 seed last-5 |")
     lines.append("|---|---|---|---|---|---|---|")
 

@@ -30,13 +30,34 @@ case "${SPRED_GPU_UUID:-}" in
 esac
 
 PY="${MANISKILL_PYTHON:?set MANISKILL_PYTHON in .env}"
-RUN_ROOT="${EXP_002_RUN_ROOT:-${ROOT}/runs/tmp2/exp_002}"
-TEACHER="${ROOT}/teachers/peginsertionside/peg_bc25.pt"
+TAG="${EXP_002_TAG:-}"
+if [[ -z "${TAG}" ]]; then
+    RUN_ROOT="${EXP_002_RUN_ROOT:-${ROOT}/runs/tmp2/exp_002}"
+    OUT_DIR="${ROOT}/results/exp_002"
+    TEACHER="${EXP_002_TEACHER:-${ROOT}/teachers/peginsertionside/peg_bc25.pt}"
+    TEACHER_TAG="peg_bc25"
+    WGROUP_MAIN="exp_002-peginsertionside-bc25-5m"
+    WGROUP_SMOKE="exp_002-smoke"
+else
+    RUN_ROOT="${EXP_002_RUN_ROOT:-${ROOT}/runs/tmp2/exp_002_${TAG}}"
+    OUT_DIR="${ROOT}/results/exp_002/${TAG}"
+    if [[ "${TAG}" == "TD3_teacher" ]]; then
+        TEACHER="${EXP_002_TEACHER:-${ROOT}/teachers/peginsertionside/peg_td3_20pct.pt}"
+        TEACHER_TAG="peg_td3_20pct"
+    else
+        TEACHER="${EXP_002_TEACHER:-${ROOT}/teachers/peginsertionside/peg_${TAG}.pt}"
+        TEACHER_TAG="${TAG}"
+    fi
+    WGROUP_MAIN="exp_002-peginsertionside-${TAG}-4m"
+    WGROUP_SMOKE="exp_002-smoke-${TAG}"
+fi
+TEACHER_JSON="${TEACHER%.pt}.json"
 ENV_ID="PegInsertionSide-v1"
 CTRL_MODE="pd_joint_delta_pos"
 ARMS=(soft_lqbc lqbc e1 jsrl tgrl)
 SEEDS=(0 1 2 3)
 MAXC="${EXP_002_MAX_CONCURRENT:-2}"
+SMOKE_MAXC="${EXP_002_SMOKE_CONCURRENT:-2}"
 PRIO="${ROOT}/runs/tmp2/PRIORITY_WAITING"
 
 mkdir -p "${RUN_ROOT}"
@@ -77,7 +98,7 @@ gpu1_check() {
 }
 
 busy_slots() {
-    echo $(( $(pgrep -fc "experiments/exp6_sac_lqbc.py" || true) + $(pgrep -fc "experiments/exp_001_sac_baselines.py" || true) ))
+    echo $(( $(pgrep -fc "experiments/exp6_sac_lqbc.py" || true) + $(pgrep -fc "experiments/exp_001_sac_baselines.py" || true) + $(pgrep -fc "experiments/maniskill_teacher.py" || true) ))
 }
 
 wait_slot() {
@@ -102,12 +123,13 @@ is_done_or_running() {
 run_one() {
     # arm seed steps out_dir wandb_group
     local arm="$1" seed="$2" steps="$3" out_dir="$4" wgroup="$5"
+    [[ -f "${TEACHER}" ]] || { echo "Teacher not found: ${TEACHER}" >&2; exit 1; }
     mkdir -p "${out_dir}"
     if [[ "${arm}" == "lqbc" || "${arm}" == "soft_lqbc" ]]; then
         taskset -c 0-9 "${PY}" "${ROOT}/experiments/exp6_sac_lqbc.py" \
             --arm "${arm}" \
             --teacher "${TEACHER}" \
-            --teacher-tag peg_bc25 \
+            --teacher-tag "${TEACHER_TAG}" \
             --env-id "${ENV_ID}" \
             --control-mode "${CTRL_MODE}" \
             --reward-mode sparse \
@@ -121,7 +143,7 @@ run_one() {
         taskset -c 0-9 "${PY}" "${ROOT}/experiments/exp_001_sac_baselines.py" \
             --arm "${arm}" \
             --teacher "${TEACHER}" \
-            --teacher-tag peg_bc25 \
+            --teacher-tag "${TEACHER_TAG}" \
             --env-id "${ENV_ID}" \
             --control-mode "${CTRL_MODE}" \
             --reward-mode sparse \
@@ -141,22 +163,57 @@ case "${cmd}" in
         exec "${PY}" -m pytest -q experiments/test_exp_001_sac_baselines.py experiments/test_exp6_sac_lqbc.py "$@"
         ;;
 
+    teacher)
+        gpu_env
+        gpu1_check
+        T_OUT="${RUN_ROOT}/teacher"
+        mkdir -p "${T_OUT}" "$(dirname "${TEACHER}")"
+        note "Starting TD3 dense teacher training for ${ENV_ID} (${CTRL_MODE}) -> ${TEACHER}"
+        taskset -c 0-9 "${PY}" "${ROOT}/experiments/maniskill_teacher.py" \
+            --env-id "${ENV_ID}" \
+            --control-mode "${CTRL_MODE}" \
+            --reward-mode normalized_dense \
+            --seed "${EXP_002_TEACHER_SEED:-42}" \
+            --gamma "${EXP_002_TEACHER_GAMMA:-0.95}" \
+            --max-steps "${EXP_002_TEACHER_MAX_STEPS:-8000000}" \
+            --target-success 0.20 \
+            --min-candidate-success 0.14 \
+            --max-candidate-success 0.26 \
+            --stop-after-success 0.30 \
+            --out-dir "${T_OUT}" \
+            --tag "${TEACHER_TAG}" "$@" 2>&1 | tee "${T_OUT}/train.log"
+        SRC_PT="${T_OUT}/${TEACHER_TAG}.pt"
+        [[ -f "${SRC_PT}" ]] || { note "ERROR: TD3 teacher checkpoint not produced at ${SRC_PT}"; exit 1; }
+        cp "${SRC_PT}" "${TEACHER}"
+        cpu_env
+        "${PY}" - "${TEACHER}" "${TEACHER_JSON}" <<'EOF'
+import json, sys, torch
+from pathlib import Path
+pt = torch.load(sys.argv[1], map_location="cpu", weights_only=False)
+meta = dict(pt.get("meta", {}))
+meta.setdefault("success_at_end", meta.get("eval_success_rate"))
+meta.setdefault("success_once", meta.get("eval_success_once"))
+Path(sys.argv[2]).write_text(json.dumps(meta, indent=2, default=str) + "\n")
+print(f"Verified teacher saved: {sys.argv[1]} (sr512={meta.get('eval_success_rate'):.4f}, once512={meta.get('eval_success_once'):.4f})")
+EOF
+        note "TD3 teacher ready: ${TEACHER}"
+        ;;
+
     smoke)
         gpu_env
         gpu1_check
         SMOKE_DIR="${RUN_ROOT}/smoke"
-        note "Starting exp_002 smoke (100k steps, PegInsertionSide-v1, peg_bc25, seed 0): 5 arms"
-        run_one soft_lqbc 0 100000 "${SMOKE_DIR}/soft_lqbc_s0" "exp_002-smoke" &
-        p1=$!
-        run_one lqbc 0 100000 "${SMOKE_DIR}/lqbc_s0" "exp_002-smoke" &
-        p2=$!
-        wait "${p1}"; wait "${p2}"
-        run_one e1 0 100000 "${SMOKE_DIR}/e1_s0" "exp_002-smoke" &
-        p3=$!
-        run_one jsrl 0 100000 "${SMOKE_DIR}/jsrl_s0" "exp_002-smoke" &
-        p4=$!
-        wait "${p3}"; wait "${p4}"
-        run_one tgrl 0 100000 "${SMOKE_DIR}/tgrl_s0" "exp_002-smoke"
+        note "Starting exp_002 smoke (100k steps, ${ENV_ID}, ${TEACHER_TAG}, seed 0, conc=${SMOKE_MAXC}): 5 arms"
+        spids=()
+        for arm in "${ARMS[@]}"; do
+            if (( ${#spids[@]} >= SMOKE_MAXC )); then
+                for p in "${spids[@]}"; do wait "${p}"; done
+                spids=()
+            fi
+            run_one "${arm}" 0 100000 "${SMOKE_DIR}/${arm}_s0" "${WGROUP_SMOKE}" &
+            spids+=($!)
+        done
+        for p in ${spids[@]+"${spids[@]}"}; do wait "${p}"; done
         note "Smoke runs finished. Checking outputs..."
         cpu_env
         "${PY}" - "${SMOKE_DIR}" <<'EOF'
@@ -189,7 +246,7 @@ EOF
         gpu_env
         MAIN_DIR="${RUN_ROOT}/main"
         mkdir -p "${MAIN_DIR}"
-        note "exp_002 main started: PegInsertionSide-v1, peg_bc25, 4M steps, arms=(${ARMS[*]}), seeds=(${SEEDS[*]}), max_concurrent=${MAXC}"
+        note "exp_002 main started: ${ENV_ID}, ${TEACHER_TAG}, 4M steps, arms=(${ARMS[*]}), seeds=(${SEEDS[*]}), max_concurrent=${MAXC}"
 
         # Seed-major queue order (per CLAUDE.md §3)
         jobs=()
@@ -211,8 +268,8 @@ EOF
             if is_done_or_running "${out}"; then
                 continue
             fi
-            note "START ${arm} peg_bc25 s${s} (4M) -> ${out}"
-            run_one "${arm}" "${s}" 4000000 "${out}" "exp_002-peginsertionside-bc25-5m" &
+            note "START ${arm} ${TEACHER_TAG} s${s} (4M) -> ${out}"
+            run_one "${arm}" "${s}" 4000000 "${out}" "${WGROUP_MAIN}" &
             pids+=($!)
             sleep 20
         done
@@ -265,13 +322,17 @@ EOF
 
     plot)
         cpu_env
+        tjson_args=()
+        [[ -f "${TEACHER_JSON}" ]] && tjson_args=(--teacher-json "${TEACHER_JSON}")
         exec "${PY}" "${ROOT}/experiments/exp_002_plot.py" \
             --root "${RUN_ROOT}/main" \
-            --out-dir "${ROOT}/results/exp_002" "$@"
+            --out-dir "${OUT_DIR}" \
+            --teacher-tag "${TEACHER_TAG}" \
+            "${tjson_args[@]}" "$@"
         ;;
 
     *)
-        echo "Usage: $0 {test|smoke|main|status|plot [--partial]}" >&2
+        echo "Usage: $0 {test|teacher|smoke|main|status|plot [--partial]}" >&2
         exit 1
         ;;
 esac

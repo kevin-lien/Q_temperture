@@ -211,9 +211,9 @@
 | 項目 | 內容 |
 |---|---|
 | 問題 | 在 exp6 的同一設定（SAC、零 demo、稀疏 `StackCube-v1`、n75 15.0% 弱老師）下，只查詢老師、不讓老師執行的 `soft_lqbc` / `lqbc`，能不能打平或勝過讓老師執行的 `e1`、`jsrl`，以及全域權重的 `tgrl`？ |
-| 任務／設定 | ManiSkill3 `StackCube-v1` sparse，SAC（$\gamma=0.99$），n75 老師，3M 步 × 4 seeds；新跑 `e1`、`jsrl`、`tgrl` 12 runs，`soft_lqbc`、`lqbc`、`sac` 沿用 exp6 錨點 |
-| 狀態 | ✅ 2026-12-18 完成（12/12 新 runs） |
-| 主要結果 | `jsrl` 最強：AUC `0.754 ± 0.017`、last-5 `0.945 ± 0.015`，4/4 學會，只用 0.33M 老師步；`soft_lqbc` AUC `0.689 ± 0.048`（輸 `jsrl` 0.065，3/4 seeds）、last-5 `0.930 ± 0.016`（平手），但每步都查詢老師（3.00M 次）。`soft_lqbc` 明顯勝過 `e1`（AUC `0.100`、1/4 學會）和 `tgrl`（AUC `0.195`、2/4 學會）。 |
+| 任務／設定 | ManiSkill3 `StackCube-v1` sparse，SAC（$\gamma=0.99$），n75（15.0%）與 n50（6.6%）老師，3M 步 × 4 seeds；每個老師新跑 `e1`、`jsrl`、`tgrl` 12 runs，`soft_lqbc`、`lqbc`、`sac` 沿用 exp6 |
+| 狀態 | ✅ 2026-12-18 完成（n75、n50 各 12/12 新 runs） |
+| 主要結果 | **n75**：`jsrl` 最強：AUC `0.754 ± 0.017`、last-5 `0.945 ± 0.015`，4/4 學會，只用 0.33M 老師步；`soft_lqbc` AUC `0.689 ± 0.048`（輸 `jsrl` 0.065，3/4 seeds）、last-5 `0.930 ± 0.016`（平手），但每步都查詢老師（3.00M 次）。`soft_lqbc` 明顯勝過 `e1`（AUC `0.100`、1/4 學會）和 `tgrl`（AUC `0.195`、2/4 學會）。**n50**：差距擴大，`jsrl` AUC `0.664 ± 0.069`（4/4 學會、0.39M 老師步）vs `soft_lqbc` `0.324 ± 0.220`（3/4）；`e1`、`tgrl` 0/4。 |
 | 詳細 | [`exp_001/summary.md`](exp_001/summary.md)、[`exp_001/results.md`](exp_001/results.md)、[`../roadmap/exp_001_sac_baselines.md`](../roadmap/exp_001_sac_baselines.md) |
 
 ![exp_001](exp_001/fig_exp_001.png)

@@ -98,3 +98,30 @@ Metrics: AUC = mean eval success_at_end over all evals; last-5 mean; success_onc
 - 01:30 chain started (`bash scripts/run_exp_m1.sh run`); smoke rows 298–303 PASSED 01:35 (all 6 arms complete,
   finite; ~520–680 SPS; E1 teacher fraction 0.49, JSRL 1.0 at the start as designed).
 - 01:36 formal runs started (rows 304–336 of `results/running.md`).
+
+## EXP_M1-b: SAC + constant-weight BC (no Q-filter) — written 2026-12-19 01:40, before any result
+
+**Question.** soft LQBC beats every other arm in EXP_M1, but it keeps imitating the teacher on ~1/3 of the states
+(mean BC weight 0.31–0.47). Is its strength the **Q-filter** (which states to imitate), or just **BC regularization**?
+
+| | soft LQBC (EXP_M1) | `const_bc` (EXP_M1-b) |
+|---|---|---|
+| Teacher labels | live, every env step, label buffer 1M | same |
+| Actor loss | SAC + λ₂ · mean_s σ(ΔQ(s)/0.3) ‖μ(s) − aᵀ‖² | SAC + λ₂ · mean_s **w** ‖μ(s) − aᵀ‖², **w = 0.33 for every state** |
+| λ₂, everything else | 1.0, EXP_M1 config | same |
+
+w = 0.33 = soft LQBC's measured mean BC weight in EXP_M1 (0.31–0.33 after 0.3M steps), so both arms imitate with
+the same average strength; only the per-state selection differs. Code: `exp6_sac_lqbc.py --arm const_bc
+--bc-const-weight 0.33` (tests: `test_const_bc_*`). Teachers n100 and n300, seeds 0–2, 2M steps = 6 runs; smoke 30K
+(`runs/tmp2/EXP_M1/smoke_constbc`). Launch: `EXP_M1_ARMS=const_bc EXP_M1_SMOKE=smoke_constbc bash scripts/run_exp_m1.sh run`.
+
+**Judgement (fixed now).** Pair seeds by number; "A beats B" on a metric (AUC, last-5) if the mean difference is
+≥ 0.03 and A is ahead in all 3 seeds; otherwise a tie.
+- soft LQBC beats `const_bc` on AUC under both teachers → the Q-filter matters.
+- `const_bc` ties or beats soft LQBC → the gain comes from BC regularization; the Q-filter is not shown to matter here.
+- Mixed (one teacher each way) → report as inconclusive.
+- Also reported: `const_bc` vs SAC, JSRL, E1 (same rule).
+
+Progress: 01:31 chain started; smoke PASSED 01:32 (completed, finite, 634 SPS); 6 formal runs (rows 338–343),
+3 at a time from 01:43 (01:33–01:43 only one: the CPU-only Pen teacher screen matched the launcher's busy() pattern);
+expected done ~04:00. Then EXP_M2 (`roadmap/EXP_M2_adroit.md`) takes the slots.

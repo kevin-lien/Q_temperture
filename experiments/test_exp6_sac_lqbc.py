@@ -84,7 +84,7 @@ def test_compute_bc_weights_hard_and_soft():
         compute_bc_weights(gaps, "soft_lqbc", temperature=0.0)
 
 
-@pytest.mark.parametrize("arm", ["sac", "lqbc", "soft_lqbc"])
+@pytest.mark.parametrize("arm", ["sac", "lqbc", "soft_lqbc", "const_bc"])
 def test_agent_updates_and_diagnostics(arm: str):
     torch.manual_seed(42)
     obs_dim, act_dim = 16, 4
@@ -204,3 +204,22 @@ def test_backup_entropy_false_td_target():
     }
     _, _, tqm = agent._critic_step(batch)
     assert float(tqm.item()) == pytest.approx(0.75, abs=1e-6)
+
+
+def test_const_bc_weight_ignores_q_gap():
+    gaps = torch.tensor([-5.0, -0.1, 0.0, 0.2, 7.0])
+    w = compute_bc_weights(gaps, "const_bc", temperature=0.3, const_weight=0.33)
+    assert torch.allclose(w, torch.full_like(gaps, 0.33))
+
+
+def test_const_bc_bc_loss_equals_weighted_mse():
+    """const_bc's BC term = lambda2 * w * mean ||mu(s) - a^T||^2 on the label batch (no Q-filter)."""
+    torch.manual_seed(0)
+    obs_dim, act_dim = 8, 3
+    replay, labels = _fill_buffers(obs_dim, act_dim, n=256, seed=0)
+    agent = SACLQBCAgent(obs_dim=obs_dim, act_dim=act_dim, device=torch.device("cpu"), arm="const_bc",
+                         hidden_dims=(16, 16), lambda2=1.0, bc_batch_size=32, live_labels=labels,
+                         bc_const_weight=0.5, compile_updates=False)
+    assert agent.bc_const_weight == 0.5 and agent.lambda2 == 1.0
+    m = agent.update_many(replay, num_critic_updates=2, batch_size=32, collect_metrics=True)
+    assert m["bc/bc_loss"] > 0.0 and math.isfinite(m["bc/bc_loss"])

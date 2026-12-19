@@ -53,25 +53,40 @@ MAZES: Dict[str, Dict] = {
 }
 
 
+# EXP_M2 (roadmap/EXP_M2_adroit.md): D4RL Adroit hand tasks, sparse reward (env: 10 when solved, else -0.1;
+# the adapter returns 1 / 0 like the mazes), flat obs,
+# no early termination; same vector interface. Env ids "adroit/pen", "adroit/door".
+ADROIT: Dict[str, Dict] = {
+    "pen": dict(gym_id="AdroitHandPenSparse-v1", horizon=200, dataset="D4RL/pen/human-v2"),
+    "door": dict(gym_id="AdroitHandDoorSparse-v1", horizon=200, dataset="D4RL/door/human-v2"),
+}
+TASKS: Dict[str, Dict] = {**MAZES, **ADROIT}
+
+
 def is_maze(env_id: str) -> bool:
-    return env_id.startswith("maze/")
+    return env_id.startswith(("maze/", "adroit/"))
 
 
-def flat_obs(o: Dict[str, np.ndarray]) -> np.ndarray:
-    """observation + achieved_goal + desired_goal (works for one obs dict or stacked [T, .] arrays)."""
+def flat_obs(o) -> np.ndarray:
+    """observation + achieved_goal + desired_goal (works for one obs dict or stacked [T, .] arrays); Adroit obs are
+    already flat arrays."""
+    if not isinstance(o, dict):
+        return np.asarray(o, dtype=np.float32)
     return np.concatenate([o["observation"], o["achieved_goal"], o["desired_goal"]], axis=-1).astype(np.float32)
 
 
 class MazeVectorEnv:
     def __init__(self, name: str, num_envs: int, device: torch.device, horizon: Optional[int] = None) -> None:
-        if name not in MAZES:
-            raise KeyError(f"unknown maze {name!r}; choose from {sorted(MAZES)}")
-        spec = MAZES[name]
+        if name not in TASKS:
+            raise KeyError(f"unknown task {name!r}; choose from {sorted(TASKS)}")
+        spec = TASKS[name]
         self.name, self.num_envs, self.device = name, int(num_envs), device
+        self._adroit = name in ADROIT
         self._max_episode_steps = int(horizon or spec["horizon"])
-        self.envs = [gym.make(spec["gym_id"], maze_map=spec["maze_map"], reward_type="sparse", continuing_task=True,
-                              reset_target=False, max_episode_steps=self._max_episode_steps + 1,
-                              disable_env_checker=True) for _ in range(self.num_envs)]
+        kw = (dict(maze_map=spec["maze_map"], reward_type="sparse", continuing_task=True, reset_target=False)
+              if "maze_map" in spec else {})
+        self.envs = [gym.make(spec["gym_id"], max_episode_steps=self._max_episode_steps + 1, disable_env_checker=True,
+                              **kw) for _ in range(self.num_envs)]
         o, _ = self.envs[0].reset(seed=0)
         dim = flat_obs(o).shape[-1]
         self.single_observation_space = gym.spaces.Box(-np.inf, np.inf, (dim,), np.float32)
@@ -103,7 +118,10 @@ class MazeVectorEnv:
         for i, e in enumerate(self.envs):
             o, r, _, _, info = e.step(a[i])
             obs.append(flat_obs(o))
-            rew[i], succ[i] = r, bool(info.get("success", r > 0))
+            succ[i] = bool(info.get("success", r > 0))   # Adroit: success = solved this step
+            # Adroit sparse pays 10 / -0.1; (r + 0.1) / 10.1 maps it exactly to 1 / 0 = the maze and StackCube scale
+            # (positive affine, no termination: same optimal policy; keeps soft LQBC's T and SAC's alpha comparable)
+            rew[i] = float(succ[i]) if self._adroit else r
         self._t += 1
         self._succ_once |= succ
         self._ret += rew

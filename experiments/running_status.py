@@ -1818,34 +1818,55 @@ def b7_plot(b7: dict) -> None:
     plt.close(fig)
 
 
-# ---------------------------------------------------------------------------------------------- EXP_M1 (AntMaze)
+# ---------------------------------------------------------------------------------------------- EXP_M1 / M1-b / M2 (D4RL)
 M1 = ROOT / "runs" / "tmp2" / "EXP_M1"
+M2 = ROOT / "runs" / "tmp2" / "EXP_M2"
 OUT_FIG_M1 = ROOT / "results" / "running_fig_m1.png"
-M1_FIRST = 298                                   # EXP_B8 uses rows 245-297
+OUT_FIG_M2 = ROOT / "results" / "running_fig_m2.png"
+M1_FIRST = 298                                   # EXP_B8 uses rows 245-297; M1 298-336, M1-b 337-343, M2 344-371
 M1_ARMS = ["sac", "lqbc", "soft_lqbc", "e1", "jsrl", "tgrl"]
 M1_SETS = [("antmaze-umaze", "n100"), ("antmaze-umaze", "n300")]   # = EXP_M1_SETTINGS of the chain (maze, teacher)
-M1_STEPS = {"antmaze-umaze": 2_000_000, "antmaze-medium": 3_000_000}
+M1_STEPS = {"antmaze-umaze": 2_000_000, "antmaze-medium": 3_000_000, "pen": 1_000_000, "door": 1_000_000}
 M1_SEEDS = ["0", "1", "2"]
 M1_SMOKE = 30_000
 M1_SPS_PRIOR = 520.0
-M1_LABEL = {"sac": "SAC", "lqbc": "LQBC", "soft_lqbc": "soft LQBC", "e1": "E1", "jsrl": "JSRL", "tgrl": "TGRL"}
+M2_ARMS = ["sac", "const_bc", "lqbc", "soft_lqbc", "e1", "jsrl", "tgrl"]
+M2_SETS = [("pen", "n5")]                        # = EXP_M2_SETTINGS of the chain
+M1_LABEL = {"sac": "SAC", "lqbc": "LQBC", "soft_lqbc": "soft LQBC", "e1": "E1", "jsrl": "JSRL", "tgrl": "TGRL",
+            "const_bc": "SAC+定權 BC"}
 M1_EN = {"sac": "SAC (no teacher)", "lqbc": "LQBC (ours)", "soft_lqbc": "soft LQBC (ours)", "e1": "E1 (ours)",
-         "jsrl": "JSRL", "tgrl": "TGRL"}
+         "jsrl": "JSRL", "tgrl": "TGRL", "const_bc": "SAC + const BC w0.33 (no Q-filter)"}
 M1_COLOR = {"sac": "#7f7f7f", "lqbc": "#2ca02c", "soft_lqbc": "#17becf", "e1": "#d62728", "jsrl": "#9467bd",
-            "tgrl": "#ff7f0e"}
-M1_SHORT = {"antmaze-umaze": "U", "antmaze-medium": "M"}
+            "tgrl": "#ff7f0e", "const_bc": "#8c564b"}
+M1_SHORT = {"antmaze-umaze": "U", "antmaze-medium": "M", "pen": "Pen", "door": "Door"}
+MX = {
+    "M1": dict(root=M1, fig=OUT_FIG_M1, sets=M1_SETS, arms=M1_ARMS + ["const_bc"], tdir="maze",
+               title="EXP_M1 D4RL AntMaze-UMaze (+ M1-b const BC), SAC learner"),
+    "M2": dict(root=M2, fig=OUT_FIG_M2, sets=M2_SETS, arms=M2_ARMS, tdir="adroit",
+               title="EXP_M2 D4RL Adroit Pen (sparse), SAC learner"),
+}
 
 
-def m1_sac_set(m: str) -> str:
-    """Plain SAC ignores the teacher: one run per seed and maze, under the first setting of that maze (shared)."""
-    return next(t for mm, t in M1_SETS if mm == m)
+def m1_sac_set(m: str, sets=M1_SETS) -> str:
+    """Plain SAC ignores the teacher: one run per seed and task, under the first setting of that task (shared)."""
+    return next(t for mm, t in sets if mm == m)
 
 
-def m1_plan() -> list:
+def m1_plan(x: str = "M1") -> list:
+    """(kind, arm, setting, seed); kind = smoke folder name or "run". Row order = plan order (never reorder)."""
+    if x == "M2":
+        m0, t0 = M2_SETS[0]
+        plan = [("smoke", a, f"{m0}-{t0}", "0") for a in M2_ARMS]
+        for s in M1_SEEDS:
+            plan += [("run", a, f"{m}-{t}", s) for m, t in M2_SETS for a in M2_ARMS
+                     if a != "sac" or t == m1_sac_set(m, M2_SETS)]
+        return plan
     m0, t0 = M1_SETS[0]
     plan = [("smoke", a, f"{m0}-{t0}", "0") for a in M1_ARMS]
     for s in M1_SEEDS:
         plan += [("run", a, f"{m}-{t}", s) for m, t in M1_SETS for a in M1_ARMS if a != "sac" or t == m1_sac_set(m)]
+    plan += [("smoke_constbc", "const_bc", f"{m0}-{t0}", "0")]                      # EXP_M1-b (2026-12-19)
+    plan += [("run", "const_bc", f"{m}-{t}", s) for s in M1_SEEDS for m, t in M1_SETS]
     return plan
 
 
@@ -1858,77 +1879,116 @@ def m1_read(d: Path, budget: int) -> dict:
     return r
 
 
-def m1_data() -> dict:
-    out = {"_plan": m1_plan()}
-    st = (M1 / "status").read_text() if (M1 / "status").exists() else ""
+def m1_data(x: str = "M1") -> dict:
+    root = MX[x]["root"]
+    out = {"_plan": m1_plan(x), "_x": x}
+    st = (root / "status").read_text() if (root / "status").exists() else ""
     for kind, a, m, s in out["_plan"]:
         if kind == "run":
-            r = m1_read(M1 / m / f"{a}-s{s}", M1_STEPS[m.rsplit("-", 1)[0]])
+            r = m1_read(root / m / f"{a}-s{s}", M1_STEPS[m.rsplit("-", 1)[0]])
         else:
-            r = m1_read(M1 / "smoke" / f"{a}-s{s}", M1_SMOKE)
+            r = m1_read(root / kind / f"{a}-s{s}", M1_SMOKE)
             if r["status"] == "done" and "SMOKE FAILED" in st:
                 r["status"] = "failed"
         out[f"{kind}:{a}:{m}:{s}"] = r
     return out
 
 
-def m1_schedule(d: dict) -> None:
+def m1_schedule(*ds: dict) -> None:
+    """One shared 3-slot pool: queued runs of the given experiments start in this order (M1-b first, then M2)."""
     t0 = now()
-    keys = [f"{k}:{a}:{m}:{s}" for k, a, m, s in d["_plan"]]
-    sps = [d[k]["avg_sps"] for k in keys if k.startswith("run:") and d[k]["avg_sps"] and d[k]["step"] >= 200_000]
+    items = [(d, f"{k}:{a}:{m}:{s}", (k, a, m, s)) for d in ds for k, a, m, s in d["_plan"]]
+    sps = [d[k]["avg_sps"] for d, k, _ in items if k.startswith("run:") and d[k]["avg_sps"] and d[k]["step"] >= 200_000]
     rate = float(np.mean(sps)) if sps else M1_SPS_PRIOR
-    slots = sorted(d[k]["eta"] for k in keys if d[k]["status"] == "running" and d[k]["eta"])[:MAXC]
+    slots = sorted(d[k]["eta"] for d, k, _ in items if d[k]["status"] == "running" and d[k]["eta"])[:MAXC]
     slots += [t0] * max(0, MAXC - len(slots))
     prev = t0 - dt.timedelta(minutes=1)
-    smoke_end = t0
-    for key, (kind, a, m, s) in zip(keys, d["_plan"]):
+    smoke_end = {}
+    for d, key, (kind, a, m, s) in items:
         r = d[key]
+        x = d["_x"]
         if r["status"] != "queued":
-            if kind == "smoke" and r["eta"]:
-                smoke_end = max(smoke_end, r["eta"])
+            if kind != "run" and r["eta"]:
+                smoke_end[x] = max(smoke_end.get(x, t0), r["eta"])
             continue
-        dur = 3 if kind == "smoke" else M1_STEPS[m.rsplit("-", 1)[0]] / rate / 60
+        dur = 3 if kind != "run" else M1_STEPS[m.rsplit("-", 1)[0]] / rate / 60
         slots.sort()
-        start = max(slots[0], prev + dt.timedelta(seconds=45), smoke_end if kind == "run" else t0)
+        start = max(slots[0], prev + dt.timedelta(seconds=45), smoke_end.get(x, t0) if kind == "run" else t0)
         r["eta"] = start + dt.timedelta(minutes=dur)
         slots[0] = r["eta"]
         prev = start
-        if kind == "smoke":
-            smoke_end = max(smoke_end, r["eta"])
+        if kind != "run":
+            smoke_end[x] = max(smoke_end.get(x, t0), r["eta"])
 
 
-def m1_teacher(m: str, t: str):
-    p = ROOT / "teachers" / "maze" / f"{m}_{t}.json"
+def m1_teacher(m: str, t: str, x: str = "M1"):
+    p = ROOT / "teachers" / MX[x]["tdir"] / f"{m}_{t}.json"
     return json.loads(p.read_text()) if p.exists() else None
 
 
-def m1_lines(d: dict) -> list:
-    runs = [d[f"{k}:{a}:{m}:{s}"] for k, a, m, s in d["_plan"] if k == "run"]
-    n_done = sum(r["status"] == "done" for r in runs)
-    lines = [f"## EXP_M1：AntMaze（D4RL）上的 exp_001 比較（{n_done} / {len(runs)} 完成）", ""] + HEAD13
+def m1_rows(d: dict, first: int) -> list:
+    x = d["_x"]
+    out = []
     for i, (kind, a, m, s) in enumerate(d["_plan"]):
-        no = M1_FIRST + i
+        no = first + i
         r = d[f"{kind}:{a}:{m}:{s}"]
         step = min(r["step"], r["budget"])
         sps = "—" if r["sps"] is None or r["status"] != "running" else f"{r['sps']:.0f}"
         avg = "—" if r["avg_sps"] is None else f"{r['avg_sps']:.0f}"
         mz, tg = m.rsplit("-", 1)
-        name = "M1 smoke" if kind == "smoke" else f"M1 {M1_SHORT[mz]} {tg}"
-        prog = f"{fmt_k(step)}/{fmt_k(r['budget'])}" if kind == "smoke" else f"{step / 1e6:.2f}M/{r['budget'] / 1e6:.0f}M"
-        note = f"30K 步，U {tg}" if kind == "smoke" else ("無老師；兩組共用" if a == "sac" else "0 demo；BC 老師")
-        lines.append(f"| {no} | {name} | {M1_LABEL[a]} | {s} | {ICON[r['status']]} | {prog} | "
-                     f"{100 * step / r['budget']:.0f}% | {sps} | {avg} | — | {F2(r['stu'])} | {_eta(r)} | {note} |")
+        tag = f"{x}-b" if a == "const_bc" and x == "M1" else x
+        name = f"{tag} smoke" if kind != "run" else f"{tag} {M1_SHORT[mz]} {tg}"
+        prog = f"{fmt_k(step)}/{fmt_k(r['budget'])}" if kind != "run" else f"{step / 1e6:.2f}M/{r['budget'] / 1e6:.0f}M"
+        if kind != "run":
+            note = f"30K 步，{M1_SHORT[mz]} {tg}"
+        elif a == "sac":
+            note = "無老師" + ("；兩組共用" if x == "M1" else "")
+        elif a == "const_bc":
+            note = "無 Q-filter；w 0.33"
+        else:
+            note = "0 demo；BC 老師"
+        out.append(f"| {no} | {name} | {M1_LABEL[a]} | {s} | {ICON[r['status']]} | {prog} | "
+                   f"{100 * step / r['budget']:.0f}% | {sps} | {avg} | — | {F2(r['stu'])} | {_eta(r)} | {note} |")
+    return out
+
+
+def _m_count(d: dict, pred=lambda a: True) -> tuple:
+    runs = [d[f"{k}:{a}:{m}:{s}"] for k, a, m, s in d["_plan"] if k == "run" and pred(a)]
+    return sum(r["status"] == "done" for r in runs), len(runs)
+
+
+def m1_lines(d: dict) -> list:
+    n_done, n_all = _m_count(d)
+    b_done, b_all = _m_count(d, lambda a: a == "const_bc")
+    lines = [f"## EXP_M1：AntMaze（D4RL）上的 exp_001 比較 + M1-b 定權 BC（{n_done} / {n_all} 完成；M1-b {b_done} / {b_all}）", ""]
+    lines += HEAD13 + m1_rows(d, M1_FIRST)
     tl = []
     for m, tg in M1_SETS:
         t = m1_teacher(m, tg)
         tl.append(f"{m} {tg} " + ("（未選）" if t is None else f"= {t['episodes']} 條 D4RL 軌跡、{t['step'] // 1000}K 步，成功率 {t['confirm_end']:.2f}（256 局）"))
+    b0 = M1_FIRST + 6 + 33
     return lines + ["",
                     "- 任務：D4RL AntMaze-UMaze（gymnasium-robotics、MuJoCo、CPU 32 envs，horizon 700），sparse；主要指標 success_at_end（最後一步在終點）；每個 run 2M 步。",
                     "- 學生 0 demo；MLP BC 老師（少量 D4RL 軌跡）：" + "；".join(tl) + "。純 SAC 不用老師，每個 seed 只跑一次，兩組共用。",
                     "- 方法：SAC、LQBC、soft LQBC（T 0.3）、E1（ours）、JSRL、TGRL；SAC 設定同 exp6/exp_001，但 UTD 0.5、評估 64 局。",
                     f"- {M1_FIRST}–{M1_FIRST + len(M1_ARMS) - 1} smoke（6 組 × 30K 步）；過了才開始正式 run，seed-major（seed → 老師 → 方法）。PointMaze 太簡單（純 SAC 100K 步就 100%）；AntMaze-Medium 的 BC 老師 140K 步仍 0%，都沒有列入。",
+                    f"- **M1-b（{b0}–{b0 + 6}，2026-12-19 加）**：SAC + 定權 BC（每個 state 權重都是 0.33＝soft LQBC 在 M1 的平均 BC 權重，沒有 Q-filter），兩個老師 × 3 seeds；問 soft LQBC 強是因為 Q-filter 還是只是 BC 正則化。",
                     "- 計畫：`roadmap/EXP_M1_maze.md`；狀態檔：`runs/tmp2/EXP_M1/status`；W&B group `EXP_M1-<maze>`。",
                     "", "![running M1](running_fig_m1.png)", ""]
+
+
+def m2_lines(d: dict, first: int) -> list:
+    n_done, n_all = _m_count(d)
+    t = m1_teacher(*M2_SETS[0], x="M2")
+    tt = "（未選）" if t is None else f"{t['episodes']} 條人類 demo、{t['step'] // 1000}K 步，成功率 {t['confirm_end']:.2f}（256 局；什麼都不做 = {t.get('zero_action_end', 0):.2f}）"
+    return [f"## EXP_M2：Adroit Pen（D4RL，sparse）上的同一組比較（{n_done} / {n_all} 完成）", ""] + HEAD13 + m1_rows(d, first) + [
+        "",
+        "- 任務：D4RL Adroit Pen（`AdroitHandPenSparse-v1`，24 維手，把筆轉到隨機目標方向；horizon 200，CPU 32 envs）；主要指標 success_at_end；每個 run 1M 步。",
+        f"- 學生 0 demo；MLP BC 老師 pen n5 = {tt}。",
+        "- 方法：SAC、SAC+定權 BC（w 0.33）、LQBC、soft LQBC（T 0.3）、E1、JSRL、TGRL；設定同 EXP_M1（UTD 0.5、評估 64 局），先不調參。",
+        f"- {first}–{first + len(M2_ARMS) - 1} smoke（7 組 × 30K 步）；等 M1-b 六個 run 都開始後才排，和 M1 共用 GPU 1 的 3 個位置；正式 run seed-major。",
+        "- 計畫：`roadmap/EXP_M2_adroit.md`；狀態檔：`runs/tmp2/EXP_M2/status`；W&B group `EXP_M2-pen-n5`。",
+        "", "![running M2](running_fig_m2.png)", ""]
 
 
 def m1_plot(d: dict) -> None:
@@ -1936,14 +1996,18 @@ def m1_plot(d: dict) -> None:
     import matplotlib
     matplotlib.use("Agg")
     import matplotlib.pyplot as plt
-    fig, axes = plt.subplots(1, len(M1_SETS), figsize=(6.4 * len(M1_SETS), 4.6), squeeze=False)
+    c = MX[d["_x"]]
+    sets = c["sets"]
+    fig, axes = plt.subplots(1, len(sets), figsize=(6.4 * len(sets) if len(sets) > 1 else 7.6, 4.6), squeeze=False)
     n_done = n_all = 0
-    for j, (mz, tg) in enumerate(M1_SETS):
+    for j, (mz, tg) in enumerate(sets):
         ax = axes[0][j]
         m = f"{mz}-{tg}"
-        for a in M1_ARMS:
-            src = f"{mz}-{m1_sac_set(mz)}" if a == "sac" else m
-            group = [d[f"run:{a}:{src}:{s}"] for s in M1_SEEDS]
+        for a in c["arms"]:
+            src = f"{mz}-{m1_sac_set(mz, sets)}" if a == "sac" else m
+            group = [d.get(f"run:{a}:{src}:{s}") for s in M1_SEEDS]
+            if any(g is None for g in group):
+                continue
             if src == m:
                 n_all += len(group)
                 n_done += sum(r["status"] == "done" for r in group)
@@ -1966,7 +2030,7 @@ def m1_plot(d: dict) -> None:
             band = cnt >= 2
             ax.fill_between(st, np.where(band, mu - sd_, np.nan), np.where(band, mu + sd_, np.nan),
                             color=M1_COLOR[a], alpha=0.15, lw=0)
-        t = m1_teacher(mz, tg)
+        t = m1_teacher(mz, tg, d["_x"])
         if t is not None:
             ax.axhline(t["confirm_end"], color="#666666", ls=":", lw=1, label=f"BC teacher alone {t['confirm_end']:.2f}")
         ax.set_title(f"{mz}, BC teacher {tg}: success at end (zero demos)", fontsize=10)
@@ -1978,9 +2042,9 @@ def m1_plot(d: dict) -> None:
             ax.legend(fontsize=8, loc="best", frameon=False)
         for sp in ("top", "right"):
             ax.spines[sp].set_visible(False)
-    fig.suptitle(f"EXP_M1 D4RL AntMaze-UMaze, SAC learner | Mean ± sample SD | {n_done} of {n_all} runs complete", fontsize=12)
+    fig.suptitle(f"{c['title']} | Mean ± sample SD | {n_done} of {n_all} runs complete", fontsize=12)
     fig.tight_layout()
-    fig.savefig(OUT_FIG_M1, dpi=110)
+    fig.savefig(c["fig"], dpi=110)
     plt.close(fig)
 
 
@@ -2025,15 +2089,19 @@ def update() -> bool:
     b8_schedule(b8)
     b8_plot(b8)
     m1 = m1_data()
-    m1_schedule(m1)
+    m2 = m1_data("M2")
+    m1_schedule(m1, m2)
     m1_plot(m1)
+    m2_first = M1_FIRST + len(m1["_plan"])                          # row 344
+    if any(m2[f"{k}:{a}:{m}:{s}"]["status"] != "queued" for k, a, m, s in m2["_plan"]) or (M2 / "status").exists():
+        m1_plot(m2)
     b7_paused = (B7 / "PAUSED").exists()                            # user 2026-12-16 14:15: B7 paused for B8
     # order: cut-in jobs, then the experiment that is running / queued, then the resource check,
     # then the paused experiments (tables and figures), last the finished EXP_B2 pointer
     cut = cutin_lines(b3, len(ORDER) + 1, runs, len(ORDER) + len(B3_JOBS) + 1, b4_first + len(B4_TEACHERS) + 7 * 4, b4)
     b6_paused = (B6 / "PAUSED").exists()
     b7_all = b72_lines(b72) + b7_lines(b7)
-    active = m1_lines(m1) + ([] if b7_paused else b7_all) + ([] if b6_paused else b6_lines(b6, b6_te, b6_first))
+    active = m2_lines(m2, m2_first) + m1_lines(m1) + ([] if b7_paused else b7_all) + ([] if b6_paused else b6_lines(b6, b6_te, b6_first))
     finished_b52 = b52_lines(b52, b52_no)
     if b52["status"] != "done":                                     # cut-in section row (same # and data)
         add = _b52_row(b52_no, b52, cutin_status(b52, "🔴"), True)
@@ -2083,7 +2151,8 @@ def main() -> None:
         update()
         if not (alive("scripts/run_exp_b2.sh _") or alive("scripts/run_exp_b3.sh _") or alive("scripts/run_exp_b4.sh _")
                 or alive("scripts/run_exp_b5.sh _") or alive("scripts/run_exp_b6.sh _") or alive("scripts/run_exp_b7.sh _")
-                or alive("scripts/run_exp_b8.sh _") or alive("scripts/run_exp_m1.sh _")):
+                or alive("scripts/run_exp_b8.sh _") or alive("scripts/run_exp_m1.sh _")
+                or alive("scripts/run_exp_m2.sh _")):
             break
 
 

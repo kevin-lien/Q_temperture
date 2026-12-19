@@ -84,3 +84,17 @@ def test_antmaze_umaze_task_matches_dataset():
     assert torch.allclose(obs[:, 27:29], torch.tensor([-4.0, -4.0]).expand(3, 2), atol=1.1)
     assert torch.allclose(obs[:, 29:31], torch.tensor([-4.0, 4.0]).expand(3, 2), atol=1.1)
     env.close()
+
+
+def test_adroit_pen_interface():
+    env = make_stackcube_env(num_envs=2, seed=0, env_id="adroit/pen")
+    assert isinstance(env, MazeVectorEnv) and env._max_episode_steps == 200
+    obs, _ = env.reset(seed=1)
+    assert obs.shape == (2, 45) and env.single_action_space.shape == (24,)
+    env._max_episode_steps = 3
+    for _ in range(3):
+        obs, rew, term, trunc, info = env.step(torch.zeros(2, 24))
+    assert trunc.all() and not term.any() and "final_info" in info
+    assert set(torch.unique(rew).tolist()) <= {0.0, 1.0}   # env 10 / -0.1 mapped to 1 / 0 (the maze scale)
+    assert torch.equal(rew.bool(), info["success"].bool())
+    env.close()

@@ -25,13 +25,13 @@ sys.path.insert(0, str(ROOT))
 os.environ.setdefault("MINARI_DATASETS_PATH", "/tmp2/kevinlien/Q_temperture/artifacts/minari")
 
 from experiments.maniskill_core import Actor, evaluate_policy, seed_everything  # noqa: E402
-from experiments.maze_env import MAZES, flat_obs, make_maze_env  # noqa: E402
+from experiments.maze_env import ADROIT, MAZES, TASKS, flat_obs, make_maze_env  # noqa: E402
 
 
 def load_data(maze: str, n_eps: int, seed: int):
     import minari
 
-    ds = minari.load_dataset(MAZES[maze]["dataset"])
+    ds = minari.load_dataset(TASKS[maze]["dataset"])
     rng = np.random.default_rng(seed)
     ids = sorted(rng.choice(ds.total_episodes, size=n_eps, replace=False).tolist())
     obs, act, reached = [], [], 0
@@ -45,7 +45,7 @@ def load_data(maze: str, n_eps: int, seed: int):
 
 def main() -> None:
     p = argparse.ArgumentParser()
-    p.add_argument("--maze", choices=sorted(MAZES), required=True)
+    p.add_argument("--maze", choices=sorted(TASKS), required=True, help="maze name or Adroit task (pen, door)")
     p.add_argument("--episodes", type=int, nargs="+", required=True)
     p.add_argument("--steps", type=int, default=200_000)
     p.add_argument("--ckpt-every", type=int, default=20_000)
@@ -62,7 +62,7 @@ def main() -> None:
     dev = torch.device("cuda:0" if torch.cuda.is_available() else "cpu")
     out = Path(a.out_dir) / a.maze
     out.mkdir(parents=True, exist_ok=True)
-    env = make_maze_env(a.eval_envs, 0, f"maze/{a.maze}", device=dev)
+    env = make_maze_env(a.eval_envs, 0, f"{'adroit' if a.maze in ADROIT else 'maze'}/{a.maze}", device=dev)
     res_path = out / "results.jsonl"
     for n in a.episodes:
         seed_everything(a.seed)
@@ -83,7 +83,7 @@ def main() -> None:
             if step % a.ckpt_every == 0:
                 ev = evaluate_policy(actor, env, a.eval_episodes, eval_seed=777)
                 path = out / f"bc_n{n}_s{step // 1000}k.pt"
-                meta = dict(maze=a.maze, dataset=MAZES[a.maze]["dataset"], episodes=n, episode_ids=ids,
+                meta = dict(maze=a.maze, dataset=TASKS[a.maze]["dataset"], episodes=n, episode_ids=ids,
                             transitions=len(X), step=step, loss=float(loss), eval=ev, recipe=vars(a))
                 torch.save(dict(obs_dim=X.shape[1], act_dim=Y.shape[1], hidden_dims=list(a.hidden), action_high=1.0,
                                 dropout=a.dropout, actor_state_dict=actor.state_dict(), meta=meta), path)

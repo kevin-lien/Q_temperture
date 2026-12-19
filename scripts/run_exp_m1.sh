@@ -19,7 +19,7 @@ MAXC=3
 read -r -a SETTINGS <<< "${EXP_M1_SETTINGS:-antmaze-umaze:n100 antmaze-umaze:n300}"
 declare -A STEPS=([antmaze-umaze]=2000000 [antmaze-medium]=3000000)
 SMOKE_STEPS=30000
-ARMS=(sac lqbc soft_lqbc e1 jsrl tgrl)
+read -r -a ARMS <<< "${EXP_M1_ARMS:-sac lqbc soft_lqbc e1 jsrl tgrl}"   # EXP_M1-b: EXP_M1_ARMS=const_bc
 SEEDS=(0 1 2)
 COMMON=(--num-envs 32 --eval-envs 32 --eval-episodes 64 --eval-every 50000 --utd 0.5)
 PRIO="$PWD/runs/tmp2/PRIORITY_WAITING"
@@ -67,6 +67,7 @@ worker() {  # arm setting seed out steps [extra...]
     sac) cmd=("$SRC/experiments/exp6_sac_lqbc.py" --arm sac --teacher-tag none) ;;
     lqbc) cmd=("$SRC/experiments/exp6_sac_lqbc.py" --arm lqbc --teacher "$t" --teacher-tag "$tag" --lambda2 1.0) ;;
     soft_lqbc) cmd=("$SRC/experiments/exp6_sac_lqbc.py" --arm soft_lqbc --teacher "$t" --teacher-tag "$tag" --temperature 0.3 --lambda2 1.0) ;;
+    const_bc) cmd=("$SRC/experiments/exp6_sac_lqbc.py" --arm const_bc --teacher "$t" --teacher-tag "$tag" --lambda2 1.0 --bc-const-weight "${EXP_M1_BCW:-0.33}") ;;
     e1|jsrl|tgrl) cmd=("$SRC/experiments/exp_001_sac_baselines.py" --arm "$arm" --teacher "$t" --teacher-tag "$tag") ;;
     *) note "unknown arm $arm"; return 1 ;;
     esac
@@ -108,7 +109,7 @@ _run)
     }
     pids=()
     # 1. smoke: the 6 arms on the first setting, seed 0, 30K steps (eval at 25K and 30K), W&B offline
-    SM="$ROOT/smoke"
+    SM="$ROOT/${EXP_M1_SMOKE:-smoke}"   # EXP_M1-b: its own smoke folder (smoke_constbc)
     m0=${SETTINGS[0]}
     if [[ ! -f "$SM/PASSED" ]]; then
         export WANDB_MODE=offline

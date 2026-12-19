@@ -8,6 +8,10 @@
 #   scripts/run_exp_002.sh main             # detached 20-run formal queue (2 concurrent, GPU 1)
 #   scripts/run_exp_002.sh status           # show progress of all 20 runs
 #   scripts/run_exp_002.sh plot [--partial] # generate figures & summary tables (CPU)
+#
+# Pure-SAC baseline (no teacher; shared by every teacher version, run once):
+#   EXP_002_TAG=sac scripts/run_exp_002.sh smoke|main|status
+#   -> runs/tmp2/exp_002_sac/{smoke,main}/sac_s{0..3}; plot of any teacher version reads it via --sac-root
 set -euo pipefail
 
 ROOT="$(cd "$(dirname "${BASH_SOURCE[0]}")/.." && pwd)"
@@ -31,7 +35,15 @@ esac
 
 PY="${MANISKILL_PYTHON:?set MANISKILL_PYTHON in .env}"
 TAG="${EXP_002_TAG:-}"
-if [[ -z "${TAG}" ]]; then
+SAC_ROOT="${EXP_002_SAC_ROOT:-${ROOT}/runs/tmp2/exp_002_sac}"
+if [[ "${TAG}" == "sac" ]]; then
+    RUN_ROOT="${SAC_ROOT}"
+    OUT_DIR="${ROOT}/results/exp_002/sac"
+    TEACHER=""
+    TEACHER_TAG="none"
+    WGROUP_MAIN="exp_002-peginsertionside-sac-4m"
+    WGROUP_SMOKE="exp_002-smoke-sac"
+elif [[ -z "${TAG}" ]]; then
     RUN_ROOT="${EXP_002_RUN_ROOT:-${ROOT}/runs/tmp2/exp_002}"
     OUT_DIR="${ROOT}/results/exp_002"
     TEACHER="${EXP_002_TEACHER:-${ROOT}/teachers/peginsertionside/peg_bc25.pt}"
@@ -52,9 +64,14 @@ else
     WGROUP_SMOKE="exp_002-smoke-${TAG}"
 fi
 TEACHER_JSON="${TEACHER%.pt}.json"
+[[ -n "${TEACHER}" ]] || TEACHER_JSON=""
 ENV_ID="PegInsertionSide-v1"
 CTRL_MODE="pd_joint_delta_pos"
-ARMS=(soft_lqbc lqbc e1 jsrl tgrl)
+if [[ "${TAG}" == "sac" ]]; then
+    ARMS=(sac)
+else
+    ARMS=(soft_lqbc lqbc e1 jsrl tgrl)
+fi
 SEEDS=(0 1 2 3)
 MAXC="${EXP_002_MAX_CONCURRENT:-2}"
 SMOKE_MAXC="${EXP_002_SMOKE_CONCURRENT:-2}"
@@ -123,8 +140,22 @@ is_done_or_running() {
 run_one() {
     # arm seed steps out_dir wandb_group
     local arm="$1" seed="$2" steps="$3" out_dir="$4" wgroup="$5"
-    [[ -f "${TEACHER}" ]] || { echo "Teacher not found: ${TEACHER}" >&2; exit 1; }
     mkdir -p "${out_dir}"
+    if [[ "${arm}" == "sac" ]]; then
+        # Pure SAC: same exp6 worker / hyper-parameters as soft_lqbc & lqbc, but no teacher at all.
+        taskset -c 0-9 "${PY}" "${ROOT}/experiments/exp6_sac_lqbc.py" \
+            --arm sac \
+            --teacher-tag none \
+            --env-id "${ENV_ID}" \
+            --control-mode "${CTRL_MODE}" \
+            --reward-mode sparse \
+            --seed "${seed}" \
+            --max-steps "${steps}" \
+            --out-dir "${out_dir}" \
+            --wandb-group "${wgroup}" > "${out_dir}/train.log" 2>&1
+        return
+    fi
+    [[ -f "${TEACHER}" ]] || { echo "Teacher not found: ${TEACHER}" >&2; exit 1; }
     if [[ "${arm}" == "lqbc" || "${arm}" == "soft_lqbc" ]]; then
         taskset -c 0-9 "${PY}" "${ROOT}/experiments/exp6_sac_lqbc.py" \
             --arm "${arm}" \
@@ -164,6 +195,7 @@ case "${cmd}" in
         ;;
 
     teacher)
+        [[ "${TAG}" != "sac" ]] || { echo "EXP_002_TAG=sac has no teacher to train." >&2; exit 1; }
         gpu_env
         gpu1_check
         T_OUT="${RUN_ROOT}/teacher"
@@ -203,7 +235,7 @@ EOF
         gpu_env
         gpu1_check
         SMOKE_DIR="${RUN_ROOT}/smoke"
-        note "Starting exp_002 smoke (100k steps, ${ENV_ID}, ${TEACHER_TAG}, seed 0, conc=${SMOKE_MAXC}): 5 arms"
+        note "Starting exp_002 smoke (100k steps, ${ENV_ID}, ${TEACHER_TAG}, seed 0, conc=${SMOKE_MAXC}): arms=(${ARMS[*]})"
         spids=()
         for arm in "${ARMS[@]}"; do
             if (( ${#spids[@]} >= SMOKE_MAXC )); then
@@ -216,11 +248,11 @@ EOF
         for p in ${spids[@]+"${spids[@]}"}; do wait "${p}"; done
         note "Smoke runs finished. Checking outputs..."
         cpu_env
-        "${PY}" - "${SMOKE_DIR}" <<'EOF'
+        "${PY}" - "${SMOKE_DIR}" "${ARMS[@]}" <<'EOF'
 import json, math, sys
 from pathlib import Path
 root = Path(sys.argv[1])
-for name in ("soft_lqbc_s0", "lqbc_s0", "e1_s0", "jsrl_s0", "tgrl_s0"):
+for name in [f"{a}_s0" for a in sys.argv[2:]]:
     d = root / name
     rj = json.loads((d / "run.json").read_text())
     rows = [json.loads(x) for x in (d / "metrics.jsonl").read_text().splitlines() if x.strip()]
@@ -277,7 +309,7 @@ EOF
             wait "${p}" || rc=1
         done
         if (( rc == 0 )); then
-            note "EXP_002 COMPLETE (20/20 runs)."
+            note "EXP_002 COMPLETE ($(( ${#ARMS[@]} * ${#SEEDS[@]} )) runs, arms=(${ARMS[*]}))."
         else
             note "EXP_002 FINISHED WITH ERRORS (rc=${rc})."
         fi
@@ -286,11 +318,11 @@ EOF
 
     status)
         cpu_env
-        "${PY}" - "${RUN_ROOT}/main" <<'EOF'
+        "${PY}" - "${RUN_ROOT}/main" "${ARMS[@]}" <<'EOF'
 import json, sys
 from pathlib import Path
 root = Path(sys.argv[1])
-keys = [f"{arm}_s{s}" for s in (0, 1, 2, 3) for arm in ("soft_lqbc", "lqbc", "e1", "jsrl", "tgrl")]
+keys = [f"{arm}_s{s}" for s in (0, 1, 2, 3) for arm in sys.argv[2:]]
 done = running = failed = queued = 0
 for k in keys:
     d = root / k
@@ -321,14 +353,16 @@ EOF
         ;;
 
     plot)
+        [[ "${TAG}" != "sac" ]] || { echo "Plot a teacher version (it includes the shared SAC runs), not EXP_002_TAG=sac." >&2; exit 1; }
         cpu_env
         tjson_args=()
-        [[ -f "${TEACHER_JSON}" ]] && tjson_args=(--teacher-json "${TEACHER_JSON}")
+        [[ -n "${TEACHER_JSON}" && -f "${TEACHER_JSON}" ]] && tjson_args=(--teacher-json "${TEACHER_JSON}")
         exec "${PY}" "${ROOT}/experiments/exp_002_plot.py" \
             --root "${RUN_ROOT}/main" \
             --out-dir "${OUT_DIR}" \
             --teacher-tag "${TEACHER_TAG}" \
-            "${tjson_args[@]}" "$@"
+            --sac-root "${SAC_ROOT}/main" \
+            ${tjson_args[@]+"${tjson_args[@]}"} "$@"
         ;;
 
     *)

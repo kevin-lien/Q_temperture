@@ -42,7 +42,8 @@ from experiments.maniskill_core import (  # noqa: E402
 )
 
 TAIPEI_TZ = timezone(timedelta(hours=8))
-ARMS = ("sac", "lqbc", "soft_lqbc")
+ARMS = ("sac", "lqbc", "soft_lqbc", "const_bc")
+BC_ARMS = ("lqbc", "soft_lqbc", "const_bc")   # arms with a live teacher label buffer and a BC term
 LOG2 = math.log(2.0)
 
 
@@ -147,8 +148,11 @@ def compute_q_gap(
     return critic.min_q(obs, teacher_act) - critic.min_q(obs, student_mean_act)
 
 
-def compute_bc_weights(q_gap: torch.Tensor, arm: str, temperature: float) -> torch.Tensor:
-    """Hard indicator 1[Delta Q > 0] for lqbc, or sigmoid(Delta Q / T) for soft_lqbc."""
+def compute_bc_weights(q_gap: torch.Tensor, arm: str, temperature: float, const_weight: float = 0.33) -> torch.Tensor:
+    """Hard indicator 1[Delta Q > 0] for lqbc, sigmoid(Delta Q / T) for soft_lqbc, or a constant weight for const_bc
+    (EXP_M1-b ablation: same BC term on the same live teacher labels, no Q-filter)."""
+    if arm == "const_bc":
+        return torch.full_like(q_gap, float(const_weight))
     if arm == "lqbc":
         return (q_gap > 0.0).to(q_gap.dtype)
     if arm == "soft_lqbc":
@@ -183,11 +187,12 @@ class SACLQBCAgent:
         bc_batch_size: int = 128,
         temperature: float = 0.1,
         live_labels: Optional[GPULabelBuffer] = None,
+        bc_const_weight: float = 0.33,
         compile_updates: bool = True,
     ) -> None:
         if arm not in ARMS:
             raise ValueError(f"Unknown arm: {arm!r}; expected one of {ARMS}")
-        if arm in ("lqbc", "soft_lqbc") and live_labels is None:
+        if arm in BC_ARMS and live_labels is None:
             raise ValueError(f"arm={arm!r} requires live_labels")
         if temperature <= 0.0:
             raise ValueError(f"temperature must be > 0, got {temperature}")
@@ -201,9 +206,10 @@ class SACLQBCAgent:
         self.backup_entropy = bool(backup_entropy)
         self.policy_delay = int(policy_delay)
         self.action_high = float(action_high)
-        self.lambda2 = float(lambda2) if arm in ("lqbc", "soft_lqbc") else 0.0
+        self.lambda2 = float(lambda2) if arm in BC_ARMS else 0.0
         self.bc_batch_size = int(bc_batch_size)
         self.temperature = float(temperature)
+        self.bc_const_weight = float(bc_const_weight)
         self.live_labels = live_labels
         self.target_entropy = -float(act_dim) if target_entropy is None else float(target_entropy)
 
@@ -279,7 +285,7 @@ class SACLQBCAgent:
 
     def _actor_and_alpha_step(self, obs: torch.Tensor) -> Dict[str, float]:
         use_bc = (
-            self.arm in ("lqbc", "soft_lqbc")
+            self.arm in BC_ARMS
             and self.lambda2 > 0.0
             and self.live_labels is not None
             and self.live_labels.size >= self.bc_batch_size
@@ -303,7 +309,7 @@ class SACLQBCAgent:
                 mu_bc = self.actor.mean_action(bc_obs)
                 with torch.no_grad():
                     q_gap = compute_q_gap(self.critic, bc_obs, bc_act, mu_bc.detach())
-                    w_bc = compute_bc_weights(q_gap, self.arm, self.temperature)
+                    w_bc = compute_bc_weights(q_gap, self.arm, self.temperature, self.bc_const_weight)
                     batch_accept_hard = float((q_gap > 0.0).float().mean().item())
                     batch_soft_w_mean = float(
                         torch.sigmoid(torch.clamp(q_gap / self.temperature, -50.0, 50.0)).mean().item()
@@ -417,7 +423,7 @@ class SACLQBCAgent:
                         mu_bc = self.actor.mean_action(bc_obs)
                         with torch.no_grad():
                             q_gap = compute_q_gap(self.critic, bc_obs, bc_act, mu_bc.detach())
-                            w_bc = compute_bc_weights(q_gap, self.arm, self.temperature)
+                            w_bc = compute_bc_weights(q_gap, self.arm, self.temperature, self.bc_const_weight)
                             last_acc = (q_gap > 0.0).float().mean()
                             last_sw = torch.sigmoid(torch.clamp(q_gap / self.temperature, -50.0, 50.0)).mean()
                         sq_err = (mu_bc - bc_act).square().sum(dim=-1)
@@ -498,7 +504,7 @@ class SACLQBCAgent:
         collect_metrics: bool = False,
     ) -> Dict[str, float]:
         use_bc = (
-            self.arm in ("lqbc", "soft_lqbc")
+            self.arm in BC_ARMS
             and self.lambda2 > 0.0
             and self.live_labels is not None
             and self.live_labels.size >= self.bc_batch_size
@@ -642,12 +648,14 @@ def main(argv: Optional[Sequence[str]] = None) -> None:
     parser.add_argument("--hidden-dim", type=int, default=256)
     parser.add_argument("--lambda2", type=float, default=1.0)
     parser.add_argument("--temperature", type=float, default=0.1)
+    parser.add_argument("--bc-const-weight", type=float, default=0.33,
+                        help="const_bc: fixed per-state BC weight (0.33 = soft_lqbc's mean weight in EXP_M1)")
     parser.add_argument("--env-id", default=DEFAULT_ENV_ID)
     parser.add_argument("--control-mode", default=DEFAULT_CONTROL_MODE)
     parser.add_argument("--reward-mode", default="sparse")
     args = parser.parse_args(argv)
 
-    if args.arm in ("lqbc", "soft_lqbc") and not args.teacher:
+    if args.arm in BC_ARMS and not args.teacher:
         parser.error(f"--arm {args.arm} requires --teacher")
 
     torch.set_float32_matmul_precision("high")
@@ -687,7 +695,7 @@ def main(argv: Optional[Sequence[str]] = None) -> None:
 
     teacher: Optional[FrozenTeacher] = None
     labels: Optional[GPULabelBuffer] = None
-    if args.arm in ("lqbc", "soft_lqbc"):
+    if args.arm in BC_ARMS:
         teacher = FrozenTeacher(args.teacher, device=device)
         if teacher.actor.obs_dim != obs_dim or teacher.actor.act_dim != act_dim:
             raise ValueError(
@@ -715,6 +723,7 @@ def main(argv: Optional[Sequence[str]] = None) -> None:
         bc_batch_size=args.bc_batch_size,
         temperature=args.temperature,
         live_labels=labels,
+        bc_const_weight=args.bc_const_weight,
     )
     replay = GPUReplayBuffer(args.buffer_size, obs_dim, act_dim, device=device)
 
@@ -776,6 +785,7 @@ def main(argv: Optional[Sequence[str]] = None) -> None:
         "bc_batch_size": args.bc_batch_size,
         "lambda2": agent.lambda2,
         "temperature": args.temperature,
+        "bc_const_weight": args.bc_const_weight if args.arm == "const_bc" else None,
         "initial_alpha": args.initial_alpha,
         "target_entropy": agent.target_entropy,
         "backup_entropy": False,

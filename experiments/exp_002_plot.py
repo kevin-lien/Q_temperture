@@ -25,7 +25,9 @@ ARMS_SPEC = (
     ("e1", "SAC + E1 (EMA schedule)", "#2ca02c", "-"),
     ("jsrl", "SAC + JSRL (Curriculum)", "#ff7f0e", "-"),
     ("tgrl", "SAC + TGRL (ICML'23)", "#9467bd", "-"),
+    ("sac", "SAC (no teacher)", "#7f7f7f", "--"),
 )
+SHARED_ARMS = ("sac",)  # teacher-free arms, stored once under --sac-root and shared by every teacher version
 
 
 def load_run(run_dir: Path, partial: bool, max_steps: int = 4_000_000) -> Optional[Dict]:
@@ -84,6 +86,8 @@ def main(argv: Optional[Sequence[str]] = None) -> None:
     ap.add_argument("--seeds", default="0,1,2,3")
     ap.add_argument("--teacher-tag", default="peg_bc25")
     ap.add_argument("--teacher-json", default=None)
+    ap.add_argument("--sac-root", default="runs/tmp2/exp_002_sac/main",
+                    help="Run root of the shared pure-SAC baseline (no teacher); missing runs are simply skipped")
     ap.add_argument("--partial", action="store_true")
     args = ap.parse_args(argv)
 
@@ -99,11 +103,13 @@ def main(argv: Optional[Sequence[str]] = None) -> None:
     root = Path(args.root)
     out_dir = Path(args.out_dir)
 
+    sac_root = Path(args.sac_root)
     data: Dict[str, Dict[int, Dict]] = {}
     for arm, *_ in ARMS_SPEC:
         data[arm] = {}
+        arm_root = sac_root if arm in SHARED_ARMS else root
         for s in seeds:
-            r = load_run(root / f"{arm}_s{s}", args.partial)
+            r = load_run(arm_root / f"{arm}_s{s}", args.partial)
             if r is not None:
                 data[arm][s] = r
 
@@ -153,6 +159,7 @@ def main(argv: Optional[Sequence[str]] = None) -> None:
     if not finished:
         lines.append("> **尚未完成 / NOT FINISHED** — 僅含目前已完成或進行中的部分結果。\n")
     lines.append(f"# exp_002 數值彙整表（`PegInsertionSide-v1` sparse，老師 `{args.teacher_tag}`{sr_lbl}，統一 SAC 骨幹，4M 步）\n")
+    lines.append("`sac` 不使用老師，所有老師版本共用同一組 run（`--sac-root`）。\n")
     lines.append("| 組別 | 成功啟動 (last-5 ≥ 0.5) | 曲線平均 AUC | 最終成功率 (last-5) | 老師執行總步數 | 老師查詢總次數 | 各 seed last-5 |")
     lines.append("|---|---|---|---|---|---|---|")
 

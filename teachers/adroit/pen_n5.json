@@ -1,0 +1,17 @@
+{
+ "maze": "pen",
+ "task": "adroit/pen",
+ "tag": "n5",
+ "source": "runs/tmp2/EXP_M2/teachers/pen/bc_n5_s2k.pt",
+ "file": "teachers/adroit/pen_n5.pt",
+ "dataset": "D4RL/pen/human-v2",
+ "episodes": 5,
+ "step": 2000,
+ "screen_end": 0.29,
+ "confirm_end": 0.2734375,
+ "confirm_once": 0.42578125,
+ "confirm_episodes": 256,
+ "confirm_seed": 4242,
+ "zero_action_end": 0.0,
+ "zero_action_once": 0.06640625
+}

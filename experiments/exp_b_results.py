@@ -1,6 +1,6 @@
 """Results tables and figures for EXP_B4, EXP_B5 (+ B5-2) and EXP_B6. CPU only, reads runs/tmp2/EXP_B*/.
 
-  python experiments/exp_b_results.py b4|b5|b6|all
+  python experiments/exp_b_results.py b4|b5|b6|b7|all
 
 Writes results/EXP_B4/partial/, results/EXP_B5/partial/, results/EXP_B5/mlp_teacher/ (B5-2) and
 results/EXP_B6/partial/: fig_<name>.png, results.md, seeds.csv, metrics.json. "partial" = not all planned
@@ -103,6 +103,7 @@ def plot(groups, refs, out_png: Path, title: str):
     for ax, key, ttl in ((axes[0], "eval_student/success", "Student alone success (no noise)"),
                          (axes[1], "exec/teacher_frac", "Training: fraction of steps executed by the teacher")):
         for label, colour, runs in groups:
+            colour, ls = colour if isinstance(colour, tuple) else (colour, "-")   # (colour, linestyle) allowed
             curves = []
             for run, rows in runs:
                 st = np.array([r["train_env_steps"] for r in rows], dtype=float)
@@ -116,7 +117,7 @@ def plot(groups, refs, out_png: Path, title: str):
             mu = np.nanmean(Y, 0)
             running = sum(1 for run, _ in runs if run.get("status") != "completed")
             n_lab = f"n={len(curves)}" + (f", {running} running" if running else "")
-            ax.plot(st / 1e6, mu, color=colour, lw=2, label=f"{label} ({n_lab})")
+            ax.plot(st / 1e6, mu, color=colour, ls=ls, lw=2, label=f"{label} ({n_lab})")
             if len(curves) >= 2:
                 sd = np.nanstd(Y, 0, ddof=1)
                 ax.fill_between(st / 1e6, mu - sd, mu + sd, color=colour, alpha=0.15, lw=0)
@@ -260,8 +261,135 @@ def b6():
           groups, [("teacher p50", p50, ":"), ("teacher p25", p25, "--")], header)
 
 
+def b7():
+    """EXP_B7: few demos; one panel-group per N (teacher and replay use the same N demos)."""
+    groups, refs, header = [], [], []
+    cols = {"ibrl_soft": "#257de0", "e1": "#d63031", "lqbc": "#f2a600", "noteach": "#222222"}
+    en = {**rs.B6_EN, "noteach": "TD3 + demos, no teacher"}
+    # d<N> = learner B; d<N>_x5 = exp5-like learner (gamma 0.9, n-step 1, UTD 0.125, lr 3e-4)
+    ns = sorted({p.name[1:] for p in (RUNS / "EXP_B7").glob("d[0-9]*") if p.is_dir()},
+                key=lambda k: (int(k.split("_")[0]), k), reverse=True)
+    styles = ["-", "--", ":", "-."]          # one line style per N, one colour per arm
+    for i, n in enumerate(ns):
+        ev = RUNS / "EXP_B7" / "teacher" / f"d{n.split('_')[0]}" / "ckpt_eval.json"
+        t = json.loads(ev.read_text()) if ev.exists() else {}
+        if t.get("pass") and "_" not in n:
+            refs.append((f"MLP BC teacher, {n} demos", t["chosen_confirm"], ":" if n == ns[0] else "--"))
+            header.append(f"- {n} 條 demo 的 MLP BC 老師：最好的快照 `{t['chosen']}`，成功率 {t['chosen_confirm']:.3f}、"
+                          f"success_once {t['step_mode']['success_once']:.3f}（512 回合）。")
+        lab = f"{n.split('_')[0]} demos, exp5 learner" if n.endswith("_x5") else f"{n} demos"
+        for a in ("ibrl_soft", "e1", "lqbc", "noteach"):
+            R = runs_of(RUNS / "EXP_B7" / f"d{n}", f"{a}-s{{s}}")
+            if R:
+                groups.append((f"{a}_d{n}", f"{en[a]}, {lab}", (cols[a], styles[i % 4]), R))
+    done = sum(1 for g in groups for r, _ in g[3].values() if r.get("status") == "completed")
+    total = sum(len(g[3]) for g in groups)
+    final = total >= 48 and done == total          # 16 groups x 3 seeds (EXP_B7 plan v2 + N 20 + x5 + TD3)
+    out = ROOT / "results" / "EXP_B7" / ("" if final else "partial")
+    tag = "" if final else " | NOT FINISHED"
+    for n in ns:   # one figure per N: student success | teacher execution fraction
+        gs = [(lab, col[0], list(R.values())) for key, lab, col, R in groups if key.endswith(f"_d{n}")]
+        if not gs:
+            continue
+        t_ref = [(f"MLP BC teacher alone, {n.split('_')[0]} demos", r[1], ":") for r in refs
+                 if r[0].endswith(f", {n.split('_')[0]} demos")]
+        n_seeds = max(len(g[2]) for g in gs)
+        plot(gs, t_ref, out / f"fig_d{n}.png",
+             f"EXP_B7 StackCube, {n.split('_')[0]} demos train the MLP teacher and sit in the replay"
+             f"{' | exp5 learner: γ 0.9, n-step 1, UTD 0.125, lr 3e-4' if n.endswith('_x5') else ''}{tag} | "
+             f"Mean ± sample SD | seeds per arm: {n_seeds}")
+    auc_vs_n(groups, refs, out / "fig_auc_vs_n.png", tag)
+    write(out, "EXP_B7",
+          f"EXP_B7 StackCube, few demos (MLP BC teacher + replay){tag} | Mean ± sample SD | {done} of {total} runs complete",
+          groups, refs, header or ["老師還沒挑好。"])
+
+
+def b8():
+    """EXP_B8: EXP_B7 settings 1-4 (N = 10, 20, 25, 50; the B7 MLP BC teacher + the same demos in replay) with a
+    SAC learner (n-step 1, gamma 0.99, UTD 0.5), 2M steps. AUC = mean student success over the evals at 50K-2M."""
+    global BUDGET, CUT
+    BUDGET, CUT = 2_000_000, 2_000_000 + 12_500
+    groups, refs = [], []
+    header = ["- 學習器：SAC（tanh-Gaussian actor、自動調 α、twin critic），n-step 1、γ 0.99、UTD 0.5、lr 1e-4、256 envs、"
+              "replay 2M；每個 run 2M 步。下表的「AUC」是 50K–2M 的平均，「SR@1M」欄其實是 2M 時的成功率，F512 是 2M 後 512 回合。"]
+    cols = {"ibrl_soft": "#257de0", "e1": "#d63031", "lqbc": "#f2a600", "noteach": "#222222"}
+    en = {"ibrl_soft": "IBRL soft (SAC)", "e1": "E1 (ours, SAC)", "lqbc": "Live Q-filter BC (SAC)",
+          "noteach": "SAC + demos, no teacher"}
+    ns = [n for n in ("50", "25", "20", "10") if (RUNS / "EXP_B8" / f"d{n}").is_dir()]
+    styles = ["-", "--", ":", "-."]
+    for i, n in enumerate(ns):
+        ev = RUNS / "EXP_B7" / "teacher" / f"d{n}" / "ckpt_eval.json"
+        t = json.loads(ev.read_text()) if ev.exists() else {}
+        if t.get("pass"):
+            refs.append((f"MLP BC teacher, {n} demos", t["chosen_confirm"], ":" if n == ns[0] else "--"))
+            header.append(f"- {n} 條 demo 的 MLP BC 老師（EXP_B7 的同一個檔案）：`{t['chosen']}`，成功率 {t['chosen_confirm']:.3f}。")
+        for a in ("ibrl_soft", "e1", "lqbc", "noteach"):
+            R = runs_of(RUNS / "EXP_B8" / f"d{n}", f"{a}-s{{s}}")
+            if R:
+                groups.append((f"{a}_d{n}", f"{en[a]}, {n} demos", (cols[a], styles[i % 4]), R))
+    done = sum(1 for g in groups for r, _ in g[3].values() if r.get("status") == "completed")
+    total = sum(len(g[3]) for g in groups)
+    final = total >= 48 and done == total
+    out = ROOT / "results" / "EXP_B8" / ("" if final else "partial")
+    tag = "" if final else " | NOT FINISHED"
+    for n in ns:
+        gs = [(lab, col[0], list(R.values())) for key, lab, col, R in groups if key.endswith(f"_d{n}")]
+        if not gs:
+            continue
+        t_ref = [(f"MLP BC teacher alone, {n} demos", r[1], ":") for r in refs if r[0].endswith(f", {n} demos")]
+        plot(gs, t_ref, out / f"fig_d{n}.png",
+             f"EXP_B8 StackCube SAC (n-step 1), {n} demos train the MLP teacher and sit in the replay{tag} | "
+             f"Mean ± sample SD | seeds per arm: {max(len(g[2]) for g in gs)}")
+    auc_vs_n(groups, refs, out / "fig_auc_vs_n.png", tag, name="EXP_B8", span="50K-2M", after="2M")
+    write(out, "EXP_B8",
+          f"EXP_B8 StackCube, few demos, SAC learner{tag} | Mean ± sample SD | {done} of {total} runs complete",
+          groups, refs, header)
+
+
+def auc_vs_n(groups, refs, png: Path, tag: str, name: str = "EXP_B7", span: str = "50K-1M", after: str = "1M"):
+    """Headline figure: student AUC (50K-1M) and final success (512 episodes) against the number of demos."""
+    import matplotlib
+    matplotlib.use("Agg")
+    import matplotlib.pyplot as plt
+    fig, axes = plt.subplots(1, 2, figsize=(13, 4.8))
+    names = {"ibrl_soft": "IBRL soft", "e1": "E1 (ours)", "lqbc": "Live Q-filter BC (ours)",
+             "noteach": "SAC + demos, no teacher" if name == "EXP_B8" else "TD3 + demos, no teacher"}
+    cols = {"ibrl_soft": "#257de0", "e1": "#d63031", "lqbc": "#f2a600", "noteach": "#222222"}
+    for ax, key, ttl in ((axes[0], "AUC", f"Student AUC (mean success over evals {span})"),
+                         (axes[1], "F512", f"Student success after {after} steps (512 episodes)")):
+        for a in names:
+            xs, mu, sd = [], [], []
+            for gkey, _, _, R in groups:
+                arm, n = gkey.split("_d")
+                if arm != a or "_" in n:
+                    continue
+                v = [metrics(*rr)[key] for rr in R.values()]
+                v = [x for x in v if x is not None]
+                if v:
+                    xs.append(int(n)); mu.append(np.mean(v)); sd.append(np.std(v, ddof=1) if len(v) > 1 else 0)
+            if xs:
+                o = np.argsort(xs)
+                xs, mu, sd = np.array(xs)[o], np.array(mu)[o], np.array(sd)[o]
+                ax.errorbar(xs, mu, yerr=sd, color=cols[a], marker="o", lw=2, capsize=4,
+                            ls="none" if a == "noteach" else "-", label=f"{names[a]} (n=3)")
+        ax.set_xticks([10, 20, 25, 50])
+        ax.set_xlabel("Number of demos (train the MLP BC teacher and fill the replay)")
+        ax.set_ylim(-0.02, 1.02)
+        ax.set_title(ttl, fontsize=10)
+        ax.grid(alpha=0.25, lw=0.5)
+        for sp in ("top", "right"):
+            ax.spines[sp].set_visible(False)
+    tl = ", ".join(f"{r[0].split(', ')[1].split()[0]}: {r[1]:.3f}" for r in sorted(refs, key=lambda r: int(r[0].split(', ')[1].split()[0])))
+    axes[0].legend(fontsize=8, loc="upper left", frameon=False)
+    fig.suptitle(f"{name} StackCube{tag} | Mean ± sample SD over 3 seeds | teacher alone success by demos: {tl}", fontsize=10)
+    fig.tight_layout()
+    png.parent.mkdir(parents=True, exist_ok=True)
+    fig.savefig(png, dpi=130)
+    plt.close(fig)
+
+
 if __name__ == "__main__":
     which = sys.argv[1] if len(sys.argv) > 1 else "all"
-    for name, fn in (("b4", b4), ("b5", b5), ("b6", b6)):
+    for name, fn in (("b4", b4), ("b5", b5), ("b6", b6), ("b7", b7), ("b8", b8)):
         if which in (name, "all"):
             fn()

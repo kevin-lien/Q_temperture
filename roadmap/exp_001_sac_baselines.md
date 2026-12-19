@@ -102,3 +102,15 @@ bash scripts/run_exp_001.sh plot
 1. **對比執行類基線（`e1`、`jsrl`）**：在 4 seeds 的曲線平均（AUC）與最終成功率（last-5）上，比較 0% 老師執行的 `soft_lqbc` 是否能打平或勝過需要老師執行動作的 `e1` 與 `jsrl`（差值 ≥ `0.03` 且 ≥ 3/4 seeds 同向領先判定勝出）。
 2. **對比全域自適應 BC 基線（`tgrl`）**：在同為 0% 老師執行的條件下，比較 per-state Soft Q-filter（`soft_lqbc`）與全域權重調整（`tgrl`）的 AUC、last-5 與成功啟動率（last-5 ≥ `0.5` 的 seed 數）。
 3. **穩定性**：統計各組 4 seeds 的啟動成功率（last-5 ≥ `0.5`）與 SD。
+
+---
+
+## 6. lab-1011 執行計畫（Kevin，2026-12-18）
+
+- **我們的方法**：`soft_lqbc`（per-state soft Q-filter BC，exp6 新版）、`lqbc`（hard Q-filter BC）、`e1`（EMA 老師執行排程；本 roadmap §3 把它列在基線欄，但在 EXP_B 系列它是 ours）。
+- **今晚要跑**：`e1`、`jsrl`、`tgrl` × seeds 0–3 = 12 runs × 3M 步，老師 `n75`（15.0%）。`soft_lqbc`、`lqbc`、`sac` 用 exp6 的 n75 結果（`results/exp_001/exp6_anchors/`），不重跑。
+- **環境檢查**：2026-12-18 00:40 在 lab-1011 跑 `bash scripts/run_exp_001.sh test` → 13/13 passed（`.env` 的 `SPRED_GPU_UUID` = GPU 1、`MANISKILL_PYTHON` 已設定）。GPU 1 目前空著（EXP_B8 已完成，B3–B7 暫停）。
+- **步驟**：`smoke`（100K 步，e1 + jsrl 並行，再 tgrl，約 5 分鐘）→ 看 `Smoke check PASSED.` → `main`（detached，seed-major）。
+- **並發數**：腳本預設 2 個；GPU 1 現在沒有別的實驗，可用 `EXP_001_MAX_CONCURRENT=3 bash scripts/run_exp_001.sh main`（3 個，約 4 小時，2 個約 5–6 小時）。
+- **注意**：`busy_slots` 只數 exp_001 自己的 run；若之後 B 系列恢復，兩邊合計不能超過 3 個。開跑時把 exp_001 加進 `experiments/running_status.py`（CLAUDE.md §4）。
+- **和 EXP_B8 不可直接比**：EXP_B8 是 IBRL 型老師 + demo 放進 replay、我寫的 SAC（α 起始 1、log σ ≤ 2、lr 1e-4、UTD 0.5、n-step 1、2M）；exp6 / exp_001 是零 demo、exp6 的 SAC（α 起始 0.05、log σ ≤ −1.6、lr 3e-4、UTD 0.125、3M）。

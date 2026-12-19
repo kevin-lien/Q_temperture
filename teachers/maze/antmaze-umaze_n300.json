@@ -1,0 +1,13 @@
+{
+ "maze": "antmaze-umaze",
+ "tag": "n300",
+ "source": "runs/tmp2/EXP_M1/teachers/cand_t45.pt",
+ "file": "teachers/maze/antmaze-umaze_n300.pt",
+ "episodes": 300,
+ "step": 120000,
+ "screen_end": 0.44999998807907104,
+ "confirm_end": 0.33984375,
+ "confirm_once": 0.3515625,
+ "confirm_episodes": 256,
+ "confirm_seed": 4242
+}

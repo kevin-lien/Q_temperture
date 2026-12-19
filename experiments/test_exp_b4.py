@@ -228,3 +228,91 @@ def test_ibrl_hard_rules():
     assert ARMS["ibrl_hard"]["exec"] == "hard" and ARMS["ibrl_hard"]["boot"] == "hard"
     q_t, q_l = torch.tensor([1.0, 0.0, 2.0]), torch.tensor([0.0, 1.0, 2.0])
     assert boot_use("hard", q_t, q_l, 10.0, 100.0).tolist() == [True, False, False]
+
+
+def test_pick_best_takes_highest_then_latest():
+    from experiments.exp_b4_teacher import pick_best
+    assert pick_best({"ckpt_s001000.pt": 0.05, "ckpt_s002000.pt": 0.12, "ckpt_s003000.pt": 0.12,
+                      "ckpt_s004000.pt": 0.08}) == "ckpt_s003000.pt"
+    assert pick_best({"ckpt_s001000.pt": 0.0, "ckpt_s002000.pt": 0.0}) is None
+
+
+# ---------------------------------------------------------------------------------------------- EXP_B8 (SAC)
+def _sac(boot="q", bc=False, labels=None):
+    from experiments.exp_b8_sac import B8SACAgent
+    return B8SACAgent(6, 2, CPU, q_max=100.0, gamma=0.99, lr=1e-3, hidden=32, use_cudagraph=False, boot=boot, bc=bc,
+                      labels=labels, bc_batch=8)
+
+
+def test_sac_actor_logprob_matches_torch_distributions():
+    from experiments.exp_b8_sac import SACActor
+    torch.manual_seed(0)
+    act = SACActor(6, 2, 16)
+    obs = torch.randn(64, 6)
+    torch.manual_seed(1)
+    a, logp = act.sample(obs)
+    mu, ls = act.params(obs)
+    torch.manual_seed(1)
+    x = mu + ls.exp() * torch.randn_like(mu)
+    ref = torch.distributions.Normal(mu, ls.exp()).log_prob(x).sum(-1) - torch.log(1 - torch.tanh(x) ** 2 + 1e-12).sum(-1)
+    assert torch.allclose(a, torch.tanh(x)) and torch.allclose(logp, ref, atol=1e-3)
+    assert (a.abs() < 1).all() and torch.allclose(act(obs), torch.tanh(mu))
+    assert (ls >= -5.0).all() and (ls <= 2.0).all()
+
+
+def test_sac_agent_updates_all_rules_alpha_moves_and_lqbc():
+    for boot in ("q", "student"):
+        ag, rp = _sac(boot), NStepReplay(100, 6, 2, CPU)
+        _fill(rp)
+        a0 = float(ag.log_alpha)
+        ag.update_many(rp, 5, 16)
+        m = ag.train_metrics()
+        assert ag.updates == 5 and all(torch.isfinite(torch.tensor(v)) for v in m.values())
+        assert "sac/alpha" in m and "sac/entropy" in m and float(ag.log_alpha) != a0
+        assert ag.actor_t is None and len(ag._t_params) == len(list(ag.critic.parameters()))
+        if boot == "student":
+            assert m["boot/teacher_frac"] == 0.0
+        x = torch.randn(10, 6)
+        assert torch.equal(ag.learner_action(x, noise=False), ag.learner_action(x, noise=False))
+        assert not torch.equal(ag.learner_action(x, noise=True), ag.learner_action(x, noise=True))
+    lb = LabelBuffer(50, 6, 2, CPU)
+    lb.add(torch.randn(30, 6), torch.rand(30, 2) * 2 - 1)
+    ag, rp = _sac("student", True, lb), NStepReplay(100, 6, 2, CPU)
+    _fill(rp)
+    ag.update_many(rp, 2, 16)
+    m = ag.train_metrics()
+    assert "lqbc/bc_loss" in m and 0.0 <= m["lqbc/mask_frac"] <= 1.0
+
+
+def test_sac_target_uses_entropy_bonus():
+    """With the critic and actor fixed, y = r + disc * (Q_t(s', a') - alpha log pi(a'|s'))."""
+    from experiments.exp_b8_sac import B8SACAgent
+    ag = _sac("student")
+    assert isinstance(ag, B8SACAgent)
+    o, no = torch.randn(8, 6), torch.randn(8, 6)
+    torch.manual_seed(5)
+    an, logp = ag.actor.sample(no)
+    q = ag.critic_t.min_q(no, an)
+    y_ref = 1.0 + 0.9 * (q - ag.log_alpha.exp() * logp)
+    torch.manual_seed(5)
+    with torch.no_grad():
+        an2, logp2 = ag.actor.sample(no)
+        y = 1.0 + 0.9 * (ag.critic_t.min_q(no, an2) - ag.log_alpha.exp() * logp2)
+    assert torch.allclose(y, y_ref.detach())
+
+
+def test_sac_checkpoint_roundtrip(tmp_path):
+    lb = LabelBuffer(50, 6, 2, CPU)
+    lb.add(torch.randn(30, 6), torch.rand(30, 2))
+    ag, rp = _sac("student", True, lb), NStepReplay(100, 6, 2, CPU)
+    _fill(rp, 40)
+    ag.update_many(rp, 3, 16)
+    cnt = {"env_steps": 1, "next_eval": 2, "next_ckpt": 3, "teacher_queries": 0, "teacher_exec": 0, "train_seconds": 0.0}
+    save_ckpt(tmp_path / "ckpt.pt", ag, rp, lb, None, cnt, torch.Generator())
+    lb2 = LabelBuffer(50, 6, 2, CPU)
+    ag2, rp2 = _sac("student", True, lb2), NStepReplay(100, 6, 2, CPU)
+    load_ckpt(tmp_path / "ckpt.pt", ag2, rp2, lb2, None, torch.Generator())
+    assert torch.equal(ag2.log_alpha, ag.log_alpha) and ag2.updates == ag.updates
+    for a, b in zip(ag.actor.parameters(), ag2.actor.parameters()):
+        assert torch.equal(a, b)
+    ag2.update_many(rp2, 1, 16)

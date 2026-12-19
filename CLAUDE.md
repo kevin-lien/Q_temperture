@@ -56,7 +56,7 @@ While GPU experiments run, keep `results/running.md` up to date. It contains, to
      - my CPU ≤ 55%;
      - no other user on GPU 1.
    - If a check fails, fix it at once (stop only my own processes, by PID) and tell the user.
-6. **Paused experiments** (section "⚠️ 已暫停的實驗"): their tables and their figures, below the resource check.
+6. **Paused experiments** (section "⚠️ 已暫停的實驗"): one line pointing to `results/running_storage.md` (gitignored), which holds their tables and figures (user, 2026-12-15: keep paused experiments out of `running.md`).
 7. **Finished experiments last** (section "✅ 已跑完的實驗"): a one-line pointer each to `results/README.md`.
 
 ### 4.2 Table format

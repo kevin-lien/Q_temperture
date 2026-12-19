@@ -61,6 +61,9 @@ def make_stackcube_env(
     render_backend: Optional[str] = None,
     sim_backend: str = "gpu",
 ) -> ManiSkillVectorEnv:
+    if env_id.startswith(("maze/", "adroit/")):   # EXP_M1/M2: D4RL mazes and Adroit (experiments/maze_env.py)
+        from experiments.maze_env import make_maze_env
+        return make_maze_env(num_envs, seed, env_id)
     # State observations never render. "cpu" (with VK_ICD_FILENAMES pointing at the CPU Vulkan
     # driver, set by run_maniskill_compare.sh) keeps SAPIEN's Vulkan off every GPU, so only the CUDA
     # physics touches the selected GPU. Rendering does not change state obs, rewards or physics.

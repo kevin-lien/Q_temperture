@@ -1,6 +1,6 @@
 # exp_002（td3_25pct）：PegInsertionSide-v1 下的統一 SAC 黑盒 RL 老師比較
 
-> 狀態：🔄 進行中（2026-12-18 20:55 起訓練 TD3 老師）。2026-12-18 修改：老師目標由 ~20% 改為 **~25%**（與 BC 老師 `peg_bc25` 26.4% 強度對齊，讓「老師種類」不和「老師強度」混在一起）；新增共用的純 SAC baseline。
+> 狀態：✅ 完成（2026-12-19 13:20，20/20 runs＋共用純 SAC 4/4）。結果：[`results/exp_002/td3_25pct/summary.md`](../results/exp_002/td3_25pct/summary.md)。2026-12-18 修改：老師目標由 ~20% 改為 **~25%**（與 BC 老師 `peg_bc25` 26.4% 強度對齊）；新增共用的純 SAC baseline。
 > 規則：`AGENTS.md`、`CLAUDE.md`（只用 GPU 1、`taskset -c 0-9`、CPU 測試先過、smoke 過才跑正式、GPU 1 同時最多 3 個 ManiSkill run）。
 > 原始 run 放 `runs/tmp2/exp_002_td3_25pct/`；成果放 `results/exp_002/td3_25pct/`；凍結老師放 `teachers/peginsertionside/peg_td3_25pct.pt`（附同名 `.json`）。
 > 純 SAC baseline（不用老師，BC 老師版與 TD3 老師版共用）放 `runs/tmp2/exp_002_sac/main/`。

@@ -233,6 +233,18 @@
 
 ![exp_002](exp_002/fig_exp_002.png)
 
+## exp_002（td3_25pct）：PegInsertionSide-v1 換成 RL（TD3）老師
+
+| 項目 | 內容 |
+|---|---|
+| 問題 | 同一任務、強度相近的老師下，只把老師從 BC（`peg_bc25` 26.4%）換成 RL（TD3 22.1%），5 種方法的排序會不會改變？特別是 `soft_lqbc` vs `jsrl` |
+| 任務／設定 | ManiSkill3 `PegInsertionSide-v1` sparse（`pd_joint_delta_pos`），SAC，零 demo，老師 `peg_td3_25pct`（TD3＋dense 獎勵早停，22.1% end／25.0% once），5 組 × 4 seeds × 4M 步；另加純 `sac` 4 seeds（不用老師，BC 版與本版共用） |
+| 狀態 | ✅ 2026-12-19 完成（20/20 runs＋`sac` 4/4） |
+| 主要結果 | **排序翻轉**：`soft_lqbc` AUC `0.660 ± 0.019` 勝 `jsrl` `0.585 ± 0.010`（同 seed 配對 +0.076，4/4；BC 版是 `jsrl` 勝 0.139），最終成功率兩者相當（`0.959` vs `0.957`）。換成 RL 老師後 `soft_lqbc`、`lqbc`、`e1` 的 AUC 上升 0.14–0.27，只有 `jsrl` 下降 0.079；`soft_lqbc` 與 `e1`（`0.651`）相當，但老師執行 0 步 vs 0.49M 步。純 `sac` 0/4。與 StackCube（exp_001 n75 vs 18pctRL）的翻轉方向一致。 |
+| 詳細 | [`exp_002/td3_25pct/summary.md`](exp_002/td3_25pct/summary.md)、[`exp_002/td3_25pct/results.md`](exp_002/td3_25pct/results.md)、[`../roadmap/exp_002_td3_teacher.md`](../roadmap/exp_002_td3_teacher.md) |
+
+![exp_002 td3_25pct](exp_002/td3_25pct/fig_exp_002.png)
+
 ## EXP_B7：demo 很少時，IBRL soft 被幾乎 0 成功的老師拖垮，E1、LQBC 不會
 
 | 項目 | 內容 |

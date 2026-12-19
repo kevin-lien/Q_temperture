@@ -42,11 +42,22 @@ else
     RUN_ROOT="${EXP_001_RUN_ROOT:-${ROOT}/runs/tmp2/exp_001_${TAG}}"
     OUT_DIR="${ROOT}/results/exp_001/${TAG}"
 fi
-TEACHER="${ROOT}/teachers/exp5_demo_count/stackcube_${TAG}.pt"
+TEACHER="${EXP_001_TEACHER:-}"
+if [[ -z "${TEACHER}" ]]; then
+    if [[ "${TAG}" == "18pctRL" ]]; then
+        TEACHER="${ROOT}/teachers/stackcube_18pct.pt"
+    else
+        TEACHER="${ROOT}/teachers/exp5_demo_count/stackcube_${TAG}.pt"
+    fi
+fi
 [[ -f "${TEACHER}" ]] || { echo "Teacher not found: ${TEACHER}" >&2; exit 1; }
 read -r -a ARMS <<< "${EXP_001_ARMS:-e1 jsrl tgrl}"
 for a in "${ARMS[@]}"; do
-    case "${a}" in e1|jsrl|tgrl) ;; *) echo "Unknown arm in EXP_001_ARMS: ${a}" >&2; exit 1 ;; esac
+    case "${a}" in e1|jsrl|tgrl|soft_lqbc|lqbc) ;; *) echo "Unknown arm in EXP_001_ARMS: ${a}" >&2; exit 1 ;; esac
+done
+read -r -a FIRST_ARMS <<< "${EXP_001_FIRST_ARMS:-}"
+for a in ${FIRST_ARMS[@]+"${FIRST_ARMS[@]}"}; do
+    case "${a}" in e1|jsrl|tgrl|soft_lqbc|lqbc) ;; *) echo "Unknown arm in EXP_001_FIRST_ARMS: ${a}" >&2; exit 1 ;; esac
 done
 SEEDS=(0 1 2 3)
 MAXC="${EXP_001_MAX_CONCURRENT:-2}"
@@ -90,7 +101,7 @@ gpu1_check() {
 }
 
 busy_slots() {
-    pgrep -fc "experiments/exp_001_sac_baselines.py" || true
+    echo $(( $(pgrep -fc "experiments/exp_001_sac_baselines.py" || true) + $(pgrep -fc "experiments/exp6_sac_lqbc.py" || true) ))
 }
 
 wait_slot() {
@@ -116,14 +127,27 @@ run_one() {
     # arm seed steps out_dir wandb_group
     local arm="$1" seed="$2" steps="$3" out_dir="$4" wgroup="$5"
     mkdir -p "${out_dir}"
-    taskset -c 0-9 "${PY}" "${ROOT}/experiments/exp_001_sac_baselines.py" \
-        --arm "${arm}" \
-        --teacher "${TEACHER}" \
-        --teacher-tag "${TAG}" \
-        --seed "${seed}" \
-        --max-steps "${steps}" \
-        --out-dir "${out_dir}" \
-        --wandb-group "${wgroup}" > "${out_dir}/train.log" 2>&1
+    if [[ "${arm}" == "lqbc" || "${arm}" == "soft_lqbc" ]]; then
+        taskset -c 0-9 "${PY}" "${ROOT}/experiments/exp6_sac_lqbc.py" \
+            --arm "${arm}" \
+            --teacher "${TEACHER}" \
+            --teacher-tag "${TAG}" \
+            --seed "${seed}" \
+            --max-steps "${steps}" \
+            --temperature 0.3 \
+            --lambda2 1.0 \
+            --out-dir "${out_dir}" \
+            --wandb-group "${wgroup}" > "${out_dir}/train.log" 2>&1
+    else
+        taskset -c 0-9 "${PY}" "${ROOT}/experiments/exp_001_sac_baselines.py" \
+            --arm "${arm}" \
+            --teacher "${TEACHER}" \
+            --teacher-tag "${TAG}" \
+            --seed "${seed}" \
+            --max-steps "${steps}" \
+            --out-dir "${out_dir}" \
+            --wandb-group "${wgroup}" > "${out_dir}/train.log" 2>&1
+    fi
 }
 
 cmd="${1:-}"
@@ -186,13 +210,35 @@ EOF
         mkdir -p "${MAIN_DIR}"
         note "exp_001 main started: ${TAG}, arms=(${ARMS[*]}), seeds=(0..3), max_concurrent=${MAXC}"
 
-        # Seed-major queue order (per CLAUDE.md §3)
+        # Seed-major queue order (per CLAUDE.md §3).
+        # If EXP_001_FIRST_ARMS is set, run those arms seed-major first, then the remaining arms seed-major.
         jobs=()
-        for s in "${SEEDS[@]}"; do
+        if (( ${#FIRST_ARMS[@]} > 0 )); then
+            rest_arms=()
             for arm in "${ARMS[@]}"; do
-                jobs+=("${arm}:${s}")
+                in_first=0
+                for fa in "${FIRST_ARMS[@]}"; do
+                    [[ "${arm}" == "${fa}" ]] && in_first=1 && break
+                done
+                (( in_first == 0 )) && rest_arms+=("${arm}")
             done
-        done
+            for s in "${SEEDS[@]}"; do
+                for arm in "${FIRST_ARMS[@]}"; do
+                    jobs+=("${arm}:${s}")
+                done
+            done
+            for s in "${SEEDS[@]}"; do
+                for arm in ${rest_arms[@]+"${rest_arms[@]}"}; do
+                    jobs+=("${arm}:${s}")
+                done
+            done
+        else
+            for s in "${SEEDS[@]}"; do
+                for arm in "${ARMS[@]}"; do
+                    jobs+=("${arm}:${s}")
+                done
+            done
+        fi
 
         pids=()
         rc=0
@@ -258,12 +304,15 @@ EOF
 
     plot)
         cpu_env
+        tjson_args=()
+        tjson="${ROOT}/teachers/exp5_demo_count/stackcube_${TAG}.json"
+        [[ -f "${tjson}" ]] && tjson_args=(--teacher-json "${tjson}")
         exec "${PY}" "${ROOT}/experiments/exp_001_plot.py" \
             --root "${RUN_ROOT}/main" \
             --anchor-root "${ROOT}/results/exp_001/exp6_anchors" \
             --exp6-results "${ROOT}/results/exp6/results.json" \
             --teacher-tag "${TAG}" \
-            --teacher-json "${ROOT}/teachers/exp5_demo_count/stackcube_${TAG}.json" \
+            "${tjson_args[@]}" \
             --arms "${ARMS[*]}" \
             --out-dir "${OUT_DIR}" "$@"
         ;;

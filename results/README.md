@@ -20,6 +20,8 @@
 | [EXP_X1](exp_x1/partial/summary.md) | 進度加權 Self-BC | StackCube | ⏸️ G4 未過 |
 | [EXP_X1.1](exp_x1/weighting/summary.md) | 回升動作計分驗證 | StackCube | ✅ |
 | [exp6](#exp6sac-下的-hard--soft-live-q-filter-bc) | SAC 下的 Hard / Soft Live Q-filter BC 與 Accept Rate 分析 | StackCube | ✅ |
+| [exp_001](#exp_001sac-骨幹下-soft--hard-lqbc-對-e1jsrltgrl) | 統一 SAC 骨幹：Soft/Hard LQBC 對 E1、JSRL、TGRL（n75 / n50） | StackCube | ✅ |
+| [exp_002](#exp_002peginsertionside-v1-統一-sac-黑盒老師比較) | 統一 SAC 骨幹：Soft/Hard LQBC 對 E1、JSRL、TGRL（peg_bc25） | PegInsertionSide | ✅ |
 
 ---
 
@@ -217,3 +219,15 @@
 | 詳細 | [`exp_001/summary.md`](exp_001/summary.md)、[`exp_001/results.md`](exp_001/results.md)、[`../roadmap/exp_001_sac_baselines.md`](../roadmap/exp_001_sac_baselines.md) |
 
 ![exp_001](exp_001/fig_exp_001.png)
+
+## exp_002：PegInsertionSide-v1 統一 SAC 黑盒老師比較
+
+| 項目 | 內容 |
+|---|---|
+| 問題 | 在 8 維關節控制、$H=100$ 的稀疏獎勵 `PegInsertionSide-v1`（`peg_bc25` 26.4%）上，統一 SAC 骨幹下的 `soft_lqbc`、`lqbc`、`e1`、`jsrl`、`tgrl` 表現如何？ |
+| 任務／設定 | ManiSkill3 `PegInsertionSide-v1` sparse（`pd_joint_delta_pos`），SAC（$\gamma=0.99$、`log_std_max=-1.6`），5 組 × 4 seeds × 4M 步（共 20 runs） |
+| 狀態 | ✅ 2026-12-18 完成（20/20 runs） |
+| 主要結果 | `jsrl` AUC 最高（`0.664 ± 0.033`，last-5 `0.952 ± 0.022`，4/4 學會，0.44M 老師步）；`soft_lqbc` 以 **0% 老師執行**拿下 4/4 穩定收斂與最低 SD（AUC `0.525 ± 0.067`、last-5 **`0.957 ± 0.007`**），打平 `e1`（AUC `0.496`、last-5 `0.961`、0.81M 老師步）並大幅勝過 `lqbc`（AUC `0.271`、last-5 `0.741`、3/4）與 `tgrl`（`0.000`、0/4）。 |
+| 詳細 | [`exp_002/summary.md`](exp_002/summary.md)、[`exp_002/results.md`](exp_002/results.md)、[`../roadmap/exp_002_peginsertionside.md`](../roadmap/exp_002_peginsertionside.md) |
+
+![exp_002](exp_002/fig_exp_002.png)

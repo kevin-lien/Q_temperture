@@ -24,7 +24,14 @@ matplotlib.use("Agg")
 import matplotlib.pyplot as plt  # noqa: E402
 import numpy as np  # noqa: E402
 
-TEACHER_SUCCESS_DEFAULT = {"n50": 0.066, "n75": 0.150, "n100": 0.240, "n150": 0.377, "n200": 0.488}
+TEACHER_SUCCESS_DEFAULT = {
+    "n50": 0.066,
+    "n75": 0.150,
+    "n100": 0.240,
+    "n150": 0.377,
+    "n200": 0.488,
+    "18pctRL": 0.138671875,
+}
 
 # (arm_key, display_name, color, linestyle, source_group, dir_pattern)
 ARMS_SPEC = (
@@ -116,7 +123,8 @@ def main(argv: Optional[Sequence[str]] = None) -> None:
 
     data: Dict[str, Dict[int, Dict]] = {}
     for arm, _, _, _, src, pat in arms_spec:
-        base = anchor_root if src == "anchor" else root
+        use_new = arm in new_arms
+        base = root if use_new else anchor_root
         data[arm] = {}
         for s in seeds:
             r = load_run(base / pat.format(s=s, tag=tag), args.partial)
@@ -145,7 +153,8 @@ def main(argv: Optional[Sequence[str]] = None) -> None:
             axes[1].fill_between(xt, np.clip(mut - sdt, 0, 1), np.clip(mut + sdt, 0, 1), color=color, alpha=0.12)
 
     if teacher_sr is not None:
-        axes[0].axhline(teacher_sr, color="#333333", ls=":", lw=1.4, label=f"BC teacher {tag} ({teacher_sr:.1%})")
+        tkind = "RL teacher" if "RL" in tag else "BC teacher"
+        axes[0].axhline(teacher_sr, color="#333333", ls=":", lw=1.4, label=f"{tkind} {tag} ({teacher_sr:.1%})")
     axes[0].set(title="Student-alone eval success rate (end, no noise)", xlabel="Train env steps (M)", ylabel="Success rate", ylim=(-0.02, 1.02))
     axes[1].set(title="Training: fraction of env steps executed by teacher", xlabel="Train env steps (M)", ylabel="Teacher execution fraction", ylim=(-0.02, 1.02))
     for ax in axes:
@@ -178,6 +187,8 @@ def main(argv: Optional[Sequence[str]] = None) -> None:
     lines.append("|---|---|---|---|---|---|---|---|")
 
     for arm, name, _, _, src, _ in arms_spec:
+        if arm in new_arms:
+            src = "new"
         runs = data[arm]
         aucs = {s: float(r["sr"].mean()) for s, r in runs.items()}
         l5s = {s: float(r["sr"][-5:].mean()) for s, r in runs.items()}

@@ -63,7 +63,7 @@ def main(argv: Optional[Sequence[str]] = None) -> None:
     ap.add_argument("--setting", default="stackcube_18pctRL")
     ap.add_argument("--teacher-sr", type=float, default=0.138671875)
     ap.add_argument("--seeds", default="0")
-    ap.add_argument("--lambdas", default="0.1,0.3,1.0,3.0,10.0,30.0")
+    ap.add_argument("--lambdas", default="0.01,0.03,0.1,0.3,1.0,3.0,10.0,30.0")
     ap.add_argument("--out-dir", default="results/exp_003/stackcube_18pctRL")
     ap.add_argument("--partial", action="store_true")
     args = ap.parse_args(argv)
@@ -139,9 +139,9 @@ def main(argv: Optional[Sequence[str]] = None) -> None:
     plt.close(fig)
 
     # 2. Per-lambda learning curves grid
-    ncols = 3
+    ncols = 4 if len(lambdas_str) > 6 else 3
     nrows = int(np.ceil(len(lambdas_str) / ncols))
-    fig2, axes2 = plt.subplots(nrows, ncols, figsize=(15, 4.2 * nrows), sharex=True, sharey=True)
+    fig2, axes2 = plt.subplots(nrows, ncols, figsize=(4.4 * ncols, 4.0 * nrows), sharex=True, sharey=True)
     axes_flat = np.asarray(axes2).reshape(-1)
     for idx, l_str in enumerate(lambdas_str):
         ax = axes_flat[idx]

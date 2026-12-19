@@ -41,7 +41,7 @@ REUSE_SOFT_L1_DIR="${ROOT}/runs/tmp2/exp_001_18pctRL/main"
 [[ -f "${TEACHER}" ]] || { echo "Teacher not found: ${TEACHER}" >&2; exit 1; }
 
 # Queue order: high/extreme lambdas first so breakdown of const_bc is visible early.
-read -r -a LAMBDAS <<< "${EXP_003_LAMBDAS:-10.0 30.0 0.1 3.0 0.3 1.0}"
+read -r -a LAMBDAS <<< "${EXP_003_LAMBDAS:-10.0 30.0 0.1 3.0 0.3 1.0 0.03 0.01}"
 read -r -a SEEDS <<< "${EXP_003_SEEDS:-0}"
 ARMS=(const_bc soft_lqbc)
 MAXC="${EXP_003_MAX_CONCURRENT:-2}"
@@ -290,7 +290,7 @@ EOF
             --reuse-soft-l1-dir "${REUSE_SOFT_L1_DIR}" \
             --setting "${SETTING}" \
             --seeds "$(IFS=,; echo "${SEEDS[*]}")" \
-            --lambdas "0.1,0.3,1.0,3.0,10.0,30.0" \
+            --lambdas "0.01,0.03,0.1,0.3,1.0,3.0,10.0,30.0" \
             --out-dir "${OUT_DIR}" "$@"
         ;;
 

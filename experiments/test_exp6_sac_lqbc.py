@@ -84,7 +84,7 @@ def test_compute_bc_weights_hard_and_soft():
         compute_bc_weights(gaps, "soft_lqbc", temperature=0.0)
 
 
-@pytest.mark.parametrize("arm", ["sac", "lqbc", "soft_lqbc", "const_bc"])
+@pytest.mark.parametrize("arm", ["sac", "lqbc", "soft_lqbc", "const_bc", "soft_shuffle"])
 def test_agent_updates_and_diagnostics(arm: str):
     torch.manual_seed(42)
     obs_dim, act_dim = 16, 4
@@ -223,3 +223,28 @@ def test_const_bc_bc_loss_equals_weighted_mse():
     assert agent.bc_const_weight == 0.5 and agent.lambda2 == 1.0
     m = agent.update_many(replay, num_critic_updates=2, batch_size=32, collect_metrics=True)
     assert m["bc/bc_loss"] > 0.0 and math.isfinite(m["bc/bc_loss"])
+
+
+def test_soft_shuffle_keeps_the_soft_weights_but_breaks_the_state_pairing():
+    torch.manual_seed(0)
+    gaps = torch.linspace(-2.0, 2.0, 257)
+    w_soft = compute_bc_weights(gaps, "soft_lqbc", temperature=0.3)
+    w_shuf = compute_bc_weights(gaps, "soft_shuffle", temperature=0.3)
+    assert torch.allclose(torch.sort(w_shuf).values, torch.sort(w_soft).values)   # same multiset of weights
+    assert float(w_shuf.mean()) == pytest.approx(float(w_soft.mean()), abs=1e-6)  # same per-step mean
+    assert not torch.allclose(w_shuf, w_soft)                                       # pairing broken
+    corr = torch.corrcoef(torch.stack([gaps, w_shuf]))[0, 1]
+    assert abs(float(corr)) < 0.3                                                   # ~no relation to Delta Q
+
+
+def test_sac_actor_teacher_payload_matches_the_deterministic_mean_action(tmp_path):
+    from experiments.exp6_sac_lqbc import TanhGaussianActor, sac_actor_teacher_payload
+    from experiments.maniskill_core import FrozenTeacher
+    torch.manual_seed(0)
+    actor = TanhGaussianActor(obs_dim=11, act_dim=3, hidden_dims=(32, 16))
+    path = tmp_path / "t.pt"
+    torch.save(sac_actor_teacher_payload(actor, {"x": 1}), path)
+    teacher = FrozenTeacher(path, device=torch.device("cpu"))
+    obs = torch.randn(64, 11)
+    assert torch.allclose(teacher.query(obs), actor.mean_action(obs).detach(), atol=1e-6)
+    assert teacher.meta == {"x": 1}

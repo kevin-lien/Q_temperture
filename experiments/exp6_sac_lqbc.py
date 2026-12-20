@@ -42,8 +42,8 @@ from experiments.maniskill_core import (  # noqa: E402
 )
 
 TAIPEI_TZ = timezone(timedelta(hours=8))
-ARMS = ("sac", "lqbc", "soft_lqbc", "const_bc")
-BC_ARMS = ("lqbc", "soft_lqbc", "const_bc")   # arms with a live teacher label buffer and a BC term
+ARMS = ("sac", "lqbc", "soft_lqbc", "const_bc", "soft_lcb", "soft_shuffle")
+BC_ARMS = ("lqbc", "soft_lqbc", "const_bc", "soft_lcb", "soft_shuffle")   # arms with a live teacher label buffer and a BC term
 LOG2 = math.log(2.0)
 
 
@@ -148,6 +148,22 @@ def compute_q_gap(
     return critic.min_q(obs, teacher_act) - critic.min_q(obs, student_mean_act)
 
 
+def compute_arm_q_gap(
+    critic: TwinCritic,
+    obs: torch.Tensor,
+    teacher_act: torch.Tensor,
+    student_mean_act: torch.Tensor,
+    arm: str,
+) -> torch.Tensor:
+    """soft_lcb (EXP_J1 method B'): the gap both critics agree on, min_i [Q_i(s, a^T) - Q_i(s, mu(s))] (a lower
+    confidence bound on the teacher's advantage); every other arm: compute_q_gap."""
+    if arm == "soft_lcb":
+        q1t, q2t = critic(obs, teacher_act)
+        q1s, q2s = critic(obs, student_mean_act)
+        return torch.minimum(q1t - q1s, q2t - q2s)
+    return compute_q_gap(critic, obs, teacher_act, student_mean_act)
+
+
 def compute_bc_weights(q_gap: torch.Tensor, arm: str, temperature: float, const_weight: float = 0.33) -> torch.Tensor:
     """Hard indicator 1[Delta Q > 0] for lqbc, sigmoid(Delta Q / T) for soft_lqbc, or a constant weight for const_bc
     (EXP_M1-b ablation: same BC term on the same live teacher labels, no Q-filter)."""
@@ -155,11 +171,32 @@ def compute_bc_weights(q_gap: torch.Tensor, arm: str, temperature: float, const_
         return torch.full_like(q_gap, float(const_weight))
     if arm == "lqbc":
         return (q_gap > 0.0).to(q_gap.dtype)
-    if arm == "soft_lqbc":
+    if arm in ("soft_lqbc", "soft_lcb", "soft_shuffle"):
         if temperature <= 0.0:
             raise ValueError(f"temperature must be > 0, got {temperature}")
-        return torch.sigmoid(torch.clamp(q_gap / temperature, -50.0, 50.0))
+        w = torch.sigmoid(torch.clamp(q_gap / temperature, -50.0, 50.0))
+        if arm == "soft_shuffle":
+            # exp_final_3b control: the same soft weights, randomly reassigned to the states of the batch, so the
+            # per-step mean (and its schedule over training) is kept but the state-to-weight pairing is broken.
+            # argsort(rand) instead of randperm: torch.rand is CUDA-graph safe.
+            w = w[torch.argsort(torch.rand(w.shape[0], device=w.device))]
+        return w
     raise ValueError(f"BC weights undefined for arm={arm!r}")
+
+
+def sac_actor_teacher_payload(actor: "TanhGaussianActor", meta: Dict) -> Dict:
+    """Frozen-teacher checkpoint (maniskill_core.FrozenTeacher / save_teacher_checkpoint format) of a SAC actor's
+    deterministic mean action tanh(mean_head(backbone(s))): backbone Linear layers -> Actor.net.0 / net.2 ...,
+    mean_head -> the last Linear. exp_final: good RL teachers are SAC dense-reward snapshots."""
+    sd, out, i = actor.state_dict(), {}, 0
+    for k in range(len(actor.hidden_dims)):
+        out[f"net.{2 * k}.weight"] = sd[f"backbone.{2 * k}.weight"].detach().cpu().clone()
+        out[f"net.{2 * k}.bias"] = sd[f"backbone.{2 * k}.bias"].detach().cpu().clone()
+        i = 2 * k + 2
+    out[f"net.{i}.weight"] = sd["mean_head.weight"].detach().cpu().clone()
+    out[f"net.{i}.bias"] = sd["mean_head.bias"].detach().cpu().clone()
+    return {"obs_dim": actor.obs_dim, "act_dim": actor.act_dim, "hidden_dims": list(actor.hidden_dims),
+            "action_high": actor.action_high, "dropout": 0.0, "actor_state_dict": out, "meta": meta}
 
 
 class SACLQBCAgent:
@@ -308,7 +345,7 @@ class SACLQBCAgent:
                 bc_obs, bc_act = self.live_labels.sample(self.bc_batch_size)
                 mu_bc = self.actor.mean_action(bc_obs)
                 with torch.no_grad():
-                    q_gap = compute_q_gap(self.critic, bc_obs, bc_act, mu_bc.detach())
+                    q_gap = compute_arm_q_gap(self.critic, bc_obs, bc_act, mu_bc.detach(), self.arm)
                     w_bc = compute_bc_weights(q_gap, self.arm, self.temperature, self.bc_const_weight)
                     batch_accept_hard = float((q_gap > 0.0).float().mean().item())
                     batch_soft_w_mean = float(
@@ -422,7 +459,7 @@ class SACLQBCAgent:
                         bc_act = self.live_labels.act[bix]
                         mu_bc = self.actor.mean_action(bc_obs)
                         with torch.no_grad():
-                            q_gap = compute_q_gap(self.critic, bc_obs, bc_act, mu_bc.detach())
+                            q_gap = compute_arm_q_gap(self.critic, bc_obs, bc_act, mu_bc.detach(), self.arm)
                             w_bc = compute_bc_weights(q_gap, self.arm, self.temperature, self.bc_const_weight)
                             last_acc = (q_gap > 0.0).float().mean()
                             last_sw = torch.sigmoid(torch.clamp(q_gap / self.temperature, -50.0, 50.0)).mean()
@@ -575,7 +612,7 @@ class SACLQBCAgent:
         n = min(int(sample_size), self.live_labels.size)
         bc_obs, bc_act = self.live_labels.sample(n)
         mu_bc = self.actor.mean_action(bc_obs)
-        q_gap = compute_q_gap(self.critic, bc_obs, bc_act, mu_bc)
+        q_gap = compute_arm_q_gap(self.critic, bc_obs, bc_act, mu_bc, self.arm)
         if not bool(torch.isfinite(q_gap).all()):
             raise FloatingPointError("Non-finite Delta Q in compute_bc_diagnostics")
         abs_gap = q_gap.abs()
@@ -653,6 +690,10 @@ def main(argv: Optional[Sequence[str]] = None) -> None:
     parser.add_argument("--env-id", default=DEFAULT_ENV_ID)
     parser.add_argument("--control-mode", default=DEFAULT_CONTROL_MODE)
     parser.add_argument("--reward-mode", default="sparse")
+    parser.add_argument("--snapshot-range", type=float, nargs=2, default=None, metavar=("LO", "HI"),
+                        help="save a frozen-teacher snapshot (snapshots/step_*_sr_*.pt) at every eval with LO <= sr <= HI")
+    parser.add_argument("--stop-after-success", type=float, default=None,
+                        help="end the run early once an eval reaches this success and a snapshot exists")
     args = parser.parse_args(argv)
 
     if args.arm in BC_ARMS and not args.teacher:
@@ -731,7 +772,7 @@ def main(argv: Optional[Sequence[str]] = None) -> None:
     started_at = taipei_now()
     run_name = args.run_name or (
         f"{args.arm}_{args.teacher_tag}_T{args.temperature:g}_s{args.seed}"
-        if args.arm == "soft_lqbc"
+        if args.arm in ("soft_lqbc", "soft_shuffle")
         else f"{args.arm}_{args.teacher_tag}_s{args.seed}"
     )
 
@@ -812,7 +853,8 @@ def main(argv: Optional[Sequence[str]] = None) -> None:
     last_eval_sr = None
 
     try:
-        while env_steps < args.max_steps:
+        n_snaps, stop_early = 0, False
+        while env_steps < args.max_steps and not stop_early:
             if env_steps < args.learning_starts:
                 exec_act = torch.empty((args.num_envs, act_dim), device=device).uniform_(-1.0, 1.0)
             else:
@@ -866,6 +908,20 @@ def main(argv: Optional[Sequence[str]] = None) -> None:
 
                 append_jsonl(metrics_path, row)
                 wandb.log(row, step=env_steps)
+                sr_now = ev["eval/success_rate"]
+                if args.snapshot_range is not None and args.snapshot_range[0] <= sr_now <= args.snapshot_range[1]:
+                    snap = out_dir / "snapshots" / f"step_{env_steps}_sr_{sr_now:.3f}.pt"
+                    snap.parent.mkdir(parents=True, exist_ok=True)
+                    smeta = {"source": "exp6_sac_lqbc snapshot", "arm": args.arm, "env_id": args.env_id,
+                             "control_mode": args.control_mode, "reward_mode": args.reward_mode, "seed": args.seed,
+                             "train_env_steps": env_steps, "eval_success_rate_128": sr_now,
+                             "eval_success_once_128": ev["eval/success_once"], "saved_at_taipei": taipei_now()}
+                    torch.save(sac_actor_teacher_payload(agent.actor, smeta), snap)
+                    n_snaps += 1
+                if args.stop_after_success is not None and sr_now >= args.stop_after_success and n_snaps > 0:
+                    print(f"[{taipei_now()}] sr={sr_now:.3f} >= {args.stop_after_success} with {n_snaps} snapshot(s); "
+                          "stopping early", flush=True)
+                    stop_early = True
 
                 append_jsonl(
                     progress_path,

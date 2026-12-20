@@ -12,6 +12,14 @@ Arms implemented here (compared against exp6's sac, lqbc, soft_lqbc on n75):
   - tgrl : Teacher-Guided RL (Shenfeld et al., ICML 2023) adapted for SAC + deterministic black-box
            teacher (MSE divergence + discounted Q_bc critic + auxiliary pure-RL actor + dual beta update
            with sparse-reward zero-return hold fix).
+
+EXP_J1 arms (roadmap/EXP_J1_rollin_lqbc.md), both "teacher executes a prefix, student learns with a Q-filtered BC
+term on live teacher labels"; the teacher's executed transitions go into the SAC replay buffer (as in JSRL):
+  - roll_soft : method A = JSRL-Curriculum prefix (same schedule as jsrl) + soft LQBC (sigma(dQ/T), T 0.3)
+  - qhand     : method B' = Q-handover: the teacher acts from the episode start until both critics agree the
+                student is better (max_i [Q_i(s,a^T) - Q_i(s,mu(s))] < -eps for `patience` steps); then the student
+                acts to the end (never back to the teacher). A fraction of lanes per episode is student-only.
+                BC weight sigma(min_i [Q_i(s,a^T) - Q_i(s,mu(s))] / T) (arm soft_lcb of exp6_sac_lqbc).
 """
 from __future__ import annotations
 
@@ -41,11 +49,13 @@ from experiments.exp6_sac_lqbc import (  # noqa: E402
     SACLQBCAgent,
     TanhGaussianActor,
 )
+from repro.jsrl import PrefixSchedule  # noqa: E402
 from experiments.maniskill_core import (  # noqa: E402
     ActionSelector,
     DEFAULT_CONTROL_MODE,
     DEFAULT_ENV_ID,
     FrozenTeacher,
+    GPULabelBuffer,
     GPUReplayBuffer,
     TwinCritic,
     evaluate_policy,
@@ -55,7 +65,8 @@ from experiments.maniskill_core import (  # noqa: E402
 from repro.jsrl import add_jsrl_arguments, jsrl_kwargs  # noqa: E402
 
 TAIPEI_TZ = timezone(timedelta(hours=8))
-ARMS = ("e1", "jsrl", "tgrl")
+ARMS = ("e1", "jsrl", "tgrl", "roll_soft", "qhand")
+ROLL_ARMS = ("roll_soft", "qhand")   # EXP_J1: teacher prefix + Q-filtered BC
 
 
 def taipei_now() -> str:
@@ -403,6 +414,101 @@ class TGRLAgent:
         p.with_suffix(".json").write_text(json.dumps(meta, indent=2) + "\n")
 
 
+class QHandover:
+    """EXP_J1 method B': per-lane, once-per-episode handover from teacher to student, decided by the critics.
+
+    At each step of an episode, a lane that is still on the teacher hands over when both critics agree that the
+    student's mean action beats the teacher's action by more than eps (max_i [Q_i(s,a^T) - Q_i(s,mu(s))] < -eps)
+    for `patience` consecutive steps; from then on the student acts until the episode ends. While the critics are
+    unsure (early training, Q ~ 0) the teacher keeps the whole episode, like JSRL's first stage. A fraction
+    `student_frac` of lanes is drawn each episode to be student-only from the start (they keep the start states
+    trained). No handover before `allow` is set (warm-up: the critic is untrained).
+    """
+
+    def __init__(self, num_envs: int, horizon: int, device: torch.device, seed: int = 0,
+                 student_frac: float = 0.2, eps: float = 0.05, patience: int = 2) -> None:
+        if not 0.0 <= student_frac <= 1.0 or eps < 0.0 or patience < 1:
+            raise ValueError("QHandover needs student_frac in [0, 1], eps >= 0, patience >= 1")
+        self.n, self.horizon, self.device = int(num_envs), int(horizon), device
+        self.student_frac, self.eps, self.patience = float(student_frac), float(eps), int(patience)
+        self.gen = torch.Generator(device=device)
+        self.gen.manual_seed(20261219 + int(seed))
+        self.total = 0
+        self._teacher_gpu = torch.zeros((), dtype=torch.long, device=device)
+        self._win_n = 0
+        self._win_teacher_gpu = torch.zeros((), dtype=torch.long, device=device)
+        self.episodes = 0
+        self._hand_sum = 0.0     # handover step summed over teacher-start lanes (horizon if never)
+        self._hand_cnt = 0
+        self._never = 0
+        self._last = {}
+        self._start()
+
+    def _start(self) -> None:
+        self.t = 0
+        self.student_only = torch.rand(self.n, generator=self.gen, device=self.device) < self.student_frac
+        self.handed = self.student_only.clone()
+        self.hand_step = torch.full((self.n,), self.horizon, dtype=torch.long, device=self.device)
+        self.streak = torch.zeros(self.n, dtype=torch.long, device=self.device)
+
+    @torch.no_grad()
+    def choose(self, critic: TwinCritic, obs: torch.Tensor, learner_act: torch.Tensor, teacher_act: torch.Tensor,
+               student_mean: torch.Tensor, allow: bool) -> Tuple[torch.Tensor, torch.Tensor]:
+        if self.t >= self.horizon:
+            raise RuntimeError("QHandover episode ended: call end_episodes first")
+        if allow:
+            q1t, q2t = critic(obs, teacher_act)
+            q1s, q2s = critic(obs, student_mean)
+            gap_max = torch.maximum(q1t - q1s, q2t - q2s)
+            if not bool(torch.isfinite(gap_max).all()):
+                raise FloatingPointError("Nonfinite Q gap in QHandover")
+            sure = gap_max < -self.eps
+            self.streak = torch.where(sure & ~self.handed, self.streak + 1, torch.zeros_like(self.streak))
+            new = (~self.handed) & (self.streak >= self.patience)
+            self.hand_step = torch.where(new, torch.full_like(self.hand_step, self.t), self.hand_step)
+            self.handed = self.handed | new
+        use = ~self.handed
+        self.t += 1
+        k = use.long().sum()
+        self.total += self.n
+        self._teacher_gpu += k
+        self._win_n += self.n
+        self._win_teacher_gpu += k
+        return torch.where(use.unsqueeze(-1), teacher_act, learner_act), use
+
+    def end_episodes(self) -> None:
+        if self.t != self.horizon:
+            raise ValueError("QHandover requires complete synchronous episodes of the declared horizon")
+        lanes = ~self.student_only
+        c = int(lanes.sum().item())
+        if c:
+            self._hand_sum += float(self.hand_step[lanes].float().sum().item())
+            self._hand_cnt += c
+            self._never += int((self.hand_step[lanes] >= self.horizon).sum().item())
+        self.episodes += self.n
+        self._start()
+
+    def metrics(self) -> Dict[str, float]:
+        tt = int(self._teacher_gpu.item())
+        m = {
+            "exec/teacher_fraction_total": tt / max(self.total, 1),
+            "exec/teacher_steps_total": float(tt),
+            "qhand/completed_episodes": float(self.episodes),
+        }
+        if self._win_n:
+            m["exec/teacher_fraction"] = int(self._win_teacher_gpu.item()) / self._win_n
+            self._win_n = 0
+            self._win_teacher_gpu.zero_()
+        if self._hand_cnt:
+            m["qhand/handover_step_mean"] = self._hand_sum / self._hand_cnt      # horizon = teacher kept it all
+            m["qhand/never_handed_fraction"] = self._never / self._hand_cnt
+            self._hand_sum, self._hand_cnt, self._never = 0.0, 0, 0
+            self._last = {k: v for k, v in m.items() if k.startswith("qhand/")}
+        else:
+            m.update(self._last)
+        return m
+
+
 def main(argv: Optional[Sequence[str]] = None) -> None:
     import wandb
 
@@ -446,6 +552,14 @@ def main(argv: Optional[Sequence[str]] = None) -> None:
     parser.add_argument("--tgrl-coef-step", type=float, default=0.01)
     parser.add_argument("--tgrl-coef-max", type=float, default=2.0)
     parser.add_argument("--tgrl-window-rounds", type=int, default=4)
+    # EXP_J1 (roll_soft, qhand): soft LQBC term, as exp6 / exp_001 soft_lqbc
+    parser.add_argument("--lambda2", type=float, default=1.0)
+    parser.add_argument("--temperature", type=float, default=0.3)
+    parser.add_argument("--bc-batch-size", type=int, default=128)
+    parser.add_argument("--label-buffer-size", type=int, default=1_000_000)
+    parser.add_argument("--qhand-student-frac", type=float, default=0.2)
+    parser.add_argument("--qhand-eps", type=float, default=0.05)
+    parser.add_argument("--qhand-patience", type=int, default=2)
     args = parser.parse_args(argv)
 
     torch.set_float32_matmul_precision("high")
@@ -491,7 +605,43 @@ def main(argv: Optional[Sequence[str]] = None) -> None:
         )
 
     selector: Optional[ActionSelector] = None
-    if args.arm == "e1":
+    labels: Optional[GPULabelBuffer] = None
+    prefix: Optional[PrefixSchedule] = None
+    qhand: Optional[QHandover] = None
+    roll_teacher_gpu = torch.zeros((), dtype=torch.long, device=device)   # no per-step host sync
+    roll_win_gpu = torch.zeros((), dtype=torch.long, device=device)
+    roll_total = 0
+    roll_win_n = 0
+    roll_teacher_total = 0
+    if args.arm in ROLL_ARMS:
+        labels = GPULabelBuffer(args.label_buffer_size, obs_dim, act_dim, device=device, seed=args.seed)
+        agent = SACLQBCAgent(
+            obs_dim=obs_dim,
+            act_dim=act_dim,
+            device=device,
+            arm="soft_lqbc" if args.arm == "roll_soft" else "soft_lcb",
+            hidden_dims=hidden_dims,
+            critic_layer_norm=True,
+            lr=args.lr,
+            gamma=args.gamma,
+            tau=args.tau,
+            initial_alpha=args.initial_alpha,
+            target_entropy=args.target_entropy,
+            backup_entropy=False,
+            policy_delay=1,
+            log_std_max=args.log_std_max,
+            log_std_init=args.log_std_init,
+            lambda2=args.lambda2,
+            bc_batch_size=args.bc_batch_size,
+            temperature=args.temperature,
+            live_labels=labels,
+        )
+        if args.arm == "roll_soft":
+            prefix = PrefixSchedule("jsrl_curriculum", seed=args.seed, num_envs=args.num_envs, **jsrl_kwargs(args, horizon))
+        else:
+            qhand = QHandover(args.num_envs, horizon, device, seed=args.seed, student_frac=args.qhand_student_frac,
+                              eps=args.qhand_eps, patience=args.qhand_patience)
+    elif args.arm == "e1":
         selector = ActionSelector(
             mode="ema",
             teacher=teacher,
@@ -663,6 +813,28 @@ def main(argv: Optional[Sequence[str]] = None) -> None:
                     a_main = agent.act(obs[:half], deterministic=False, aux=False)
                     a_aux = agent.act(obs[half:], deterministic=False, aux=True)
                     exec_act = torch.cat([a_main, a_aux], dim=0)
+            elif args.arm in ROLL_ARMS:
+                assert labels is not None and isinstance(agent, SACLQBCAgent)
+                if env_steps < args.learning_starts:
+                    learner_act = torch.empty((args.num_envs, act_dim), device=device).uniform_(-1.0, 1.0)
+                else:
+                    learner_act = agent.act(obs, deterministic=False)
+                teacher_act = teacher.query(obs)            # every step: live BC labels (as soft LQBC)
+                labels.add_batch(obs, teacher_act)
+                if prefix is not None:
+                    use = torch.as_tensor(prefix.teacher_mask(), device=device)
+                    exec_act = torch.where(use.unsqueeze(-1), teacher_act, learner_act)
+                else:
+                    assert qhand is not None
+                    with torch.no_grad():
+                        mu = agent.actor.mean_action(obs)
+                    exec_act, use = qhand.choose(agent.critic, obs, learner_act, teacher_act, mu,
+                                                 allow=env_steps >= args.learning_starts)
+                k = use.long().sum()
+                roll_teacher_gpu += k
+                roll_win_gpu += k
+                roll_total += args.num_envs
+                roll_win_n += args.num_envs
             else:
                 assert selector is not None and isinstance(agent, SACLQBCAgent)
                 if env_steps < args.learning_starts:
@@ -691,6 +863,12 @@ def main(argv: Optional[Sequence[str]] = None) -> None:
                 elif args.arm == "jsrl":
                     assert selector is not None and selector.jsrl is not None
                     selector.jsrl.end_episodes(ep_returns.cpu().numpy())
+                elif args.arm == "roll_soft":
+                    assert prefix is not None
+                    prefix.end_episodes(ep_returns.cpu().numpy())
+                elif args.arm == "qhand":
+                    assert qhand is not None
+                    qhand.end_episodes()
                 else:  # tgrl
                     assert isinstance(agent, TGRLAgent)
                     r_main = float(ep_returns[:half].mean().item())
@@ -721,12 +899,30 @@ def main(argv: Optional[Sequence[str]] = None) -> None:
                 last_eval_steps = env_steps
                 last_eval_sr = ev["eval/success_rate"]
 
-                sel_m = selector.metrics() if selector is not None else {
-                    "exec/teacher_fraction": 0.0,
-                    "exec/teacher_fraction_total": 0.0,
-                    "exec/teacher_steps_total": 0.0,
-                    "exec/teacher_queries": float(tgrl_teacher_queries),
-                }
+                if args.arm in ROLL_ARMS:
+                    roll_teacher_total = int(roll_teacher_gpu.item())
+                    sel_m = {
+                        "exec/teacher_fraction": int(roll_win_gpu.item()) / max(roll_win_n, 1),
+                        "exec/teacher_fraction_total": roll_teacher_total / max(roll_total, 1),
+                        "exec/teacher_steps_total": float(roll_teacher_total),
+                        "exec/teacher_queries": float(teacher.queries),
+                    }
+                    roll_win_gpu.zero_()
+                    roll_win_n = 0
+                    if prefix is not None:
+                        sel_m.update(prefix.metrics())
+                    if qhand is not None:
+                        sel_m.update({k: v for k, v in qhand.metrics().items() if k.startswith("qhand/")})
+                    sel_m.update(agent.compute_bc_diagnostics())
+                elif selector is not None:
+                    sel_m = selector.metrics()
+                else:
+                    sel_m = {
+                        "exec/teacher_fraction": 0.0,
+                        "exec/teacher_fraction_total": 0.0,
+                        "exec/teacher_steps_total": 0.0,
+                        "exec/teacher_queries": float(tgrl_teacher_queries),
+                    }
                 tgrl_m = (
                     {
                         "tgrl/main_train_return": tgrl_last_main_ret,
@@ -801,9 +997,12 @@ def main(argv: Optional[Sequence[str]] = None) -> None:
                 "status": "completed",
                 "train_env_steps": env_steps,
                 "final_eval_success_rate": last_eval_sr,
-                "teacher_fraction_total": (selector.teacher_total / max(selector.total, 1)) if selector is not None else 0.0,
-                "teacher_steps_total": int(selector.teacher_total) if selector is not None else 0,
-                "teacher_queries_total": int(selector.teacher_queries_total()) if selector is not None else int(tgrl_teacher_queries),
+                "teacher_fraction_total": (int(roll_teacher_gpu.item()) / max(roll_total, 1)) if args.arm in ROLL_ARMS
+                else (selector.teacher_total / max(selector.total, 1)) if selector is not None else 0.0,
+                "teacher_steps_total": int(roll_teacher_gpu.item()) if args.arm in ROLL_ARMS
+                else int(selector.teacher_total) if selector is not None else 0,
+                "teacher_queries_total": int(teacher.queries) if args.arm in ROLL_ARMS
+                else int(selector.teacher_queries_total()) if selector is not None else int(tgrl_teacher_queries),
                 "elapsed_seconds": time.perf_counter() - t0,
                 "finished_at_taipei": taipei_now(),
             }

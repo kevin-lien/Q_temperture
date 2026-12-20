@@ -2048,6 +2048,275 @@ def m1_plot(d: dict) -> None:
     plt.close(fig)
 
 
+# ---------------------------------------------------------------------------------------------- EXP_J1 (StackCube)
+J1 = ROOT / "runs" / "tmp2" / "EXP_J1"
+OUT_FIG_J1 = ROOT / "results" / "running_fig_j1.png"
+J1_FIRST = 372                                   # EXP_M2 ends at row 371
+J1_ARMS = ["roll_soft", "qhand"]
+J1_TAGS = ["n50", "n75"]
+J1_SEEDS = ["1", "2"]
+J1_REFS = [("jsrl", "n75"), ("soft_lqbc", "n50")]
+J1_STEPS, J1_SMOKE, J1_SPS_PRIOR = 3_000_000, 60_000, 2400.0
+J1_LABEL = {"roll_soft": "A 前綴+soft", "qhand": "B′ Q交棒", "jsrl": "JSRL", "soft_lqbc": "soft LQBC"}
+
+
+def j1_plan() -> list:
+    plan = [("smoke", a, "n50", "1") for a in J1_ARMS]
+    plan += [("run", a, t, s) for s in J1_SEEDS for t in J1_TAGS for a in J1_ARMS]
+    plan += [("ref", a, t, s) for s in J1_SEEDS for a, t in J1_REFS]
+    return plan
+
+
+def j1_data() -> dict:
+    out = {"_plan": j1_plan()}
+    st = (J1 / "status").read_text() if (J1 / "status").exists() else ""
+    for kind, a, t, s in out["_plan"]:
+        d = J1 / "smoke" / f"{a}-s{s}" if kind == "smoke" else J1 / t / f"{a}-s{s}"
+        r = read_run(d, J1_SMOKE if kind == "smoke" else J1_STEPS, wall_sps=J1_SPS_PRIOR)
+        r["budget"] = J1_SMOKE if kind == "smoke" else J1_STEPS
+        ev = [x for x in r["rows"] if "eval/success_rate" in x]
+        r["stu"] = ev[-1]["eval/success_rate"] if ev else None
+        r["tf"] = ev[-1].get("exec/teacher_fraction") if ev else None
+        if kind == "smoke" and r["status"] == "done" and "SMOKE FAILED" in st:
+            r["status"] = "failed"
+        out[f"{kind}:{a}:{t}:{s}"] = r
+    return out
+
+
+def j1_schedule(d: dict) -> None:
+    t0 = now()
+    keys = [f"{k}:{a}:{t}:{s}" for k, a, t, s in d["_plan"]]
+    sps = [d[k]["avg_sps"] for k in keys if not k.startswith("smoke") and d[k]["avg_sps"] and d[k]["step"] >= 200_000]
+    rate = float(np.mean(sps)) if sps else J1_SPS_PRIOR
+    slots = sorted(d[k]["eta"] for k in keys if d[k]["status"] == "running" and d[k]["eta"])[:MAXC]
+    slots += [t0] * max(0, MAXC - len(slots))
+    prev = t0 - dt.timedelta(minutes=1)
+    for key in keys:
+        r = d[key]
+        if r["status"] != "queued":
+            continue
+        dur = 2 if key.startswith("smoke") else J1_STEPS / rate / 60
+        slots.sort()
+        start = max(slots[0], prev + dt.timedelta(seconds=50))
+        r["eta"] = start + dt.timedelta(minutes=dur)
+        slots[0] = r["eta"]
+        prev = start
+
+
+def j1_lines(d: dict) -> list:
+    runs = [d[f"{k}:{a}:{t}:{s}"] for k, a, t, s in d["_plan"] if k != "smoke"]
+    n_done = sum(r["status"] == "done" for r in runs)
+    lines = [f"## EXP_J1：老師前綴 + Q 過濾 BC（方法 A、B′）對 JSRL，StackCube（exp_001 設定）（{n_done} / {len(runs)} 完成）", ""] + HEAD13
+    for i, (kind, a, t, s) in enumerate(d["_plan"]):
+        r = d[f"{kind}:{a}:{t}:{s}"]
+        step = min(r["step"], r["budget"])
+        sps = "—" if r["sps"] is None or r["status"] != "running" else f"{r['sps']:.0f}"
+        avg = "—" if r["avg_sps"] is None else f"{r['avg_sps']:.0f}"
+        name = "J1 smoke" if kind == "smoke" else (f"J1 對照 {t}" if kind == "ref" else f"J1 {t}")
+        prog = f"{fmt_k(step)}/{fmt_k(r['budget'])}" if kind == "smoke" else f"{step / 1e6:.2f}M/{r['budget'] / 1e6:.0f}M"
+        tf = "" if r["tf"] is None else f"老師執行 {r['tf']:.2f}"
+        note = (f"60K 步，{t}" if kind == "smoke" else ("同機器對照" if kind == "ref" else "0 demo；BC 老師")) + (f"；{tf}" if tf else "")
+        lines.append(f"| {J1_FIRST + i} | {name} | {J1_LABEL[a]} | {s} | {ICON[r['status']]} | {prog} | "
+                     f"{100 * step / r['budget']:.0f}% | {sps} | {avg} | — | {F2(r['stu'])} | {_eta(r)} | {note} |")
+    return lines + ["",
+                    "- 設定同 exp_001：StackCube-v1 sparse、0 demo、SAC、256 GPU envs、3M 步；老師 n50（6.6%）、n75（15.0%）；seeds 1、2。",
+                    "- **A**（`roll_soft`）：JSRL 前綴課程 + soft LQBC。**B′**（`qhand`）：老師從頭執行，兩個 critic 都認為學生較好時才交棒（之後不再切回）；20% lane 全程學生；BC 權重 σ(min_i ΔQ_i / 0.3)。兩者老師的 transition 都進 replay。",
+                    f"- {J1_FIRST}–{J1_FIRST + 1} smoke（60K 步）；之後正式 run seed-major；最後 4 個是同機器對照（JSRL n75、soft LQBC n50），用來畫圖。",
+                    "- 圖：實線＝本機 run；虛線＝exp_001 repo 裡的曲線（其他機器、seeds 0–3）。計畫：`roadmap/EXP_J1_rollin_lqbc.md`；狀態檔：`runs/tmp2/EXP_J1/status`。",
+                    "", "![running J1](running_fig_j1.png)", ""]
+
+
+def j1_plot(d: dict) -> None:
+    import exp_j1_results as j1r
+    j1r.figure(j1r.load(), OUT_FIG_J1, live=True)
+
+
+# ---------------------------------------------------------------------------------- exp_final_3a_ii + exp_final_3b
+FIN = ROOT / "runs" / "tmp2" / "exp_final"
+FIN3A, FIN3B = ROOT / "runs" / "tmp2" / "exp_final_3a_ii", ROOT / "runs" / "tmp2" / "exp_final_3b"
+OUT_FIG_F3A, OUT_FIG_F3B = ROOT / "results" / "running_fig_final_3a.png", ROOT / "results" / "running_fig_final_3b.png"
+FIN_FIRST = 386                                  # EXP_J1 ends at row 385
+FIN_SMOKE, FIN_SPS_PRIOR = 60_000, 1500.0
+FIN_SEEDS = ["0", "1", "2"]
+FIN_LAMS = ["0.1", "0.3", "1", "3", "10"]
+FIN_LABEL = {"soft_lqbc": "soft LQBC", "const_bc": "RL+BC", "lqbc": "hard LQBC", "jsrl": "JSRL",
+             "soft_shuffle": "soft 打亂", "teacher": "SAC dense"}
+FIN_A = {"stack": ["rl14", "rl47"], "peg": ["peg_rl22", "peg_rl46"]}
+FIN_B = {"stack": ["n75", "n200"], "peg": ["peg_bc25", "peg_bc50"]}
+FIN_NEW = {"rl47": ("stack", 6_000_000, "目標 0.47"), "peg_rl46": ("peg", 10_000_000, "目標 0.46")}
+
+
+def fin_task(t: str) -> str:
+    return "peg" if t.startswith("peg_") else "stack"
+
+
+def fin_steps(t: str) -> int:
+    return 4_000_000 if fin_task(t) == "peg" else 3_000_000
+
+
+def fin_seed_jobs(k: str, s: str) -> list:
+    out = [f"3a:{a}:{t}:1:{s}" for t in FIN_A[k] for a in ("soft_lqbc", "const_bc", "lqbc", "jsrl")]
+    return out + [f"3b:{a}:{t}:{l}:{s}" for t in FIN_B[k] for l in FIN_LAMS for a in ("soft_lqbc", "const_bc")]
+
+
+def fin_main_jobs() -> list:   # same order as scripts/run_exp_final.sh queue_jobs (12-19 23:05: StackCube first)
+    out = []
+    for k in ("stack", "peg"):
+        out += [j for s in FIN_SEEDS for j in fin_seed_jobs(k, s)]
+        for s in FIN_SEEDS:
+            out += [f"3b:soft_shuffle:{t}:1:{s}" for t in FIN_B[k]]
+            out += [f"3a:jsrl:{t}:1:{s}" for t in FIN_B[k] if not (t == "n75" and s != "0")]
+    return out
+
+
+def fin_smoke(k: str) -> list:
+    at, bt = FIN_A[k][0], FIN_B[k][0]
+    return [f"3a:{a}:{at}:1:0" for a in ("soft_lqbc", "const_bc", "lqbc", "jsrl")] + \
+        [f"3b:soft_lqbc:{bt}:10:0", f"3b:const_bc:{bt}:10:0", f"3b:soft_shuffle:{bt}:1:0"]
+
+
+def fin_plan() -> list:
+    """(kind, job) in table order: 3a_ii table (new teachers, smoke, runs), then 3b table (smoke, runs)."""
+    jobs = fin_main_jobs()
+    a = [("teacher", f"3a:teacher:{t}:-:-") for t in FIN_NEW]
+    a += [("smoke", j) for k in ("stack", "peg") for j in fin_smoke(k) if j.startswith("3a")]
+    a += [("run", j) for j in jobs if j.startswith("3a")]
+    b = [("smoke", j) for k in ("stack", "peg") for j in fin_smoke(k) if j.startswith("3b")]
+    return a + b + [("run", j) for j in jobs if j.startswith("3b")]
+
+
+def _fin_dir(kind: str, job: str) -> Path:
+    e, a, t, l, s = job.split(":")
+    if kind == "smoke":
+        return FIN / ("smoke" if fin_task(t) == "stack" else "smoke_peg") / job.replace(":", "_")
+    return FIN3A / t / f"{a}-s{s}" if e == "3a" else FIN3B / t / f"{a}-l{l}-s{s}"
+
+
+def fin_teacher(tag: str) -> dict:
+    _, cap, note = FIN_NEW[tag]
+    d = FIN / f"{tag}_teacher" / "run"
+    r = read_run(d, cap, wall_sps=FIN_SPS_PRIOR)
+    r["budget"], r["note"] = cap, note
+    ev = [x for x in r["rows"] if "eval/success_rate" in x]
+    r["stu"] = ev[-1]["eval/success_rate"] if ev else None
+    snaps = list((d / "snapshots").glob("*.pt")) if (d / "snapshots").exists() else []
+    if snaps:
+        r["note"] += f"；{len(snaps)} 個快照"
+    if (FIN / f"{tag}.READY").exists():
+        r["status"] = "done"
+        chk = FIN / f"{tag}_teacher" / "check" / "teacher_check.json"
+        if chk.exists() and json.loads(chk.read_text())["teachers"]:
+            r["note"] += f"；選中 512 集 {json.loads(chk.read_text())['teachers'][0]['success_at_end']:.3f}"
+    elif (FIN / f"{tag}.FAILED").exists():
+        r["status"] = "failed"
+    elif r["status"] == "done":
+        r["status"] = "running"          # run finished, picking the snapshot
+    return r
+
+
+def fin_data() -> dict:
+    out = {"_plan": fin_plan()}
+    st = (FIN / "status").read_text() if (FIN / "status").exists() else ""
+    for kind, job in out["_plan"]:
+        if kind == "teacher":
+            out[job] = fin_teacher(job.split(":")[2])
+            continue
+        t = job.split(":")[2]
+        budget = FIN_SMOKE if kind == "smoke" else fin_steps(t)
+        r = read_run(_fin_dir(kind, job), budget, wall_sps=FIN_SPS_PRIOR)
+        r["budget"] = budget
+        ev = [x for x in r["rows"] if "eval/success_rate" in x]
+        r["stu"] = ev[-1]["eval/success_rate"] if ev else None
+        r["bcw"] = ev[-1].get("bc/soft_weight_mean") if ev else None
+        if kind == "smoke" and r["status"] == "done" and f"SMOKE {fin_task(t)} FAILED" in st:
+            r["status"] = "failed"
+        out[f"{kind}|{job}"] = r
+    return out
+
+
+def _fin_key(kind: str, job: str) -> str:
+    return job if kind == "teacher" else f"{kind}|{job}"
+
+
+def fin_schedule(d: dict) -> None:
+    t0 = now()
+    order = [("smoke", j) for k in ("stack", "peg") for j in fin_smoke(k)] + [("run", j) for j in fin_main_jobs()]
+    keys = [_fin_key(k, j) for k, j in order]
+    rate = {}
+    for task in ("stack", "peg"):
+        sps = [d[k]["avg_sps"] for k in keys if k.startswith("run") and fin_task(k.split(":")[2]) == task
+               and d[k]["avg_sps"] and d[k]["step"] >= 200_000]
+        rate[task] = float(np.mean(sps)) if sps else (FIN_SPS_PRIOR if task == "stack" else 1000.0)
+    allk = keys + [f"3a:teacher:{t}:-:-" for t in FIN_NEW]
+    slots = sorted(d[k]["eta"] for k in allk if d[k]["status"] == "running" and d[k]["eta"])[:MAXC]
+    slots += [t0] * max(0, MAXC - len(slots))
+    prev = t0 - dt.timedelta(minutes=1)
+    for key in keys:
+        r = d[key]
+        if r["status"] != "queued":
+            continue
+        t = key.split(":")[2]
+        dur = 2 if key.startswith("smoke") else fin_steps(t) / rate[fin_task(t)] / 60
+        slots.sort()
+        start = max(slots[0], prev + dt.timedelta(seconds=50))
+        r["eta"] = start + dt.timedelta(minutes=dur)
+        slots[0] = r["eta"]
+        prev = start
+
+
+def fin_lines(d: dict) -> list:
+    out = []
+    for e, title, fig in [("3a", "exp_final_3a_ii：爛 RL 老師 vs 好 RL 老師（StackCube 3M + PegInsertionSide 4M）", "running_fig_final_3a.png"),
+                          ("3b", "exp_final_3b：soft LQBC vs RL+BC（不加 Q-filter）的 λ₂ 掃描（StackCube 3M + PegInsertionSide 4M）",
+                           "running_fig_final_3b.png")]:
+        items = [(i, k, j) for i, (k, j) in enumerate(d["_plan"]) if j.startswith(e)]
+        runs = [d[_fin_key(k, j)] for _, k, j in items if k == "run"]
+        n_done = sum(r["status"] == "done" for r in runs)
+        lines = [f"## {title}（{n_done} / {len(runs)} 完成）", ""] + HEAD13
+        for i, kind, job in items:
+            r = d[_fin_key(kind, job)]
+            _, a, t, l, s = job.split(":")
+            step = min(r["step"], r["budget"])
+            sps = "—" if r["sps"] is None or r["status"] != "running" else f"{r['sps']:.0f}"
+            avg = "—" if r["avg_sps"] is None else f"{r['avg_sps']:.0f}"
+            if kind == "teacher":
+                name, seed, prog = f"3a 新老師 {t}", "42", f"{step / 1e6:.2f}M/≤{r['budget'] / 1e6:.0f}M"
+                note = r["note"]
+            elif kind == "smoke":
+                name, seed, prog = f"{e} smoke", s, f"{fmt_k(step)}/{fmt_k(r['budget'])}"
+                note = f"60K 步，{t}" + ("" if e == "3a" else f"，λ₂ {l}")
+            else:
+                name = f"{e} {t}" + ("" if e == "3a" else f" λ{l}")
+                seed, prog = s, f"{step / 1e6:.2f}M/{r['budget'] / 1e6:.0f}M"
+                note = ("選配：2×2 的 BC 側" if t in FIN_B["stack"] + FIN_B["peg"] else "RL 老師") if e == "3a" else (
+                    "選配：shuffled 對照" if a == "soft_shuffle" else "BC 老師")
+                if kind == "run" and t in FIN_NEW and not (FIN / f"{t}.READY").exists():
+                    note += "；等新老師"
+            w = r.get("bcw")
+            if w is not None and a != "jsrl" and kind != "teacher":
+                note += f"；σ權重 {w:.2f}"
+            lines.append(f"| {FIN_FIRST + i} | {name} | {FIN_LABEL.get(a, a)} | {seed} | {ICON[r['status']]} | {prog} | "
+                         f"{100 * step / r['budget']:.0f}% | {sps} | {avg} | — | {F2(r['stu'])} | {_eta(r)} | {note} |")
+        if e == "3a":
+            lines += ["", "- StackCube（3M 步）：RL-14 = `stackcube_18pct.pt`（本機 0.145）；RL-47 = 本機新做的 SAC dense 快照（原本的 `stackcube_40pct.pt` 本機只有 0.162）。",
+                      "- PegInsertionSide（4M 步）：Peg RL-22 = `peg_td3_25pct.pt`；Peg RL-46 = 本機新做的 SAC dense 快照。組別：soft LQBC（ours）、RL+BC（w 0.33）、hard LQBC、JSRL。",
+                      "- 順序：StackCube seed 0 → Peg seed 0 → seed 1 → seed 2 → 選配。計畫：`roadmap/exp_final_3a_ii.md`；狀態檔：`runs/tmp2/exp_final/status`。新老師那一列的「學生成功率」是老師訓練中的評估。"]
+        else:
+            lines += ["", "- StackCube：BC n75（本機 0.123）、n200（本機 0.441）；PegInsertionSide：Peg BC-25、BC-50。λ₂ ∈ {0.1, 0.3, 1, 3, 10}；RL+BC 權重固定 0.33；選配 shuffled 對照在 λ₂ = 1。",
+                      "- 計畫：`roadmap/exp_final_3b.md`；兩個實驗、兩個任務同一條 chain。"]
+        out += lines + ["", f"![running {e} StackCube]({fig})", "", f"![running {e} Peg]({fig.replace('.png', '_peg.png')})", ""]
+    return out
+
+
+def fin_plot() -> None:
+    import exp_final_results as fr
+    for task, suf in (("stack", ""), ("peg", "_peg")):
+        fr.set_task(task)
+        d3b = fr.load_3b()
+        fr.figure_3a(fr.load_3a(), OUT_FIG_F3A.with_name(f"running_fig_final_3a{suf}.png"), live=True)
+        fr.figure_3b(d3b, OUT_FIG_F3B.with_name(f"running_fig_final_3b{suf}.png"), live=True)
+
+
 def update() -> bool:
     runs = {}
     for job in FORMAL:
@@ -2092,6 +2361,9 @@ def update() -> bool:
     m2 = m1_data("M2")
     m1_schedule(m1, m2)
     m1_plot(m1)
+    fin = fin_data()
+    fin_schedule(fin)
+    fin_plot()
     m2_first = M1_FIRST + len(m1["_plan"])                          # row 344
     if any(m2[f"{k}:{a}:{m}:{s}"]["status"] != "queued" for k, a, m, s in m2["_plan"]) or (M2 / "status").exists():
         m1_plot(m2)
@@ -2101,7 +2373,7 @@ def update() -> bool:
     cut = cutin_lines(b3, len(ORDER) + 1, runs, len(ORDER) + len(B3_JOBS) + 1, b4_first + len(B4_TEACHERS) + 7 * 4, b4)
     b6_paused = (B6 / "PAUSED").exists()
     b7_all = b72_lines(b72) + b7_lines(b7)
-    active = m2_lines(m2, m2_first) + m1_lines(m1) + ([] if b7_paused else b7_all) + ([] if b6_paused else b6_lines(b6, b6_te, b6_first))
+    active = fin_lines(fin) + ([] if b7_paused else b7_all) + ([] if b6_paused else b6_lines(b6, b6_te, b6_first))
     finished_b52 = b52_lines(b52, b52_no)
     if b52["status"] != "done":                                     # cut-in section row (same # and data)
         add = _b52_row(b52_no, b52, cutin_status(b52, "🔴"), True)
@@ -2130,6 +2402,9 @@ def update() -> bool:
              "", "# ⚠️ 已暫停的實驗", "",
              f"EXP_B3、B4、B5、B6{'、B7（含 B7-2）' if b7_paused else ''} 都已暫停，表格和圖移到 [`running_storage.md`](running_storage.md)（需要時再拿出來）。", "",
              "# ✅ 已跑完的實驗", "",
+             "## EXP_J1：✅ 已完成（第 372–385 列，StackCube 前綴 + Q 過濾 BC），結果在 [`EXP_J1/results.md`](EXP_J1/results.md)", "",
+             "## EXP_M2：✅ 已完成（第 344–371 列，Adroit Pen），結果在 [`EXP_M2/results.md`](EXP_M2/results.md)（summary 與 README 段落待寫）", "",
+             "## EXP_M1（含 M1-b）：✅ 已完成（第 298–343 列，AntMaze），結果在 [`EXP_M1/results.md`](EXP_M1/results.md)（summary 與 README 段落待寫）", "",
              *b8_lines(b8), *finished_b52,
              "## EXP_B2：✅ 已完成（1–18 列和拆解補跑 28–33 列），結果移到 [`results/README.md`](README.md#exp_b2tigeribrl-對-ibrl)、[`EXP_B2/summary.md`](EXP_B2/summary.md)", ""]
     OUT_MD.write_text("\n".join(lines))
@@ -2152,7 +2427,8 @@ def main() -> None:
         if not (alive("scripts/run_exp_b2.sh _") or alive("scripts/run_exp_b3.sh _") or alive("scripts/run_exp_b4.sh _")
                 or alive("scripts/run_exp_b5.sh _") or alive("scripts/run_exp_b6.sh _") or alive("scripts/run_exp_b7.sh _")
                 or alive("scripts/run_exp_b8.sh _") or alive("scripts/run_exp_m1.sh _")
-                or alive("scripts/run_exp_m2.sh _")):
+                or alive("scripts/run_exp_m2.sh _") or alive("scripts/run_exp_j1.sh _")
+                or alive("scripts/run_exp_final.sh _")):
             break
 
 

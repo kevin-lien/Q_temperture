@@ -174,3 +174,91 @@ def test_e1_and_jsrl_selectors_with_sac_agent():
         jsrl.choose(agent.critic, obs, agent.act(obs))
     jsrl.jsrl.end_episodes(np.ones(num_envs))
     assert jsrl.jsrl.current == horizon - 2  # decrements by horizon_step
+
+
+# ------------------------------------------------------------------ EXP_J1 (roll_soft / qhand)
+class _LinCritic(nn.Module):
+    """Q_i(s, a) = c_i * sum(a): lets a test fix the sign and size of the per-critic gaps."""
+
+    def __init__(self, c1: float, c2: float) -> None:
+        super().__init__()
+        self.c1, self.c2 = c1, c2
+
+    def forward(self, obs, act):
+        s = act.sum(-1)
+        return self.c1 * s, self.c2 * s
+
+    def min_q(self, obs, act):
+        q1, q2 = self(obs, act)
+        return torch.minimum(q1, q2)
+
+
+def _qh_episode(qh, critic, n, act_dim, allow=True):
+    obs = torch.zeros(n, 3)
+    t_act, mu = torch.ones(n, act_dim), -torch.ones(n, act_dim)
+    uses = []
+    for _ in range(qh.horizon):
+        a, use = qh.choose(critic, obs, mu.clone(), t_act, mu, allow=allow)
+        assert torch.equal(a[use], t_act[use]) and torch.equal(a[~use], mu[~use])
+        uses.append(use.clone())
+    return torch.stack(uses)            # [H, n]
+
+
+def test_qhand_keeps_teacher_while_critics_unsure_and_before_allow():
+    from experiments.exp_001_sac_baselines import QHandover
+    n, H = 64, 10
+    qh = QHandover(n, H, torch.device("cpu"), seed=0, student_frac=0.25, eps=0.05, patience=2)
+    so = qh.student_only.clone()
+    uses = _qh_episode(qh, _LinCritic(0.0, 0.0), n, 4)          # gap 0: not sure -> no handover
+    assert torch.equal(uses, (~so).unsqueeze(0).expand(H, n))
+    qh.end_episodes()
+    m = qh.metrics()
+    assert m["qhand/handover_step_mean"] == H and m["qhand/never_handed_fraction"] == 1.0
+    uses = _qh_episode(qh, _LinCritic(-1.0, -1.0), n, 4, allow=False)   # warm-up: never hands over
+    assert torch.equal(uses, (~qh.student_only).unsqueeze(0).expand(H, n))
+
+
+def test_qhand_hands_over_after_patience_only_when_both_critics_agree_and_never_back():
+    from experiments.exp_001_sac_baselines import QHandover
+    n, H = 32, 8
+    qh = QHandover(n, H, torch.device("cpu"), seed=1, student_frac=0.0, eps=0.05, patience=2)
+    uses = _qh_episode(qh, _LinCritic(-1.0, -1.0), n, 4)        # both gaps -8: student better
+    assert uses[0].all() and not uses[1].any() and not uses[2:].any()   # step 0 teacher, hands over at step 1
+    qh.end_episodes()
+    assert qh.metrics()["qhand/handover_step_mean"] == 1.0
+    uses = _qh_episode(qh, _LinCritic(-1.0, 1.0), n, 4)         # critics disagree (gap -8 vs +8): teacher keeps it
+    assert uses.all()
+    qh.end_episodes()
+    # handed over lanes never return to the teacher, even if the critics flip
+    qh2 = QHandover(n, H, torch.device("cpu"), seed=2, student_frac=0.0, eps=0.05, patience=1)
+    obs, t_act, mu = torch.zeros(n, 3), torch.ones(n, 4), -torch.ones(n, 4)
+    _, u0 = qh2.choose(_LinCritic(-1.0, -1.0), obs, mu, t_act, mu, allow=True)
+    assert not u0.any()
+    for _ in range(H - 1):
+        _, u = qh2.choose(_LinCritic(1.0, 1.0), obs, mu, t_act, mu, allow=True)
+        assert not u.any()
+    qh2.end_episodes()
+    assert qh2.metrics()["exec/teacher_fraction_total"] == 0.0
+
+
+def test_soft_lcb_gap_is_min_of_per_critic_gaps_and_agent_trains():
+    from experiments.exp6_sac_lqbc import compute_arm_q_gap, compute_bc_weights, compute_q_gap
+    from experiments.maniskill_core import GPULabelBuffer, TwinCritic
+    torch.manual_seed(3)
+    obs_dim, act_dim = 12, 4
+    critic = TwinCritic(obs_dim, act_dim, (16, 16), layer_norm=True)
+    obs, at, mu = torch.randn(50, obs_dim), torch.rand(50, act_dim) * 2 - 1, torch.rand(50, act_dim) * 2 - 1
+    q1t, q2t = critic(obs, at)
+    q1s, q2s = critic(obs, mu)
+    lcb = compute_arm_q_gap(critic, obs, at, mu, "soft_lcb")
+    assert torch.allclose(lcb, torch.minimum(q1t - q1s, q2t - q2s))
+    assert torch.allclose(compute_arm_q_gap(critic, obs, at, mu, "soft_lqbc"), compute_q_gap(critic, obs, at, mu))
+    assert torch.allclose(compute_bc_weights(lcb, "soft_lcb", 0.3), torch.sigmoid(lcb / 0.3))
+    dev = torch.device("cpu")
+    labels = GPULabelBuffer(1024, obs_dim, act_dim, device=dev, seed=0)
+    labels.add_batch(torch.randn(300, obs_dim), torch.rand(300, act_dim) * 2 - 1)
+    agent = SACLQBCAgent(obs_dim, act_dim, dev, arm="soft_lcb", hidden_dims=(16, 16), temperature=0.3,
+                         live_labels=labels, compile_updates=False)
+    m = agent.update_many(_fill_replay(obs_dim, act_dim), 4, 64, collect_metrics=True)
+    d = agent.compute_bc_diagnostics(256)
+    assert m["bc/bc_loss"] > 0.0 and all(math.isfinite(v) for v in {**m, **d}.values())

@@ -97,12 +97,21 @@ is_completed() {
     "${PY}" -c "import json,sys; d=json.load(open(sys.argv[1])); sys.exit(0 if d.get('status')=='completed' else 1)" "${rj}"
 }
 
+is_done_or_running() {
+    local rj="$1/run.json"
+    [[ -f "${rj}" ]] || return 1
+    "${PY}" -c "import json,sys; d=json.load(open(sys.argv[1])); sys.exit(0 if d.get('status') in ('completed','running') else 1)" "${rj}"
+}
+
 run_one() {
     # arm teacher_tag seed steps out_dir wandb_group temp lambda2
     local arm="$1" ttag="$2" seed="$3" steps="$4" out_dir="$5" wgroup="$6" temp="$7" l2="$8"
     local extra=()
     if [[ "${arm}" != "sac" ]]; then
         extra+=(--teacher "${TEACHER_DIR}/stackcube_${ttag}.pt")
+    fi
+    if [[ "${arm}" == "const_bc" ]]; then
+        extra+=(--bc-const-weight 1.0)
     fi
     mkdir -p "${out_dir}"
     taskset -c 0-9 "${PY}" "${ROOT}/experiments/exp6_sac_lqbc.py" \
@@ -299,8 +308,97 @@ print(f"Summary: {done} completed, {running} running, {failed} failed, {queued} 
 EOF
         ;;
 
+    const_bc_n50)
+        setsid nohup taskset -c 0-9 bash "${ROOT}/scripts/run_exp6_sac_lqbc.sh" _const_bc_n50 \
+            >> "${RUN_ROOT}/const_bc_n50_scheduler.log" 2>&1 </dev/null &
+        echo "Started exp6 const_bc_n50 detached scheduler pid=$! log=${RUN_ROOT}/const_bc_n50_scheduler.log"
+        ;;
+
+    _const_bc_n50)
+        gpu_env
+        SUB_DIR="${RUN_ROOT}/const_bc_n50"
+        mkdir -p "${SUB_DIR}"
+        read -r -a LAMBDAS <<< "${EXP6_CONST_BC_LAMBDAS:-0.5 0.3 0.1}"
+        read -r -a CSEEDS <<< "${EXP6_CONST_BC_SEEDS:-0 1 2 3 4}"
+        note "exp6 const_bc_n50 started: lambdas=(${LAMBDAS[*]}), seeds=(${CSEEDS[*]}), max_concurrent=${MAXC}"
+
+        # Seed-major queue order (per CLAUDE.md §3)
+        jobs=()
+        for s in "${CSEEDS[@]}"; do
+            for l2 in "${LAMBDAS[@]}"; do
+                jobs+=("${l2}:${s}")
+            done
+        done
+
+        pids=()
+        rc=0
+        for j in "${jobs[@]}"; do
+            IFS=':' read -r l2 s <<< "${j}"
+            out="${SUB_DIR}/const_bc_n50_l${l2}_s${s}"
+            if is_done_or_running "${out}"; then
+                continue
+            fi
+            wait_slot
+            note "START const_bc n50 l=${l2} s${s} -> ${out}"
+            run_one const_bc n50 "${s}" 3000000 "${out}" "exp6-const-bc-n50" 0.3 "${l2}" &
+            pids+=($!)
+            sleep 20
+        done
+        for p in ${pids[@]+"${pids[@]}"}; do
+            wait "${p}" || rc=1
+        done
+        if (( rc == 0 )); then
+            note "EXP6 CONST_BC_N50 COMPLETE (${#jobs[@]}/${#jobs[@]} runs)."
+        else
+            note "EXP6 CONST_BC_N50 FINISHED WITH ERRORS (rc=${rc})."
+        fi
+        exit "${rc}"
+        ;;
+
+    const_bc_n50_status)
+        cpu_env
+        "${PY}" - "${RUN_ROOT}/const_bc_n50" <<'EOF'
+import json, sys
+from pathlib import Path
+root = Path(sys.argv[1])
+lambdas = ["0.5", "0.3", "0.1"]
+seeds = [0, 1, 2, 3, 4]
+done = running = failed = queued = 0
+for s in seeds:
+    for l2 in lambdas:
+        k = f"const_bc_n50_l{l2}_s{s}"
+        d = root / k
+        rj = d / "run.json"
+        if not rj.exists():
+            queued += 1
+            continue
+        st = json.loads(rj.read_text())
+        status = st.get("status")
+        mj = d / "metrics.jsonl"
+        step, sr, l5, auc = 0, None, None, None
+        if mj.exists():
+            rows = [json.loads(x) for x in mj.read_text().splitlines() if x.strip()]
+            if rows:
+                step = rows[-1].get("train_env_steps", 0)
+                srs = [r["eval/success_rate"] for r in rows if "eval/success_rate" in r]
+                if srs:
+                    sr, l5, auc = srs[-1], sum(srs[-5:]) / min(5, len(srs)), sum(srs) / len(srs)
+        if status == "completed":
+            done += 1
+            print(f"  DONE    {k}: step={step/1e6:.2f}M l5={l5:.3f} auc={auc:.3f}")
+        elif status == "running":
+            running += 1
+            sr_s = f"{sr:.3f}" if sr is not None else "None"
+            print(f"  RUNNING {k}: step={step/1e6:.2f}M sr={sr_s}")
+        else:
+            failed += 1
+            print(f"  FAILED  {k}: {st.get('error')}")
+print(f"Summary (exp6 const_bc_n50): {done} completed, {running} running, {failed} failed, {queued} queued (total {done+running+failed+queued})")
+EOF
+        ;;
+
     *)
-        echo "Usage: $0 {test|smoke|calib_base|calib_soft T1 T2|main TEMP [L2]|status}" >&2
+        echo "Usage: $0 {test|smoke|calib_base|calib_soft T1 T2|main TEMP [L2]|status|const_bc_n50|_const_bc_n50|const_bc_n50_status}" >&2
         exit 1
         ;;
 esac

@@ -23,6 +23,7 @@
 | [exp6](#exp6sac-下的-hard--soft-live-q-filter-bc) | SAC 下的 Hard / Soft Live Q-filter BC 與 Accept Rate 分析 | StackCube | ✅ |
 | [exp_001](#exp_001sac-骨幹下-soft--hard-lqbc-對-e1jsrltgrl) | 統一 SAC 骨幹：Soft/Hard LQBC 對 E1、JSRL、TGRL（n75 / n50） | StackCube | ✅ |
 | [exp_002](#exp_002peginsertionside-v1-統一-sac-黑盒老師比較) | 統一 SAC 骨幹：Soft/Hard LQBC 對 E1、JSRL、TGRL（peg_bc25） | PegInsertionSide | ✅ |
+| [EXP_M1-c](EXP_M1/td3_19pct/summary.md) | AntMaze 換成 RL（TD3）老師：只查詢老師的方法變好、讓老師執行的方法崩潰 | AntMaze-UMaze | ✅ 2026-12-20 |
 
 ---
 
@@ -244,6 +245,18 @@
 | 詳細 | [`exp_002/td3_25pct/summary.md`](exp_002/td3_25pct/summary.md)、[`exp_002/td3_25pct/results.md`](exp_002/td3_25pct/results.md)、[`../roadmap/exp_002_td3_teacher.md`](../roadmap/exp_002_td3_teacher.md) |
 
 ![exp_002 td3_25pct](exp_002/td3_25pct/fig_exp_002.png)
+
+## EXP_M1-c：AntMaze-UMaze 換成 RL（TD3）老師
+
+| 項目 | 內容 |
+|---|---|
+| 問題 | 同一任務、強度相近的老師下，只把老師從 BC（n100 19.1%）換成 RL（TD3 22.5%），排序會不會改變？特別是 `soft_lqbc` vs `jsrl`（H1）、`soft_lqbc` vs `const_bc`（H2） |
+| 任務／設定 | D4RL AntMaze-UMaze sparse，SAC，零 demo，老師 `antmaze-umaze_td3_19pct`（TD3＋dense `geodesic_progress` 獎勵早停，22.5% end／28.1% once），6 組 × 3 seeds × 2M 步；純 `sac` 沿用 EXP_M1 |
+| 狀態 | ✅ 2026-12-20 完成（18/18 runs，3080 Ti server） |
+| 主要結果 | **H1 成立**：`soft_lqbc` AUC `0.629 ± 0.023` 勝 `jsrl` `0.042 ± 0.019`（+0.587，3/3；BC 老師時 +0.116 不分勝負）。換成 RL 老師後只查詢老師的 `const_bc`／`soft_lqbc`／`lqbc` AUC 上升 0.06／0.16／0.56（3/3 成功啟動，last-5 0.69–0.73，老師 0.225），讓老師執行的 `jsrl`／`e1` 下降 0.31／0.25（0/3）。**H2 不成立**：`const_bc` `0.662 ± 0.016` 仍略勝 `soft_lqbc`（−0.033，0/3；last-5 相同），差距比 BC 老師時（−0.133）縮小。 |
+| 詳細 | [`EXP_M1/td3_19pct/summary.md`](EXP_M1/td3_19pct/summary.md)、[`EXP_M1/td3_19pct/results.md`](EXP_M1/td3_19pct/results.md)、[`../roadmap/EXP_M1_td3_teacher.md`](../roadmap/EXP_M1_td3_teacher.md) |
+
+![EXP_M1-c](EXP_M1/td3_19pct/fig_EXP_M1c.png)
 
 ## EXP_B7：demo 很少時，IBRL soft 被幾乎 0 成功的老師拖垮，E1、LQBC 不會
 

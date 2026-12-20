@@ -10,8 +10,10 @@
 set -euo pipefail
 cd "${EXP_M1_REPO:-$(dirname "$0")/..}"
 source .env
-GPU=GPU-c8a07b96-f3f6-7cf0-a329-3ec69caa4a7e
-[[ "$SPRED_GPU_UUID" == "$GPU" ]] || { echo "SPRED_GPU_UUID is not GPU 1"; exit 1; }
+# EXP_M1_GPU: GPU 1's UUID on another machine (EXP_M1-c runs on the 3080 Ti server, roadmap/EXP_M1_td3_teacher.md);
+# gpu1_check still verifies at every start that this UUID is index 1 and that no other user is on it.
+GPU=${EXP_M1_GPU:-GPU-c8a07b96-f3f6-7cf0-a329-3ec69caa4a7e}
+[[ -n "${EXP_M1_GPU:-}" || "$SPRED_GPU_UUID" == "$GPU" ]] || { echo "SPRED_GPU_UUID is not GPU 1"; exit 1; }
 PY=/tmp2/kevinlien/Q_temperture/environments/maniskill3/bin/python
 ROOT="$PWD/runs/tmp2/EXP_M1"
 TDIR="$PWD/teachers/maze"

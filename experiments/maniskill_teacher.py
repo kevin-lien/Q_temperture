@@ -1,4 +1,5 @@
-"""Train a ManiSkill3 StackCube-v1 TD3 teacher and select a ~40% standalone frozen checkpoint."""
+"""Train a TD3 teacher (ManiSkill3 tasks, or the D4RL mazes with --reward-mode geodesic_dense) and select a frozen
+checkpoint near --target-success standalone success."""
 from __future__ import annotations
 
 import argparse
@@ -76,7 +77,12 @@ def main() -> None:
         default=str(Path(os.environ.get("SPRED_OUTPUT_ROOT", str(ROOT / "artifacts"))) / "maniskill-stackcube" / "teachers"),
     )
     parser.add_argument("--tag", default="teacher_40pct")
+    parser.add_argument("--wandb-group", default="maniskill-stackcube-teacher")
     args = parser.parse_args()
+
+    if args.env_id.startswith(("maze/", "adroit/")) and args.reward_mode not in ("sparse", "geodesic_dense", "geodesic_progress"):
+        # maze envs ignore ManiSkill reward modes (they would silently stay sparse): make the choice explicit
+        parser.error(f"--env-id {args.env_id} needs --reward-mode sparse, geodesic_dense or geodesic_progress, got {args.reward_mode!r}")
 
     torch.set_float32_matmul_precision("high")
     torch.backends.cuda.matmul.allow_tf32 = True
@@ -129,9 +135,10 @@ def main() -> None:
         entity=os.environ.get("WANDB_ENTITY", "Brasil_volleyball"),
         mode=os.environ.get("WANDB_MODE", "online"),
         dir=os.environ.get("WANDB_DIR", str(Path(os.environ.get("SPRED_OUTPUT_ROOT", str(ROOT / "artifacts"))) / "wandb")),
-        group="maniskill-stackcube-teacher",
+        group=args.wandb_group,
         job_type="teacher-training",
-        name=f"stackcube-{args.tag}-s{args.seed}",
+        name=(f"{args.env_id.split('/')[-1]}-{args.tag}-s{args.seed}" if "/" in args.env_id
+              else f"stackcube-{args.tag}-s{args.seed}"),
         config={
             **vars(args),
             "env_id": args.env_id,
@@ -183,6 +190,10 @@ def main() -> None:
 
         if need_eval:
             ev = evaluate_policy(agent.actor, eval_env, args.eval_episodes, eval_seed=args.seed + 50_000)
+            fd = getattr(eval_env, "last_final_dgeo", None)   # maze geodesic modes: path distance left at the end
+            if fd is not None:
+                ev["eval/final_dgeo_mean"] = float(np.mean(fd))
+                ev["eval/final_dgeo_min"] = float(np.min(fd))
             now = time.perf_counter()
             sps = (env_steps - last_log_steps) / max(now - last_log_t, 1e-6)
             avg_sps = env_steps / max(now - t0, 1e-6)
@@ -202,6 +213,8 @@ def main() -> None:
             so = ev["eval/success_once"]
             ret = ev["eval/mean_return"]
             extra = ""
+            if "eval/final_dgeo_mean" in ev:
+                extra = f" dgeo={ev['eval/final_dgeo_mean']:.2f}(min {ev['eval/final_dgeo_min']:.2f})"
             if "eval/stage1_once" in ev:
                 extra = f" s1={ev['eval/stage1_once']:.3f} gC={ev.get('eval/graspC_once', 0.0):.3f}"
             print(

@@ -1,0 +1,27 @@
+{
+  "env_id": "maze/antmaze-umaze",
+  "control_mode": "pd_ee_delta_pos",
+  "reward_mode": "geodesic_progress",
+  "seed": 42,
+  "train_env_steps": 2850016,
+  "eval_success_rate_128": 0.15625,
+  "eval_success_once_128": 0.265625,
+  "eval_mean_return_128": 217.20968627929688,
+  "gamma": 0.99,
+  "hidden_dims": [
+    256,
+    256
+  ],
+  "critic_layer_norm": true,
+  "git_commit": "aacf285",
+  "wandb_url": null,
+  "saved_at_taipei": "2026-12-19T18:51:37+08:00",
+  "selected_from": "/tmp2/kevinlien/Q_temperture/artifacts/EXP_M1_td3/teachers/antmaze-umaze_td3prog_19pct_snapshots/step_2850016_sr_0.156.pt",
+  "eval_episodes_verified": 512,
+  "eval_seed_verified": 90000,
+  "eval_success_rate": 0.224609375,
+  "eval_success_once": 0.28125,
+  "eval_mean_return": 242.74232482910156,
+  "peak_training_success_rate_128": 0.359375,
+  "verified_at_taipei": "2026-12-19T18:59:09+08:00"
+}

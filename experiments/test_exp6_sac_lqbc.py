@@ -248,3 +248,33 @@ def test_sac_actor_teacher_payload_matches_the_deterministic_mean_action(tmp_pat
     obs = torch.randn(64, 11)
     assert torch.allclose(teacher.query(obs), actor.mean_action(obs).detach(), atol=1e-6)
     assert teacher.meta == {"x": 1}
+
+
+def test_q_normalize_divides_the_rl_term_by_mean_abs_q_with_a_floor():
+    """exp_final_3b_qnorm: RL term / max(mean|Q(s,a_rl)|, floor); off = unchanged; BC term untouched."""
+    obs_dim, act_dim = 8, 3
+    _, labels = _fill_buffers(obs_dim, act_dim, n=256, seed=1)
+    kw = dict(obs_dim=obs_dim, act_dim=act_dim, device=torch.device("cpu"), arm="const_bc", hidden_dims=(16, 16),
+              live_labels=labels, compile_updates=False)
+    off = SACLQBCAgent(**kw)
+    on = SACLQBCAgent(**kw, q_normalize=True, q_norm_floor=1.0)
+    rl = torch.tensor(-40.0)
+    big_q = torch.tensor([-80.0, 80.0, 40.0, -40.0])     # mean |Q| = 60
+    small_q = torch.tensor([0.2, -0.1])                   # mean |Q| = 0.15 < floor
+    assert off._rl_term(rl, big_q).item() == pytest.approx(-40.0)
+    assert on._rl_term(rl, big_q).item() == pytest.approx(-40.0 / 60.0)
+    assert on._rl_term(rl, small_q).item() == pytest.approx(-40.0)
+    q = big_q.clone().requires_grad_(True)               # the normaliser is detached: grad flows only through rl_loss
+    on._rl_term(q.sum(), q).backward()
+    assert torch.allclose(q.grad, torch.full_like(q, 1.0 / 60.0))
+
+
+@pytest.mark.parametrize("arm", ["const_bc", "soft_lqbc"])
+def test_q_normalize_agent_updates_run(arm):
+    obs_dim, act_dim = 8, 3
+    replay, labels = _fill_buffers(obs_dim, act_dim, n=256, seed=2)
+    agent = SACLQBCAgent(obs_dim=obs_dim, act_dim=act_dim, device=torch.device("cpu"), arm=arm,
+                         hidden_dims=(16, 16), lambda2=10.0, bc_batch_size=32, live_labels=labels,
+                         compile_updates=False, q_normalize=True)
+    m = agent.update_many(replay, num_critic_updates=2, batch_size=32, collect_metrics=True)
+    assert math.isfinite(m["train/actor_loss"]) and m["bc/bc_loss"] > 0.0

@@ -2238,7 +2238,7 @@ def _fin_key(kind: str, job: str) -> str:
     return job if kind == "teacher" else f"{kind}|{job}"
 
 
-def fin_schedule(d: dict) -> None:
+def fin_schedule(d: dict, slots0: list | None = None) -> None:
     t0 = now()
     order = [("smoke", j) for k in ("stack", "peg") for j in fin_smoke(k)] + [("run", j) for j in fin_main_jobs()]
     keys = [_fin_key(k, j) for k, j in order]
@@ -2250,6 +2250,8 @@ def fin_schedule(d: dict) -> None:
     allk = keys + [f"3a:teacher:{t}:-:-" for t in FIN_NEW]
     slots = sorted(d[k]["eta"] for k in allk if d[k]["status"] == "running" and d[k]["eta"])[:MAXC]
     slots += [t0] * max(0, MAXC - len(slots))
+    if slots0:                                       # cut-in runs (exp_final_3b_qnorm) take the slots first
+        slots = list(slots0)
     prev = t0 - dt.timedelta(minutes=1)
     for key in keys:
         r = d[key]
@@ -2316,6 +2318,174 @@ def fin_plot() -> None:
         fr.figure_3a(fr.load_3a(), OUT_FIG_F3A.with_name(f"running_fig_final_3a{suf}.png"), live=True)
         fr.figure_3b(d3b, OUT_FIG_F3B.with_name(f"running_fig_final_3b{suf}.png"), live=True)
 
+# exp_final_3b_qnorm (roadmap/exp_final_3b_qnorm.md): cut-in, StackCube n75, const_bc + Q normalisation (lambda2 1, 10)
+# and plain const_bc (lambda2 30, 100), seeds 0-2 seed-major; scripts/run_exp_final_qnorm.sh. Rows 592-605.
+QN = ROOT / "runs" / "tmp2" / "exp_final_3b_qnorm"
+OUT_FIG_QN = ROOT / "results" / "running_fig_final_3b_qnorm.png"
+QN_FIRST = 592                                   # exp_final ends at row 591
+QN_SMOKE = ["qnorm:10:0", "plain:100:0"]
+QN_JOBS = [f"{v}:{l}:{s}" for s in ("0", "1", "2") for v, l in (("qnorm", "1"), ("qnorm", "10"), ("plain", "30"), ("plain", "100"))]
+QN_STEPS, QN_SMOKE_STEPS, QN_SPS_PRIOR = 3_000_000, 60_000, 1150.0
+QN_NAME = {"qnorm": "RL+BC Q正規化", "plain": "RL+BC", "softqn": "soft Q正規化"}
+# phase 2 (user 12-21): soft_lqbc + Q-norm, lambda2 1/3/10; rows 606 (smoke) and 607-615; status2, smoke2
+QN2_SMOKE = ["softqn:10:0"]
+QN2_JOBS = [f"softqn:{l}:{s}" for s in ("0", "1", "2") for l in ("1", "3", "10")]
+QN_ALL_JOBS = QN_JOBS + QN2_JOBS
+
+
+def _qn_dir(kind: str, j: str) -> Path:
+    v, l, s = j.split(":")
+    if kind.startswith("smoke"):
+        return QN / kind / j.replace(":", "_")
+    return QN / "n75" / (f"soft_lqbc_qnorm-l{l}-s{s}" if v == "softqn" else f"const_bc_{v}-l{l}-s{s}")
+
+
+def qn_data() -> dict:
+    out = {}
+    for kind, jobs in (("smoke", QN_SMOKE), ("run", QN_JOBS), ("smoke2", QN2_SMOKE), ("run", QN2_JOBS)):
+        for j in jobs:
+            d = _qn_dir(kind, j)
+            budget = QN_SMOKE_STEPS if kind.startswith("smoke") else QN_STEPS
+            r = read_run(d, budget, wall_sps=QN_SPS_PRIOR)
+            r["budget"] = budget
+            ev = [x for x in r["rows"] if "eval/success_rate" in x]
+            tr = [x for x in r["rows"] if "train/q_mean" in x]
+            r["stu"] = ev[-1]["eval/success_rate"] if ev else None
+            r["q"] = tr[-1]["train/q_mean"] if tr else None
+            out[f"{kind}|{j}"] = r
+    for kind, sm, stf in (("smoke", QN_SMOKE, "status"), ("smoke2", QN2_SMOKE, "status2")):
+        st = (QN / stf).read_text() if (QN / stf).exists() else ""
+        if "SMOKE FAILED" in st:
+            for j in sm:
+                if out[f"{kind}|{j}"]["status"] == "done":
+                    out[f"{kind}|{j}"]["status"] = "failed"
+    return out
+
+
+def qn_schedule(d: dict, busy_etas: list) -> list:
+    """ETAs of the queued cut-in runs (they take the next free slots before any exp_final run); returns the 3 slot
+    end times after them, for fin_schedule."""
+    t0 = now()
+    mine = sorted(r["eta"] for r in d.values() if r["status"] == "running" and r["eta"])
+    slots = sorted(mine + [e for e in busy_etas if e])[:MAXC]
+    slots += [t0] * max(0, MAXC - len(slots))
+    sps = [r["avg_sps"] for k, r in d.items() if k.startswith("run") and r["avg_sps"] and r["step"] >= 200_000]
+    rate = float(np.mean(sps)) if sps else QN_SPS_PRIOR
+    smoke_left = [k for k in d if k.startswith("smoke") and d[k]["status"] == "queued"]
+    if smoke_left:                                   # both smokes in one slot, one after the other
+        slots.sort()
+        start = slots[0]
+        for k in smoke_left:
+            d[k]["eta"] = start + dt.timedelta(minutes=3)
+            start = d[k]["eta"]
+        slots[0] = start
+    for j in QN_ALL_JOBS:
+        r = d[f"run|{j}"]
+        if r["status"] != "queued":
+            continue
+        slots.sort()
+        r["eta"] = slots[0] + dt.timedelta(seconds=QN_STEPS / rate + 120)
+        slots[0] = r["eta"]
+    return sorted(slots)
+
+
+def _qn_row(no, kind, j, r, icon, note) -> str:
+    v, l, s = j.split(":")
+    step = min(r["step"], r["budget"])
+    sps = "—" if r["sps"] is None or r["status"] != "running" else f"{r['sps']:.0f}"
+    avg = "—" if r["avg_sps"] is None else f"{r['avg_sps']:.0f}"
+    name = "3b-Qn smoke" if kind.startswith("smoke") else f"3b-Qn n75 λ{l}"
+    prog = f"{fmt_k(step)}/{fmt_k(r['budget'])}" if kind.startswith("smoke") else f"{step / 1e6:.2f}M/{r['budget'] / 1e6:.0f}M"
+    if r["q"] is not None:
+        note += f"；Q {r['q']:.0f}"
+    return (f"| {no} | {name} | {QN_NAME[v]} | {s} | {icon} | {prog} | {100 * step / r['budget']:.0f}% | {sps} | {avg} | "
+            f"— | {F2(r['stu'])} | {_eta(r)} | {note} |")
+
+
+def _qn_items() -> list:
+    return ([("smoke", j) for j in QN_SMOKE] + [("run", j) for j in QN_JOBS]
+            + [("smoke2", j) for j in QN2_SMOKE] + [("run", j) for j in QN2_JOBS])
+
+
+def qn_cutin_rows(d: dict) -> list:   # unfinished cut-in jobs, same # and data as in the qnorm table
+    return [_qn_row(QN_FIRST + i, k, j, d[f"{k}|{j}"], cutin_status(d[f"{k}|{j}"], "🔴"), "60K 步" if k.startswith("smoke") else "BC 老師 n75")
+            for i, (k, j) in enumerate(_qn_items()) if d[f"{k}|{j}"]["status"] not in ("done",)]
+
+
+def qn_lines(d: dict) -> list:
+    n_done = sum(d[f"run|{j}"]["status"] == "done" for j in QN_ALL_JOBS)
+    lines = [f"## exp_final_3b_qnorm：Q 正規化對照 + λ 加大 + soft Q 正規化（StackCube n75 3M，插隊）（{n_done} / {len(QN_ALL_JOBS)} 完成）", ""] + HEAD13
+    for i, (k, j) in enumerate(_qn_items()):
+        r = d[f"{k}|{j}"]
+        lines.append(_qn_row(QN_FIRST + i, k, j, r, cutin_status(r, "⚠️"), "插隊；" + ("60K 步" if k.startswith("smoke") else "BC 老師 n75")))
+    lines += ["", "- RL+BC Q正規化 = const_bc（權重 0.33），actor 的 RL 項除以 max(mean|Q|, 1)（TD3+BC 的做法），λ₂ 1、10；"
+              "RL+BC = 原本的 const_bc，λ₂ 30、100（補 exp_final_3b 的 0.1–10）。備註的 Q = 最新的 train/q_mean。",
+              "- 第二階段（606–615，12-21 加）：soft Q正規化 = soft LQBC（Q-filter）+ 同樣的 Q 正規化，λ₂ 1、3、10。",
+              "- 計畫：`roadmap/exp_final_3b_qnorm.md`；狀態檔：`runs/tmp2/exp_final_3b_qnorm/status`、`status2`。", "",
+              "![running 3b qnorm](running_fig_final_3b_qnorm.png)", ""]
+    return lines
+
+
+def qn_plot(d: dict) -> None:
+    import matplotlib
+    matplotlib.use("Agg")
+    import matplotlib.pyplot as plt
+
+    def curve(dirs):
+        evs = []
+        for dd in dirs:
+            met = dd / "metrics.jsonl"
+            if not met.exists():
+                continue
+            rows = [json.loads(x) for x in met.read_text().splitlines() if x.strip()]
+            ev = [(x["train_env_steps"], x["eval/success_rate"]) for x in rows if "eval/success_rate" in x]
+            qs = [(x["train_env_steps"], x["train/q_mean"]) for x in rows if "train/q_mean" in x]
+            if ev:
+                evs.append((ev, qs))
+        return evs
+
+    groups = [("const_bc λ₂ 1 (exp_final_3b)", [FIN3B / "n75" / f"const_bc-l1-s{s}" for s in FIN_SEEDS], "#9aa0a6", "--"),
+              ("const_bc λ₂ 10 (exp_final_3b)", [FIN3B / "n75" / f"const_bc-l10-s{s}" for s in FIN_SEEDS], "#3c4043", "--"),
+              ("const_bc + Q-norm λ₂ 1", [QN / "n75" / f"const_bc_qnorm-l1-s{s}" for s in FIN_SEEDS], "#4dabf7", "-"),
+              ("const_bc + Q-norm λ₂ 10", [QN / "n75" / f"const_bc_qnorm-l10-s{s}" for s in FIN_SEEDS], "#1864ab", "-"),
+              ("const_bc λ₂ 30", [QN / "n75" / f"const_bc_plain-l30-s{s}" for s in FIN_SEEDS], "#f59f00", "-"),
+              ("const_bc λ₂ 100", [QN / "n75" / f"const_bc_plain-l100-s{s}" for s in FIN_SEEDS], "#c92a2a", "-"),
+              ("soft_lqbc + Q-norm λ₂ 1", [QN / "n75" / f"soft_lqbc_qnorm-l1-s{s}" for s in FIN_SEEDS], "#b197fc", ":"),
+              ("soft_lqbc + Q-norm λ₂ 3", [QN / "n75" / f"soft_lqbc_qnorm-l3-s{s}" for s in FIN_SEEDS], "#7950f2", ":"),
+              ("soft_lqbc + Q-norm λ₂ 10", [QN / "n75" / f"soft_lqbc_qnorm-l10-s{s}" for s in FIN_SEEDS], "#5f3dc4", ":")]
+    fig, axes = plt.subplots(1, 2, figsize=(14, 5))
+    for lab, dirs, col, ls in groups:
+        cs = curve(dirs)
+        if not cs:
+            continue
+        running = sum(1 for dd in dirs if (dd / "run.json").exists() and json.loads((dd / "run.json").read_text()).get("status") != "completed")
+        for ax, idx in ((axes[0], 0), (axes[1], 1)):
+            series = [c[idx] for c in cs if c[idx]]
+            if not series:
+                continue
+            grid = sorted({x for sr in series for x, _ in sr})
+            vals = []
+            for g in grid:
+                vs = [dict(sr)[g] for sr in series if g in dict(sr)]
+                vals.append((g, float(np.mean(vs)), float(np.std(vs, ddof=1)) if len(vs) >= 2 else None))
+            xs = [g / 1e6 for g, _, _ in vals]
+            ax.plot(xs, [m for _, m, _ in vals], color=col, ls=ls, lw=2,
+                    label=f"{lab} (n={len(series)}{f', {running} running' if running else ''})")
+            band = [(x, m, sd) for x, (_, m, sd) in zip(xs, vals) if sd is not None]
+            if band:
+                ax.fill_between([b[0] for b in band], [b[1] - b[2] for b in band], [b[1] + b[2] for b in band], color=col, alpha=0.12)
+    axes[0].axhline(0.123, color="#2f9e44", ls=":", lw=1.5, label="BC teacher n75 (0.123)")
+    axes[0].set(xlabel="env steps (M)", ylabel="eval success", ylim=(-0.02, 1.02), title="Success")
+    axes[1].set(xlabel="env steps (M)", ylabel="train/q_mean", title="Q value (why the BC share shrinks)")
+    for ax in axes:
+        ax.grid(alpha=0.3)
+    axes[0].legend(fontsize=8, loc="lower right")
+    n_done = sum(d[f"run|{j}"]["status"] == "done" for j in QN_ALL_JOBS)
+    fig.suptitle(f"exp_final_3b_qnorm StackCube n75 | Mean ± sample SD | {n_done} of {len(QN_ALL_JOBS)} runs complete")
+    fig.tight_layout()
+    fig.savefig(OUT_FIG_QN, dpi=110)
+    plt.close(fig)
+
 
 def update() -> bool:
     runs = {}
@@ -2362,8 +2532,11 @@ def update() -> bool:
     m1_schedule(m1, m2)
     m1_plot(m1)
     fin = fin_data()
-    fin_schedule(fin)
+    qn = qn_data()
+    fin_run_etas = [r["eta"] for k, r in fin.items() if k != "_plan" and r["status"] == "running" and r["eta"]]
+    fin_schedule(fin, qn_schedule(qn, fin_run_etas))
     fin_plot()
+    qn_plot(qn)
     m2_first = M1_FIRST + len(m1["_plan"])                          # row 344
     if any(m2[f"{k}:{a}:{m}:{s}"]["status"] != "queued" for k, a, m, s in m2["_plan"]) or (M2 / "status").exists():
         m1_plot(m2)
@@ -2373,7 +2546,7 @@ def update() -> bool:
     cut = cutin_lines(b3, len(ORDER) + 1, runs, len(ORDER) + len(B3_JOBS) + 1, b4_first + len(B4_TEACHERS) + 7 * 4, b4)
     b6_paused = (B6 / "PAUSED").exists()
     b7_all = b72_lines(b72) + b7_lines(b7)
-    active = fin_lines(fin) + ([] if b7_paused else b7_all) + ([] if b6_paused else b6_lines(b6, b6_te, b6_first))
+    active = qn_lines(qn) + fin_lines(fin) + ([] if b7_paused else b7_all) + ([] if b6_paused else b6_lines(b6, b6_te, b6_first))
     finished_b52 = b52_lines(b52, b52_no)
     if b52["status"] != "done":                                     # cut-in section row (same # and data)
         add = _b52_row(b52_no, b52, cutin_status(b52, "🔴"), True)
@@ -2383,7 +2556,7 @@ def update() -> bool:
         else:
             j = max(k for k, ln in enumerate(cut) if ln.startswith("| "))
             cut = cut[:j + 1] + [add] + cut[j + 1:]
-    b7_cut = ([] if b7_paused else b7_cutin_rows(b7) + b72_cutin_rows(b72)) + b8_cutin_rows(b8)
+    b7_cut = ([] if b7_paused else b7_cutin_rows(b7) + b72_cutin_rows(b72)) + b8_cutin_rows(b8) + qn_cutin_rows(qn)
     if b7_cut:                                                      # cut-in section rows (same # and data)
         if "目前沒有插隊實驗。" in cut:
             i = cut.index("目前沒有插隊實驗。")
@@ -2428,7 +2601,7 @@ def main() -> None:
                 or alive("scripts/run_exp_b5.sh _") or alive("scripts/run_exp_b6.sh _") or alive("scripts/run_exp_b7.sh _")
                 or alive("scripts/run_exp_b8.sh _") or alive("scripts/run_exp_m1.sh _")
                 or alive("scripts/run_exp_m2.sh _") or alive("scripts/run_exp_j1.sh _")
-                or alive("scripts/run_exp_final.sh _")):
+                or alive("scripts/run_exp_final.sh _") or alive("scripts/run_exp_final_qnorm.sh _")):
             break
 
 

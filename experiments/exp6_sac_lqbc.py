@@ -226,6 +226,8 @@ class SACLQBCAgent:
         live_labels: Optional[GPULabelBuffer] = None,
         bc_const_weight: float = 0.33,
         compile_updates: bool = True,
+        q_normalize: bool = False,
+        q_norm_floor: float = 1.0,
     ) -> None:
         if arm not in ARMS:
             raise ValueError(f"Unknown arm: {arm!r}; expected one of {ARMS}")
@@ -247,6 +249,10 @@ class SACLQBCAgent:
         self.bc_batch_size = int(bc_batch_size)
         self.temperature = float(temperature)
         self.bc_const_weight = float(bc_const_weight)
+        # exp_final_3b_qnorm: divide the RL term of the actor loss by max(mean|Q(s, a_rl)|, floor) (TD3+BC style), so
+        # the BC term's share no longer shrinks as Q grows. Only with a BC term; off = the exp6 actor loss unchanged.
+        self.q_normalize = bool(q_normalize)
+        self.q_norm_floor = float(q_norm_floor)
         self.live_labels = live_labels
         self.target_entropy = -float(act_dim) if target_entropy is None else float(target_entropy)
 
@@ -320,6 +326,12 @@ class SACLQBCAgent:
         q_mean = 0.5 * (q1.detach().mean() + q2.detach().mean())
         return critic_loss.detach(), q_mean, target.detach().mean()
 
+    def _rl_term(self, rl_loss: torch.Tensor, q_rl: torch.Tensor) -> torch.Tensor:
+        """RL part of the actor loss next to a BC term; divided by max(mean|Q|, floor) when q_normalize is on."""
+        if not self.q_normalize:
+            return rl_loss
+        return rl_loss / torch.clamp(q_rl.detach().abs().mean(), min=self.q_norm_floor)
+
     def _actor_and_alpha_step(self, obs: torch.Tensor) -> Dict[str, float]:
         use_bc = (
             self.arm in BC_ARMS
@@ -353,7 +365,7 @@ class SACLQBCAgent:
                     )
                 sq_err = (mu_bc - bc_act).square().sum(dim=-1)
                 bc_loss = (w_bc * sq_err).mean()
-                actor_loss = rl_loss + self.lambda2 * bc_loss
+                actor_loss = self._rl_term(rl_loss, q_rl) + self.lambda2 * bc_loss
                 bc_loss_val = float(bc_loss.detach().item())
             else:
                 actor_loss = rl_loss
@@ -465,7 +477,7 @@ class SACLQBCAgent:
                             last_sw = torch.sigmoid(torch.clamp(q_gap / self.temperature, -50.0, 50.0)).mean()
                         sq_err = (mu_bc - bc_act).square().sum(dim=-1)
                         bc_loss = (w_bc * sq_err).mean()
-                        actor_loss = rl_loss + self.lambda2 * bc_loss
+                        actor_loss = self._rl_term(rl_loss, q_rl) + self.lambda2 * bc_loss
                         last_bcl = bc_loss.detach()
                     else:
                         actor_loss = rl_loss
@@ -694,7 +706,12 @@ def main(argv: Optional[Sequence[str]] = None) -> None:
                         help="save a frozen-teacher snapshot (snapshots/step_*_sr_*.pt) at every eval with LO <= sr <= HI")
     parser.add_argument("--stop-after-success", type=float, default=None,
                         help="end the run early once an eval reaches this success and a snapshot exists")
+    parser.add_argument("--q-normalize", action="store_true",
+                        help="BC arms: divide the actor's RL term by max(mean|Q(s,a_rl)|, --q-norm-floor) (TD3+BC style)")
+    parser.add_argument("--q-norm-floor", type=float, default=1.0)
     args = parser.parse_args(argv)
+    if args.q_normalize and args.arm not in BC_ARMS:
+        parser.error("--q-normalize needs a BC arm")
 
     if args.arm in BC_ARMS and not args.teacher:
         parser.error(f"--arm {args.arm} requires --teacher")
@@ -765,6 +782,8 @@ def main(argv: Optional[Sequence[str]] = None) -> None:
         temperature=args.temperature,
         live_labels=labels,
         bc_const_weight=args.bc_const_weight,
+        q_normalize=args.q_normalize,
+        q_norm_floor=args.q_norm_floor,
     )
     replay = GPUReplayBuffer(args.buffer_size, obs_dim, act_dim, device=device)
 
@@ -827,6 +846,8 @@ def main(argv: Optional[Sequence[str]] = None) -> None:
         "lambda2": agent.lambda2,
         "temperature": args.temperature,
         "bc_const_weight": args.bc_const_weight if args.arm == "const_bc" else None,
+        "q_normalize": bool(args.q_normalize),
+        "q_norm_floor": args.q_norm_floor if args.q_normalize else None,
         "initial_alpha": args.initial_alpha,
         "target_entropy": agent.target_entropy,
         "backup_entropy": False,

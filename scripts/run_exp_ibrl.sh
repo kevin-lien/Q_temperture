@@ -55,6 +55,8 @@ outdir() { local t x s; IFS=: read -r t x s <<< "$1"; echo "$ROOT/$x/$ARM-s$s"; 
 cpu_env() { export CUDA_VISIBLE_DEVICES="" VK_ICD_FILENAMES=/usr/share/vulkan/icd.d/lvp_icd.json OMP_NUM_THREADS=3 MKL_NUM_THREADS=3; }
 gpu_env() {
     export CUDA_VISIBLE_DEVICES="${EXP_IBRL_GPU:-0}" MUJOCO_GL=${MUJOCO_GL:-disable}
+    # ManiSkill: state obs only, software Vulkan is enough for the render system sapien still creates (as run_exp_final.sh)
+    export VK_ICD_FILENAMES=${VK_ICD_FILENAMES:-/usr/share/vulkan/icd.d/lvp_icd.json} MANISKILL_RENDER_BACKEND=${MANISKILL_RENDER_BACKEND:-cpu}
     export OMP_NUM_THREADS=1 MKL_NUM_THREADS=1 OPENBLAS_NUM_THREADS=1
     export WANDB_MODE="${EXP_IBRL_WANDB:-online}" WANDB_PROJECT="${MANISKILL_WANDB_PROJECT:-RL-finalproject}"
     export WANDB_DIR="$ROOT/wandb" WANDB_SILENT=true

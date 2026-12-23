@@ -1,0 +1,200 @@
+[
+  {
+    "file": "results/exp_plot/fig_01_stackcube_rl.png",
+    "complete": true,
+    "missing": [],
+    "arms": {
+      "const_bc": {
+        "n": 4,
+        "source": "local",
+        "auc": 0.76
+      },
+      "soft_lqbc": {
+        "n": 4,
+        "source": "local",
+        "auc": 0.7671
+      },
+      "jsrl": {
+        "n": 4,
+        "source": "local",
+        "auc": 0.6523
+      },
+      "sac": {
+        "n": 4,
+        "source": "local",
+        "auc": 0.0
+      }
+    }
+  },
+  {
+    "file": "results/exp_plot/fig_02_stackcube_bc.png",
+    "complete": false,
+    "missing": [
+      "jsrl"
+    ],
+    "arms": {
+      "const_bc": {
+        "n": 4,
+        "source": "local",
+        "auc": 0.605
+      },
+      "soft_lqbc": {
+        "n": 4,
+        "source": "local",
+        "auc": 0.6891
+      },
+      "jsrl": {
+        "n": 0,
+        "source": "missing",
+        "auc": null
+      },
+      "sac": {
+        "n": 4,
+        "source": "local",
+        "auc": 0.0
+      }
+    }
+  },
+  {
+    "file": "results/exp_plot/fig_03_peginsertion_rl.png",
+    "complete": false,
+    "missing": [
+      "soft_lqbc",
+      "jsrl"
+    ],
+    "arms": {
+      "const_bc": {
+        "n": 4,
+        "source": "local",
+        "auc": 0.6932
+      },
+      "soft_lqbc": {
+        "n": 0,
+        "source": "missing",
+        "auc": null
+      },
+      "jsrl": {
+        "n": 0,
+        "source": "missing",
+        "auc": null
+      },
+      "sac": {
+        "n": 4,
+        "source": "local",
+        "auc": 0.0
+      }
+    }
+  },
+  {
+    "file": "results/exp_plot/fig_04_peginsertion_bc.png",
+    "complete": true,
+    "missing": [],
+    "arms": {
+      "const_bc": {
+        "n": 4,
+        "source": "local",
+        "auc": 0.5492
+      },
+      "soft_lqbc": {
+        "n": 4,
+        "source": "local",
+        "auc": 0.5255
+      },
+      "jsrl": {
+        "n": 4,
+        "source": "local",
+        "auc": 0.6642
+      },
+      "sac": {
+        "n": 4,
+        "source": "local",
+        "auc": 0.0
+      }
+    }
+  },
+  {
+    "file": "results/exp_plot/fig_05_antmaze_rl.png",
+    "complete": false,
+    "missing": [
+      "const_bc",
+      "soft_lqbc",
+      "jsrl"
+    ],
+    "arms": {
+      "const_bc": {
+        "n": 0,
+        "source": "missing",
+        "auc": null
+      },
+      "soft_lqbc": {
+        "n": 0,
+        "source": "missing",
+        "auc": null
+      },
+      "jsrl": {
+        "n": 0,
+        "source": "missing",
+        "auc": null
+      },
+      "sac": {
+        "n": 3,
+        "source": "wandb:EXP_M1-antmaze-umaze-n100",
+        "auc": 0.0
+      }
+    }
+  },
+  {
+    "file": "results/exp_plot/fig_06_antmaze_bc.png",
+    "complete": true,
+    "missing": [],
+    "arms": {
+      "const_bc": {
+        "n": 3,
+        "source": "wandb:EXP_M1-antmaze-umaze-n100",
+        "auc": 0.6007
+      },
+      "soft_lqbc": {
+        "n": 3,
+        "source": "wandb:EXP_M1-antmaze-umaze-n100",
+        "auc": 0.468
+      },
+      "jsrl": {
+        "n": 3,
+        "source": "wandb:EXP_M1-antmaze-umaze-n100",
+        "auc": 0.352
+      },
+      "sac": {
+        "n": 3,
+        "source": "wandb:EXP_M1-antmaze-umaze-n100",
+        "auc": 0.0
+      }
+    }
+  },
+  {
+    "file": "results/exp_plot/fig_07_adroit_pen_bc.png",
+    "complete": true,
+    "missing": [],
+    "arms": {
+      "const_bc": {
+        "n": 3,
+        "source": "wandb:EXP_M2-pen-n5",
+        "auc": 0.6703
+      },
+      "soft_lqbc": {
+        "n": 3,
+        "source": "wandb:EXP_M2-pen-n5",
+        "auc": 0.4268
+      },
+      "jsrl": {
+        "n": 3,
+        "source": "wandb:EXP_M2-pen-n5",
+        "auc": 0.5227
+      },
+      "sac": {
+        "n": 3,
+        "source": "wandb:EXP_M2-pen-n5",
+        "auc": 0.207
+      }
+    }
+  }
+]

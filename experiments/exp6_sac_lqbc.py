@@ -809,6 +809,8 @@ def main(argv: Optional[Sequence[str]] = None) -> None:
                         help="end the run early once an eval reaches this success and a snapshot exists")
     parser.add_argument("--save-full-ckpts", default=None,
                         help="comma-separated env steps at which to save full {actor,critic} ckpts in full_ckpts/")
+    parser.add_argument("--teacher-prefill-steps", type=int, default=0,
+                        help="execute frozen teacher for the first N env steps to prefill replay & label buffers")
     parser.add_argument("--q-normalize", action="store_true",
                         help="BC arms: divide the actor's RL term by max(mean|Q(s,a_rl)|, --q-norm-floor) (TD3+BC style)")
     parser.add_argument("--q-norm-floor", type=float, default=1.0)
@@ -917,7 +919,9 @@ def main(argv: Optional[Sequence[str]] = None) -> None:
             "teacher_meta": teacher.meta if teacher is not None else None,
             "git_commit": commit,
             "gpu_uuid": os.environ.get("CUDA_VISIBLE_DEVICES", ""),
-            "started_at_taipei": started_at,
+            "save_full_ckpts": args.save_full_ckpts,
+        "teacher_prefill_steps": int(args.teacher_prefill_steps),
+        "started_at_taipei": started_at,
         },
     )
     try:
@@ -961,6 +965,8 @@ def main(argv: Optional[Sequence[str]] = None) -> None:
         "gpu_uuid": os.environ.get("CUDA_VISIBLE_DEVICES", ""),
         "wandb_url": run.url,
         "wandb_run_id": run.id,
+        "save_full_ckpts": args.save_full_ckpts,
+        "teacher_prefill_steps": int(args.teacher_prefill_steps),
         "started_at_taipei": started_at,
         "command": sys.argv,
     }
@@ -982,15 +988,26 @@ def main(argv: Optional[Sequence[str]] = None) -> None:
         )
         saved_full_ckpts: set[int] = set()
         n_snaps, stop_early = 0, False
+        teacher_steps_total = 0
+        window_teacher_steps = 0
+        window_env_steps = 0
         while env_steps < args.max_steps and not stop_early:
-            if env_steps < args.learning_starts:
-                exec_act = torch.empty((args.num_envs, act_dim), device=device).uniform_(-1.0, 1.0)
-            else:
-                exec_act = agent.act(obs, deterministic=False)
-
-            if teacher is not None and labels is not None:
+            if args.teacher_prefill_steps > 0 and env_steps < args.teacher_prefill_steps:
+                assert teacher is not None, "--teacher-prefill-steps requires --teacher"
                 teacher_act = teacher.query(obs)
-                labels.add_batch(obs, teacher_act)
+                exec_act = teacher_act
+                if labels is not None:
+                    labels.add_batch(obs, teacher_act)
+                teacher_steps_total += args.num_envs
+                window_teacher_steps += args.num_envs
+            else:
+                if env_steps < args.learning_starts:
+                    exec_act = torch.empty((args.num_envs, act_dim), device=device).uniform_(-1.0, 1.0)
+                else:
+                    exec_act = agent.act(obs, deterministic=False)
+                if teacher is not None and labels is not None:
+                    teacher_act = teacher.query(obs)
+                    labels.add_batch(obs, teacher_act)
 
             next_obs, rew, term, trunc, infos = train_env.step(exec_act)
             dones = torch.logical_or(term, trunc)
@@ -1001,9 +1018,11 @@ def main(argv: Optional[Sequence[str]] = None) -> None:
             replay.add_batch(obs, exec_act, rew.float(), real_next_obs, mask)
             obs = next_obs
             env_steps += args.num_envs
+            window_env_steps += args.num_envs
 
             need_eval = env_steps >= next_eval or env_steps >= args.max_steps
-            if env_steps >= args.learning_starts and replay.size >= args.batch_size:
+            effective_start = max(args.learning_starts, args.teacher_prefill_steps)
+            if env_steps >= effective_start and replay.size >= args.batch_size:
                 agent.update_many(replay, updates_per_iter, args.batch_size, collect_metrics=need_eval)
 
             now = time.perf_counter()
@@ -1023,13 +1042,15 @@ def main(argv: Optional[Sequence[str]] = None) -> None:
                     "train_env_steps": env_steps,
                     "perf/sps": sps,
                     "perf/avg_sps": avg_sps,
-                    "exec/teacher_fraction": 0.0,
+                    "exec/teacher_fraction": float(window_teacher_steps / max(window_env_steps, 1)),
                     "exec/teacher_queries": float(teacher.queries if teacher is not None else 0),
                     "sac/policy_std": policy_std,
                     **ev,
                     **agent.last_metrics,
                     **bc_diag,
                 }
+                window_teacher_steps = 0
+                window_env_steps = 0
                 for k, v in row.items():
                     if isinstance(v, float) and not math.isfinite(v):
                         raise FloatingPointError(f"Non-finite metric {k}={v} at step {env_steps}")
@@ -1124,7 +1145,7 @@ def main(argv: Optional[Sequence[str]] = None) -> None:
                 "train_env_steps": env_steps,
                 "final_eval_success_rate": last_eval_sr,
                 "teacher_queries_total": int(teacher.queries if teacher is not None else 0),
-                "teacher_steps_total": 0,
+                "teacher_steps_total": int(teacher_steps_total),
                 "elapsed_seconds": time.perf_counter() - t0,
                 "finished_at_taipei": taipei_now(),
             }

@@ -1,6 +1,6 @@
 # exp_prefill_4：D4RL AntMaze-UMaze（RL 23% + BC 19% 老師）— 100k Teacher Prefill + Soft Q-BC
 
-> 狀態：📝 計畫已就緒（2026-12-23），供隊友直接執行（建議在已裝 `gymnasium-robotics` / `minari` 的機器跑）。
+> 狀態：✅ 已執行（2026-12-23，3080 Ti server GPU 1，6/6 runs）；結果見 `results/exp_prefill/antmaze/summary.md`。
 > 規則：`AGENTS.md`、`CLAUDE.md`（**只用 GPU 1**、`taskset -c 0-9`、detached `setsid nohup`）。
 > 原始 run 放 `runs/tmp2/exp_prefill/antmaze/`；成果放 `results/exp_prefill/antmaze/`。
 

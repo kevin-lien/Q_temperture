@@ -26,6 +26,7 @@
 | [EXP_M1-c](EXP_M1/td3_19pct/summary.md) | AntMaze 換成 RL（TD3）老師：只查詢老師的方法變好、讓老師執行的方法崩潰 | AntMaze-UMaze | ✅ 2026-12-20 |
 | [exp_ibrl](exp_ibrl/summary.md) | IBRL soft 做進同一個 SAC 骨幹，放進第 19 頁 Results 表的六個設定 | StackCube、PegInsertionSide、AntMaze-UMaze | ✅ 2026-12-23 |
 | [exp_prefill_2](exp_prefill/peg_rl/summary.md) | PegInsertion RL 19%：前 100K 步老師預填 + Soft Q-BC，追平 const BC、贏 Soft Q-BC 與 JSRL | PegInsertionSide | ✅ 2026-12-23 |
+| [exp_prefill_4](exp_prefill/antmaze/summary.md) | AntMaze RL 23% + BC 19%：前 100K 步老師預填 + Soft Q-BC，BC 老師追平 const BC、RL 老師反而下降，兩者都贏 JSRL | AntMaze-UMaze | ✅ 2026-12-23 |
 
 ---
 
@@ -295,3 +296,15 @@
 | 詳細 | [`exp_prefill/peg_rl/summary.md`](exp_prefill/peg_rl/summary.md)、[`exp_prefill/peg_rl/results.md`](exp_prefill/peg_rl/results.md)、[`../roadmap/exp_prefill_2_peginsertion_rl.md`](../roadmap/exp_prefill_2_peginsertion_rl.md) |
 
 ![exp_prefill_2](exp_prefill/peg_rl/fig_prefill_peg_rl.png)
+
+## exp_prefill_4：AntMaze-UMaze RL 23% + BC 19%，100K 老師預填 + Soft Q-BC
+
+| 項目 | 內容 |
+|---|---|
+| 問題 | 先讓老師執行前 100K 步把資料填進 replay，之後 0% 老師執行的 Soft Q-BC，能否在兩個老師上都超越 const BC（0.662 / 0.601）、Soft Q-BC（0.629 / 0.468）並拉開與 JSRL（0.042 / 0.352）的差距？ |
+| 任務／設定 | D4RL AntMaze-UMaze 稀疏獎勵，老師 td3_19pct（23%）與 n100（19%），`--teacher-prefill-steps 100000`，2M 步，UTD 0.5，seeds 0–2，其餘與 EXP_M1 相同 |
+| 狀態 | ✅ 2026-12-23 完成（6/6 runs，3080 Ti server GPU 1） |
+| 主要結果 | RL 老師 AUC **0.589 ± 0.018**（對 const BC −0.073、Soft Q-BC −0.040，0/3 seed 領先，預填期間不更新讓起步晚了約 0.2M 步）；BC 老師 AUC **0.610 ± 0.011**（對 Soft Q-BC +0.142，3/3；對 const BC +0.010，2/3）。準則 1 兩個老師都不成立；準則 2（贏 JSRL，+0.547 / +0.258，3/3）與準則 3（6/6 last-5 ≥ 0.5）成立。 |
+| 詳細 | [`exp_prefill/antmaze/summary.md`](exp_prefill/antmaze/summary.md)、[`exp_prefill/antmaze/results.md`](exp_prefill/antmaze/results.md)、[`../roadmap/exp_prefill_4_antmaze.md`](../roadmap/exp_prefill_4_antmaze.md) |
+
+![exp_prefill_4](exp_prefill/antmaze/fig_prefill_antmaze.png)

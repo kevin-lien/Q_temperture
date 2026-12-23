@@ -44,6 +44,10 @@ from experiments.maniskill_core import (  # noqa: E402
 TAIPEI_TZ = timezone(timedelta(hours=8))
 ARMS = ("sac", "lqbc", "soft_lqbc", "const_bc", "soft_lcb", "soft_shuffle")
 BC_ARMS = ("lqbc", "soft_lqbc", "const_bc", "soft_lcb", "soft_shuffle")   # arms with a live teacher label buffer and a BC term
+# exp_ibrl: IBRL-style TD target. At s' the target critic also scores the frozen teacher's action; the bootstrap
+# value is the teacher's Q with probability sigma((Q_T - Q_L) / T) ("soft", IBRL soft) or whenever Q_T > Q_L ("hard").
+# The actor's own entropy is never in the target (backup_entropy=False), so this is a pure Q comparison.
+BOOT_RULES = ("none", "soft", "hard")
 LOG2 = math.log(2.0)
 
 
@@ -228,10 +232,13 @@ class SACLQBCAgent:
         compile_updates: bool = True,
         q_normalize: bool = False,
         q_norm_floor: float = 1.0,
-        bootstrap_rule: str = "none",
         boot_teacher: Optional[nn.Module] = None,
-        boot_temperature: float = 0.3,
+        boot_rule: str = "none",
+        boot_temperature: float = 0.2,
+        bootstrap_rule: Optional[str] = None,
     ) -> None:
+        if bootstrap_rule is not None and boot_rule == "none":
+            boot_rule = bootstrap_rule
         if arm not in ARMS:
             raise ValueError(f"Unknown arm: {arm!r}; expected one of {ARMS}")
         if arm in BC_ARMS and live_labels is None:
@@ -240,10 +247,10 @@ class SACLQBCAgent:
             raise ValueError(f"temperature must be > 0, got {temperature}")
         if backup_entropy:
             raise ValueError("exp6 locks backup_entropy=False")
-        if bootstrap_rule not in ("none", "soft"):
-            raise ValueError(f"Unknown bootstrap_rule: {bootstrap_rule!r}; expected 'none' or 'soft'")
-        if bootstrap_rule != "none" and boot_teacher is None:
-            raise ValueError("bootstrap_rule != 'none' requires boot_teacher")
+        if boot_rule not in BOOT_RULES:
+            raise ValueError(f"Unknown boot_rule: {boot_rule!r}; expected one of {BOOT_RULES}")
+        if boot_rule != "none" and boot_teacher is None:
+            raise ValueError(f"boot_rule={boot_rule!r} requires boot_teacher")
         if boot_temperature <= 0.0:
             raise ValueError(f"boot_temperature must be > 0, got {boot_temperature}")
 
@@ -263,13 +270,16 @@ class SACLQBCAgent:
         self.q_normalize = bool(q_normalize)
         self.q_norm_floor = float(q_norm_floor)
         self.live_labels = live_labels
-        self.bootstrap_rule = bootstrap_rule
-        self.boot_teacher = boot_teacher
-        self.boot_temperature = float(boot_temperature)
-        self._boot_use_total = torch.zeros((), dtype=torch.float64, device=device)
-        self._boot_rows_total = torch.zeros((), dtype=torch.float64, device=device)
-        self._boot_last = (0.0, 0.0)
         self.target_entropy = -float(act_dim) if target_entropy is None else float(target_entropy)
+        # exp_ibrl bootstrap (see BOOT_RULES); boot_teacher is a frozen deterministic actor obs -> action.
+        self.boot_teacher = boot_teacher
+        self.boot_rule = boot_rule
+        self.bootstrap_rule = boot_rule
+        self.boot_temperature = float(boot_temperature)
+        self._boot_use_total = torch.zeros((), dtype=torch.float64, device=device)   # teacher-Q picks (all updates)
+        self._boot_count_total = torch.zeros((), dtype=torch.float64, device=device) # s' rows scored (= teacher queries)
+        self._boot_rows_total = self._boot_count_total
+        self._boot_last = (0.0, 0.0)
 
         self.actor = TanhGaussianActor(
             obs_dim,
@@ -301,6 +311,7 @@ class SACLQBCAgent:
         self._cg_graph: Optional[torch.cuda.CUDAGraph] = None
         self._cg_meta: Optional[Tuple[int, int, bool]] = None
         self._cg_bufs: Dict[str, torch.Tensor] = {}
+        self._last_boot_frac = torch.zeros((), dtype=torch.float32, device=device)
 
     @property
     def alpha(self) -> torch.Tensor:
@@ -316,6 +327,24 @@ class SACLQBCAgent:
         with torch.no_grad():
             torch._foreach_lerp_(self._critic_target_params, self._critic_params, self.tau)
 
+    def _bootstrap_q(self, next_obs: torch.Tensor, next_q_learner: torch.Tensor) -> Tuple[torch.Tensor, torch.Tensor]:
+        """IBRL target value at s' and the fraction of rows that took the teacher's Q (no grad; graph-safe)."""
+        if self.boot_rule == "none":
+            return next_q_learner, torch.zeros((), dtype=torch.float32, device=next_q_learner.device)
+        assert self.boot_teacher is not None
+        teacher_act = self.boot_teacher(next_obs).clamp(-self.action_high, self.action_high)
+        q_teacher = self.critic_target.min_q(next_obs, teacher_act)
+        gap = q_teacher - next_q_learner
+        if self.boot_rule == "hard":
+            use = gap > 0.0
+        else:
+            probs = torch.sigmoid(torch.clamp(gap / self.boot_temperature, -50.0, 50.0))
+            use = torch.rand_like(probs) < probs
+        use_f = use.float()
+        self._boot_use_total += use_f.sum().to(torch.float64)
+        self._boot_count_total += float(use_f.numel())
+        return torch.where(use, q_teacher, next_q_learner), use_f.mean()
+
     def _critic_step(self, batch: Dict[str, torch.Tensor]) -> Tuple[torch.Tensor, torch.Tensor, torch.Tensor]:
         obs, act, rew, next_obs, mask = (
             batch["obs"],
@@ -327,16 +356,9 @@ class SACLQBCAgent:
         with torch.no_grad():
             next_act, _ = self.actor.sample(next_obs)
             next_q = self.critic_target.min_q(next_obs, next_act)
-            if self.bootstrap_rule == "soft":
-                assert self.boot_teacher is not None
-                next_tact = self.boot_teacher(next_obs).clamp(-self.action_high, self.action_high)
-                next_qt = self.critic_target.min_q(next_obs, next_tact)
-                probs = torch.sigmoid(torch.clamp((next_qt - next_q) / self.boot_temperature, -50.0, 50.0))
-                boot_use = torch.rand_like(probs) < probs
-                self._boot_use_total.add_(boot_use.sum())
-                self._boot_rows_total.add_(float(boot_use.shape[0]))
-                next_q = torch.where(boot_use, next_qt, next_q)
+            next_q, boot_frac = self._bootstrap_q(next_obs, next_q)
             target = rew + mask * self.gamma * next_q
+        self._last_boot_frac = boot_frac
 
         q1, q2 = self.critic(obs, act)
         critic_loss = F.mse_loss(q1, target) + F.mse_loss(q2, target)
@@ -448,6 +470,7 @@ class SACLQBCAgent:
         out_ent = torch.zeros((), dtype=torch.float32, device=dev)
         out_acc = torch.zeros((), dtype=torch.float32, device=dev)
         out_sw = torch.zeros((), dtype=torch.float32, device=dev)
+        out_boot = torch.zeros((), dtype=torch.float32, device=dev)
 
         def body() -> None:
             last_cl = out_cl
@@ -460,6 +483,7 @@ class SACLQBCAgent:
             last_ent = out_ent
             last_acc = out_acc
             last_sw = out_sw
+            last_boot = out_boot
             a_step = 0
             for u in range(num_critic_updates):
                 ix = idx_buf[u]
@@ -472,15 +496,7 @@ class SACLQBCAgent:
                 with torch.no_grad():
                     next_a, _ = self.actor.sample(no)
                     next_q = self.critic_target.min_q(no, next_a)
-                    if self.bootstrap_rule == "soft":
-                        assert self.boot_teacher is not None
-                        next_ta = self.boot_teacher(no).clamp(-self.action_high, self.action_high)
-                        next_qt = self.critic_target.min_q(no, next_ta)
-                        probs = torch.sigmoid(torch.clamp((next_qt - next_q) / self.boot_temperature, -50.0, 50.0))
-                        boot_use = torch.rand_like(probs) < probs
-                        self._boot_use_total.add_(boot_use.sum())
-                        self._boot_rows_total.add_(float(boot_use.shape[0]))
-                        next_q = torch.where(boot_use, next_qt, next_q)
+                    next_q, last_boot = self._bootstrap_q(no, next_q)
                     target = r + m * self.gamma * next_q
                 q1, q2 = self.critic(o, a)
                 cl = F.mse_loss(q1, target) + F.mse_loss(q2, target)
@@ -537,6 +553,7 @@ class SACLQBCAgent:
             out_rl.copy_(last_rl)
             out_alpha.copy_(last_alpha)
             out_ent.copy_(last_ent)
+            out_boot.copy_(last_boot)
             if use_bc:
                 out_bcl.copy_(last_bcl)
                 out_acc.copy_(last_acc)
@@ -576,6 +593,7 @@ class SACLQBCAgent:
             "ent": out_ent,
             "acc": out_acc,
             "sw": out_sw,
+            "boot": out_boot,
         }
         if bc_idx_buf is not None:
             self._cg_bufs["bc_idx"] = bc_idx_buf
@@ -630,6 +648,9 @@ class SACLQBCAgent:
                 if use_bc:
                     m["bc/batch_accept_rate_hard"] = float(self._cg_bufs["acc"].item())
                     m["bc/batch_soft_weight_mean"] = float(self._cg_bufs["sw"].item())
+                if self.boot_rule != "none":
+                    m["exec/boot_teacher_fraction"] = float(self._cg_bufs["boot"].item())
+                    m.update(self.boot_metrics())
                 self.last_metrics.update(m)
             return self.last_metrics
 
@@ -649,19 +670,23 @@ class SACLQBCAgent:
                         "train/target_q_mean": float(tqm.item()),
                     }
                 )
+                if self.boot_rule != "none":
+                    self.last_metrics["exec/boot_teacher_fraction"] = float(self._last_boot_frac.item())
+                    self.last_metrics.update(self.boot_metrics(reset=False))
         return self.last_metrics
 
     def boot_metrics(self, reset: bool = True) -> Dict[str, float]:
         """Fraction of TD targets that used a^T since the last reset, and cumulative teacher queries."""
-        if self.bootstrap_rule == "none":
+        if self.boot_rule == "none":
             return {}
         use_total = float(self._boot_use_total.item())
-        rows_total = float(self._boot_rows_total.item())
+        rows_total = float(self._boot_count_total.item())
         d_use, d_rows = use_total - self._boot_last[0], rows_total - self._boot_last[1]
         if reset:
             self._boot_last = (use_total, rows_total)
         return {
             "exec/boot_teacher_fraction": d_use / d_rows if d_rows > 0 else 0.0,
+            "exec/boot_teacher_fraction_total": use_total / max(rows_total, 1.0),
             "exec/teacher_boot_queries": rows_total,
         }
 

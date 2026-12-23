@@ -465,8 +465,8 @@ def test_sac_lqbc_soft_bootstrap_td_target_and_boot_metrics():
     with pytest.raises(ValueError, match="boot_temperature"):
         SACLQBCAgent(obs_dim, act_dim, dev, arm="sac", bootstrap_rule="soft",
                      boot_teacher=teacher, boot_temperature=0.0, compile_updates=False)
-    with pytest.raises(ValueError, match="bootstrap_rule"):
-        SACLQBCAgent(obs_dim, act_dim, dev, arm="sac", bootstrap_rule="hard",
+    with pytest.raises(ValueError, match="boot_rule"):
+        SACLQBCAgent(obs_dim, act_dim, dev, arm="sac", bootstrap_rule="bogus",
                      boot_teacher=teacher, compile_updates=False)
 
     torch.manual_seed(11)
@@ -478,6 +478,7 @@ def test_sac_lqbc_soft_bootstrap_td_target_and_boot_metrics():
     )
     assert agent.boot_metrics(reset=True) == {
         "exec/boot_teacher_fraction": 0.0,
+        "exec/boot_teacher_fraction_total": 0.0,
         "exec/teacher_boot_queries": 0.0,
     }
 
@@ -729,3 +730,75 @@ def test_maniskill_core_lazy_import_without_mani_skill():
     )
     proc = subprocess.run([sys.executable, "-c", code], capture_output=True, text=True, check=False)
     assert proc.returncode == 0, f"Import failed without mani_skill:\n{proc.stderr}"
+
+
+# ------------------------------------------------------------------ exp_ibrl (ibrl_soft: soft selector + IBRL bootstrap)
+def _manual_boot_target(agent: SACLQBCAgent, teacher, batch):
+    """rew + gamma * mask * Q'(s', a*) where a* is the teacher's action when its target-Q beats the student's."""
+    with torch.no_grad():
+        no = batch["next_obs"]
+        q_t = agent.critic_target.min_q(no, teacher.actor(no).clamp(-1.0, 1.0))
+        return q_t
+
+
+def test_ibrl_soft_selector_and_bootstrap_with_sac_agent():
+    torch.manual_seed(3)
+    dev = torch.device("cpu")
+    obs_dim, act_dim, num_envs = 12, 4, 20
+    teacher = _DummyFrozenTeacher(obs_dim, act_dim, dev)
+
+    # hard rule: the target must equal rew + gamma * mask * max(Q'_teacher, Q'_student) for every row
+    agent = SACLQBCAgent(obs_dim, act_dim, dev, arm="sac", hidden_dims=(16, 16), compile_updates=False,
+                         boot_teacher=teacher.actor, boot_rule="hard")
+    replay = _fill_replay(obs_dim, act_dim)
+    batch = replay.sample(64)
+    torch.manual_seed(11)
+    with torch.no_grad():
+        next_act, _ = agent.actor.sample(batch["next_obs"])
+        q_l = agent.critic_target.min_q(batch["next_obs"], next_act)
+    q_t = _manual_boot_target(agent, teacher, batch)
+    expected = batch["rew"] + batch["mask"] * agent.gamma * torch.maximum(q_t, q_l)
+    torch.manual_seed(11)                      # same actor sample as above
+    _, _, tqm = agent._critic_step(batch)
+    assert tqm.item() == pytest.approx(expected.mean().item(), abs=1e-5)
+    frac = agent._last_boot_frac.item()
+    assert frac == pytest.approx((q_t > q_l).float().mean().item())
+    m = agent.boot_metrics()
+    assert m["exec/teacher_boot_queries"] == 64 and 0.0 <= m["exec/boot_teacher_fraction_total"] <= 1.0
+
+    # soft rule: a huge teacher advantage -> always the teacher's Q; a huge deficit -> never
+    soft = SACLQBCAgent(obs_dim, act_dim, dev, arm="sac", hidden_dims=(16, 16), compile_updates=False,
+                        boot_teacher=teacher.actor, boot_rule="soft", boot_temperature=0.2)
+    q_l = torch.zeros(64)
+    with torch.no_grad():
+        q_t = soft.critic_target.min_q(batch["next_obs"], teacher.actor(batch["next_obs"]).clamp(-1.0, 1.0))
+    out, frac = soft._bootstrap_q(batch["next_obs"], q_t - 100.0)
+    assert frac.item() == pytest.approx(1.0) and torch.allclose(out, q_t)
+    out, frac = soft._bootstrap_q(batch["next_obs"], q_t + 100.0)
+    assert frac.item() == pytest.approx(0.0) and torch.allclose(out, q_t + 100.0)
+
+    # full update loop with metrics, then the soft execution selector on top of the same critic
+    soft.update_many(replay, 4, 64, collect_metrics=True)
+    assert "exec/boot_teacher_fraction" in soft.last_metrics
+    assert math.isfinite(soft.last_metrics["train/critic_loss"])
+    sel = ActionSelector(mode="soft", teacher=teacher, seed=0, temperature=0.2, label="ibrl_soft",
+                         device=dev, num_envs=num_envs)
+    obs = torch.randn(num_envs, obs_dim)
+    for _ in range(3):
+        a_exec = sel.choose(soft.critic, obs, soft.act(obs))
+        assert a_exec.shape == (num_envs, act_dim)
+    sm = sel.metrics()
+    assert 0.0 <= sm["exec/teacher_fraction_total"] <= 1.0 and sm["exec/teacher_queries"] == 3 * num_envs
+    assert "exec/q_gap_mean" in sm
+
+    # no bootstrap by default: plain SAC target, no boot metrics
+    plain = SACLQBCAgent(obs_dim, act_dim, dev, arm="sac", hidden_dims=(16, 16), compile_updates=False)
+    plain.update_many(replay, 2, 64, collect_metrics=True)
+    assert plain.boot_metrics() == {} and "exec/boot_teacher_fraction" not in plain.last_metrics
+    with pytest.raises(ValueError):
+        SACLQBCAgent(obs_dim, act_dim, dev, arm="sac", hidden_dims=(16, 16), compile_updates=False, boot_rule="soft")
+
+
+def test_ibrl_soft_arm_is_registered():
+    from experiments.exp_001_sac_baselines import ARMS
+    assert "ibrl_soft" in ARMS

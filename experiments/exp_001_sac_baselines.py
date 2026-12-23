@@ -69,6 +69,9 @@ from repro.jsrl import add_jsrl_arguments, jsrl_kwargs  # noqa: E402
 
 TAIPEI_TZ = timezone(timedelta(hours=8))
 ARMS = ("e1", "jsrl", "tgrl", "roll_soft", "qhand", "ibrl_soft")
+# ibrl_soft (exp_ibrl): IBRL with the soft Q comparison, on the exp6 SAC backbone. Execution: per step, the teacher
+# acts with probability sigma((Q(s,a_T) - Q(s,a_L)) / T) (ActionSelector mode "soft"); TD target: at s' the target
+# critic bootstraps from the teacher's action under the same soft rule (SACLQBCAgent boot_rule "soft").
 ROLL_ARMS = ("roll_soft", "qhand")   # EXP_J1: teacher prefix + Q-filtered BC
 
 
@@ -629,6 +632,11 @@ def main(argv: Optional[Sequence[str]] = None) -> None:
     parser.add_argument("--qhand-student-frac", type=float, default=0.2)
     parser.add_argument("--qhand-eps", type=float, default=0.05)
     parser.add_argument("--qhand-patience", type=int, default=2)
+    # exp_ibrl (ibrl_soft): soft Q-comparison temperature for both execution and the TD-target bootstrap
+    parser.add_argument("--ibrl-temperature", type=float, default=None,
+                        help="ibrl_soft temperature (defaults to --temperature if omitted)")
+    parser.add_argument("--ibrl-boot", choices=("soft", "hard", "none"), default="soft",
+                        help="TD-target bootstrap rule of ibrl_soft (none = execution-only IBRL)")
     args = parser.parse_args(argv)
 
     torch.set_float32_matmul_precision("high")
@@ -740,6 +748,37 @@ def main(argv: Optional[Sequence[str]] = None) -> None:
             log_std_max=args.log_std_max,
             log_std_init=args.log_std_init,
         )
+    elif args.arm == "ibrl_soft":
+        ibrl_temp = args.ibrl_temperature if args.ibrl_temperature is not None else args.temperature
+        selector = ActionSelector(
+            mode="soft",
+            teacher=teacher,
+            seed=args.seed,
+            temperature=ibrl_temp,
+            label="ibrl_soft",
+            device=device,
+            num_envs=args.num_envs,
+        )
+        agent = SACLQBCAgent(
+            obs_dim=obs_dim,
+            act_dim=act_dim,
+            device=device,
+            arm="sac",
+            hidden_dims=hidden_dims,
+            critic_layer_norm=True,
+            lr=args.lr,
+            gamma=args.gamma,
+            tau=args.tau,
+            initial_alpha=args.initial_alpha,
+            target_entropy=args.target_entropy,
+            backup_entropy=False,
+            policy_delay=1,
+            log_std_max=args.log_std_max,
+            log_std_init=args.log_std_init,
+            boot_teacher=teacher.actor,
+            boot_rule=args.ibrl_boot,
+            boot_temperature=ibrl_temp,
+        )
     elif args.arm == "jsrl":
         selector = ActionSelector(
             mode="jsrl_curriculum",
@@ -766,35 +805,6 @@ def main(argv: Optional[Sequence[str]] = None) -> None:
             policy_delay=1,
             log_std_max=args.log_std_max,
             log_std_init=args.log_std_init,
-        )
-    elif args.arm == "ibrl_soft":
-        selector = ActionSelector(
-            mode="soft",
-            teacher=teacher,
-            seed=args.seed,
-            temperature=args.temperature,
-            label="ibrl_soft",
-            device=device,
-        )
-        agent = SACLQBCAgent(
-            obs_dim=obs_dim,
-            act_dim=act_dim,
-            device=device,
-            arm="sac",
-            hidden_dims=hidden_dims,
-            critic_layer_norm=True,
-            lr=args.lr,
-            gamma=args.gamma,
-            tau=args.tau,
-            initial_alpha=args.initial_alpha,
-            target_entropy=args.target_entropy,
-            backup_entropy=False,
-            policy_delay=1,
-            log_std_max=args.log_std_max,
-            log_std_init=args.log_std_init,
-            bootstrap_rule="soft",
-            boot_teacher=teacher.actor,
-            boot_temperature=args.temperature,
         )
     else:  # tgrl
         agent = TGRLAgent(
@@ -972,7 +982,9 @@ def main(argv: Optional[Sequence[str]] = None) -> None:
                 elif args.arm == "qhand":
                     assert qhand is not None
                     qhand.end_episodes()
-                elif args.arm == "tgrl":
+                elif args.arm == "ibrl_soft":
+                    pass   # per-step soft Q comparison: no episode-level state
+                else:  # tgrl
                     assert isinstance(agent, TGRLAgent)
                     r_main = float(ep_returns[:half].mean().item())
                     r_aux = float(ep_returns[half:].mean().item())

@@ -24,6 +24,7 @@
 | [exp_001](#exp_001sac-骨幹下-soft--hard-lqbc-對-e1jsrltgrl) | 統一 SAC 骨幹：Soft/Hard LQBC 對 E1、JSRL、TGRL（n75 / n50） | StackCube | ✅ |
 | [exp_002](#exp_002peginsertionside-v1-統一-sac-黑盒老師比較) | 統一 SAC 骨幹：Soft/Hard LQBC 對 E1、JSRL、TGRL（peg_bc25） | PegInsertionSide | ✅ |
 | [EXP_M1-c](EXP_M1/td3_19pct/summary.md) | AntMaze 換成 RL（TD3）老師：只查詢老師的方法變好、讓老師執行的方法崩潰 | AntMaze-UMaze | ✅ 2026-12-20 |
+| [exp_ibrl](exp_ibrl/summary.md) | IBRL soft 做進同一個 SAC 骨幹，放進第 19 頁 Results 表的六個設定 | StackCube、PegInsertionSide、AntMaze-UMaze | ✅ 2026-12-23 |
 
 ---
 
@@ -269,3 +270,15 @@
 | 詳細 | [摘要](EXP_B7/summary.md)、[計畫](../roadmap/EXP_B7_few_demo.md) |
 
 ![EXP_B7](EXP_B7/fig_auc_vs_n.png)
+
+## exp_ibrl：IBRL soft（SAC 骨幹）對 Results 表的六個設定
+
+| 項目 | 內容 |
+|---|---|
+| 問題 | 表格的 RL + const BC / Soft Q-filter / JSRL / SAC 都在同一個 SAC 骨幹上；IBRL soft（每步 σ(ΔQ/0.2) 選老師執行，TD target 也依同樣 soft 規則從老師動作 bootstrap）放進同樣的六個設定會排在哪裡？ |
+| 任務／設定 | 表格原本的六個設定：StackCube rl14 / n75（3M）、PegInsertionSide peg_rl22 / peg_bc25（4M）、AntMaze-UMaze td3_19pct / n100（2M），同老師、同旗標、同評估排程，seeds 0–2 |
+| 狀態 | ✅ 2026-12-23 完成（18/18 runs，RunPod A100） |
+| 主要結果 | IBRL soft 平均 AUC **0.195**，對 const BC 0.647、Soft Q-filter 0.627、JSRL 0.511。只有 Peg RL 老師那格打平（0.633 ± 0.018）；StackCube BC 與 AntMaze RL 三個 seed 全 0。沒有成功時 ΔQ≈0，soft 規則退化成每步 50% 丟硬幣，弱老師的序列被打斷、學生看不到成功；run 不是早早起步就是整段 0，seed 間兩極。 |
+| 詳細 | [`exp_ibrl/summary.md`](exp_ibrl/summary.md)、[`exp_ibrl/results.md`](exp_ibrl/results.md)、[`../roadmap/exp_ibrl.md`](../roadmap/exp_ibrl.md) |
+
+![exp_ibrl](exp_ibrl/fig_exp_ibrl_table.png)

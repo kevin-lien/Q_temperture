@@ -1,6 +1,6 @@
 # exp_prefill_2：PegInsertionSide-v1（RL 19% 老師）— 100k Teacher Prefill + Soft Q-BC
 
-> 狀態：📝 計畫已就緒（2026-12-23），供隊友直接執行。
+> 狀態：✅ 已執行（2026-12-23，RunPod A100，3/3 runs）；結果見 `results/exp_prefill/peg_rl/summary.md`。
 > 規則：`AGENTS.md`、`CLAUDE.md`（**只用 GPU 1**、`taskset -c 0-9`、detached `setsid nohup`）。
 > 原始 run 放 `runs/tmp2/exp_prefill/peg_rl/`；成果放 `results/exp_prefill/peg_rl/`。
 

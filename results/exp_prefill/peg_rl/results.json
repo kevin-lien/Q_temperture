@@ -1,0 +1,71 @@
+{
+ "setting": "peg_rl",
+ "label": "PegInsertion RL 19%",
+ "prefill_steps": 100000,
+ "teacher_exec_steps_M": 0.1,
+ "reference_auc": {
+  "const_bc": 0.7,
+  "soft_lqbc": 0.651,
+  "jsrl": 0.586,
+  "sac": 0.0,
+  "ibrl_soft": 0.633
+ },
+ "summary": {
+  "auc_mean": 0.6953776041666666,
+  "auc_sd": 0.0245376429559628,
+  "last5_mean": 0.9578125000000001,
+  "last5_sd": 0.014320549046737035,
+  "n": 3
+ },
+ "verdicts": {
+  "criterion1": {
+   "vs_const_bc": -0.004622395833333348,
+   "vs_soft_lqbc": 0.044377604166666584,
+   "seeds_above_const_bc": 1,
+   "seeds_above_soft_lqbc": 3,
+   "pass": false
+  },
+  "criterion2": {
+   "vs_jsrl": 0.10937760416666664,
+   "seeds_above_jsrl": 3,
+   "pass": true
+  },
+  "criterion3": {
+   "seeds_last5_ge_0_90": 3,
+   "last5_sd": 0.014320549046737035
+  }
+ },
+ "per_seed": {
+  "0": {
+   "status": "completed",
+   "auc": 0.71923828125,
+   "last5": 0.9421875,
+   "steps": 4000000,
+   "n_eval": 80,
+   "soft_w_late": 0.35077778958692785,
+   "first_step_ge_0_8": 1250048.0,
+   "q_end": 95.73338317871094
+  },
+  "1": {
+   "status": "completed",
+   "auc": 0.67021484375,
+   "last5": 0.9703125,
+   "steps": 4000000,
+   "n_eval": 80,
+   "soft_w_late": 0.3562324534102184,
+   "first_step_ge_0_8": 1250048.0,
+   "q_end": 96.38539123535156
+  },
+  "2": {
+   "status": "completed",
+   "auc": 0.6966796875,
+   "last5": 0.9609375,
+   "steps": 4000000,
+   "n_eval": 80,
+   "soft_w_late": 0.3652715159625542,
+   "first_step_ge_0_8": 1250048.0,
+   "q_end": 94.39399719238281
+  }
+ },
+ "runs": "/home/chichigod/rl/final_project/q_temperature_ibrl/results/exp_prefill/peg_rl/run_data"
+}

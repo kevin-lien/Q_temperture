@@ -25,6 +25,7 @@
 | [exp_002](#exp_002peginsertionside-v1-統一-sac-黑盒老師比較) | 統一 SAC 骨幹：Soft/Hard LQBC 對 E1、JSRL、TGRL（peg_bc25） | PegInsertionSide | ✅ |
 | [EXP_M1-c](EXP_M1/td3_19pct/summary.md) | AntMaze 換成 RL（TD3）老師：只查詢老師的方法變好、讓老師執行的方法崩潰 | AntMaze-UMaze | ✅ 2026-12-20 |
 | [exp_ibrl](exp_ibrl/summary.md) | IBRL soft 做進同一個 SAC 骨幹，放進第 19 頁 Results 表的六個設定 | StackCube、PegInsertionSide、AntMaze-UMaze | ✅ 2026-12-23 |
+| [exp_prefill_2](exp_prefill/peg_rl/summary.md) | PegInsertion RL 19%：前 100K 步老師預填 + Soft Q-BC，追平 const BC、贏 Soft Q-BC 與 JSRL | PegInsertionSide | ✅ 2026-12-23 |
 
 ---
 
@@ -282,3 +283,15 @@
 | 詳細 | [`exp_ibrl/summary.md`](exp_ibrl/summary.md)、[`exp_ibrl/results.md`](exp_ibrl/results.md)、[`../roadmap/exp_ibrl.md`](../roadmap/exp_ibrl.md) |
 
 ![exp_ibrl](exp_ibrl/fig_exp_ibrl_table.png)
+
+## exp_prefill_2：PegInsertion RL 19%，100K 老師預填 + Soft Q-BC
+
+| 項目 | 內容 |
+|---|---|
+| 問題 | 先讓老師執行前 100K 步把資料填進 replay，之後 0% 老師執行的 Soft Q-BC，能否超越 const BC（0.700）、Soft Q-BC（0.651）、JSRL（0.586）？ |
+| 任務／設定 | PegInsertionSide-v1 sparse，老師 peg_td3_25pct（19%），`--teacher-prefill-steps 100000`，4M 步，seeds 0–2，其餘與表格的 exp_002 / exp_final 設定相同 |
+| 狀態 | ✅ 2026-12-23 完成（3/3 runs，RunPod A100） |
+| 主要結果 | AUC **0.695 ± 0.025**，last-5 0.958 ± 0.014（三個 seed 都在 1.25M 步達 0.8）。事先定好的標準：對 Soft Q-BC +0.044（3/3）但對 const BC −0.005（1/3）→ 準則 1 不成立；對 JSRL +0.109（3/3，老師步數 0.10M 對 0.28M）→ 準則 2 成立。預填讓 Soft Q-BC 在這格追平 const BC，但沒有超過；缺「預填 + const BC」「預填 + SAC」對照，增益還不能歸因給 Q-filter。 |
+| 詳細 | [`exp_prefill/peg_rl/summary.md`](exp_prefill/peg_rl/summary.md)、[`exp_prefill/peg_rl/results.md`](exp_prefill/peg_rl/results.md)、[`../roadmap/exp_prefill_2_peginsertion_rl.md`](../roadmap/exp_prefill_2_peginsertion_rl.md) |
+
+![exp_prefill_2](exp_prefill/peg_rl/fig_prefill_peg_rl.png)

@@ -228,6 +228,9 @@ class SACLQBCAgent:
         compile_updates: bool = True,
         q_normalize: bool = False,
         q_norm_floor: float = 1.0,
+        bootstrap_rule: str = "none",
+        boot_teacher: Optional[nn.Module] = None,
+        boot_temperature: float = 0.3,
     ) -> None:
         if arm not in ARMS:
             raise ValueError(f"Unknown arm: {arm!r}; expected one of {ARMS}")
@@ -237,6 +240,12 @@ class SACLQBCAgent:
             raise ValueError(f"temperature must be > 0, got {temperature}")
         if backup_entropy:
             raise ValueError("exp6 locks backup_entropy=False")
+        if bootstrap_rule not in ("none", "soft"):
+            raise ValueError(f"Unknown bootstrap_rule: {bootstrap_rule!r}; expected 'none' or 'soft'")
+        if bootstrap_rule != "none" and boot_teacher is None:
+            raise ValueError("bootstrap_rule != 'none' requires boot_teacher")
+        if boot_temperature <= 0.0:
+            raise ValueError(f"boot_temperature must be > 0, got {boot_temperature}")
 
         self.device = device
         self.arm = arm
@@ -254,6 +263,12 @@ class SACLQBCAgent:
         self.q_normalize = bool(q_normalize)
         self.q_norm_floor = float(q_norm_floor)
         self.live_labels = live_labels
+        self.bootstrap_rule = bootstrap_rule
+        self.boot_teacher = boot_teacher
+        self.boot_temperature = float(boot_temperature)
+        self._boot_use_total = torch.zeros((), dtype=torch.float64, device=device)
+        self._boot_rows_total = torch.zeros((), dtype=torch.float64, device=device)
+        self._boot_last = (0.0, 0.0)
         self.target_entropy = -float(act_dim) if target_entropy is None else float(target_entropy)
 
         self.actor = TanhGaussianActor(
@@ -312,6 +327,15 @@ class SACLQBCAgent:
         with torch.no_grad():
             next_act, _ = self.actor.sample(next_obs)
             next_q = self.critic_target.min_q(next_obs, next_act)
+            if self.bootstrap_rule == "soft":
+                assert self.boot_teacher is not None
+                next_tact = self.boot_teacher(next_obs).clamp(-self.action_high, self.action_high)
+                next_qt = self.critic_target.min_q(next_obs, next_tact)
+                probs = torch.sigmoid(torch.clamp((next_qt - next_q) / self.boot_temperature, -50.0, 50.0))
+                boot_use = torch.rand_like(probs) < probs
+                self._boot_use_total.add_(boot_use.sum())
+                self._boot_rows_total.add_(float(boot_use.shape[0]))
+                next_q = torch.where(boot_use, next_qt, next_q)
             target = rew + mask * self.gamma * next_q
 
         q1, q2 = self.critic(obs, act)
@@ -448,6 +472,15 @@ class SACLQBCAgent:
                 with torch.no_grad():
                     next_a, _ = self.actor.sample(no)
                     next_q = self.critic_target.min_q(no, next_a)
+                    if self.bootstrap_rule == "soft":
+                        assert self.boot_teacher is not None
+                        next_ta = self.boot_teacher(no).clamp(-self.action_high, self.action_high)
+                        next_qt = self.critic_target.min_q(no, next_ta)
+                        probs = torch.sigmoid(torch.clamp((next_qt - next_q) / self.boot_temperature, -50.0, 50.0))
+                        boot_use = torch.rand_like(probs) < probs
+                        self._boot_use_total.add_(boot_use.sum())
+                        self._boot_rows_total.add_(float(boot_use.shape[0]))
+                        next_q = torch.where(boot_use, next_qt, next_q)
                     target = r + m * self.gamma * next_q
                 q1, q2 = self.critic(o, a)
                 cl = F.mse_loss(q1, target) + F.mse_loss(q2, target)
@@ -522,6 +555,8 @@ class SACLQBCAgent:
             for _ in range(3):
                 body()
         torch.cuda.current_stream().wait_stream(s)
+        self._boot_use_total.zero_()
+        self._boot_rows_total.zero_()
 
         graph = torch.cuda.CUDAGraph()
         with torch.cuda.graph(graph):
@@ -616,6 +651,20 @@ class SACLQBCAgent:
                 )
         return self.last_metrics
 
+    def boot_metrics(self, reset: bool = True) -> Dict[str, float]:
+        """Fraction of TD targets that used a^T since the last reset, and cumulative teacher queries."""
+        if self.bootstrap_rule == "none":
+            return {}
+        use_total = float(self._boot_use_total.item())
+        rows_total = float(self._boot_rows_total.item())
+        d_use, d_rows = use_total - self._boot_last[0], rows_total - self._boot_last[1]
+        if reset:
+            self._boot_last = (use_total, rows_total)
+        return {
+            "exec/boot_teacher_fraction": d_use / d_rows if d_rows > 0 else 0.0,
+            "exec/teacher_boot_queries": rows_total,
+        }
+
     @torch.no_grad()
     def compute_bc_diagnostics(self, sample_size: int = 2048) -> Dict[str, float]:
         """Low-variance snapshot of Q-gap, hard accept rate, and soft weights over live_labels."""
@@ -657,6 +706,33 @@ class SACLQBCAgent:
                 "action_high": self.actor.action_high,
                 "actor_state_dict": {k: v.detach().cpu() for k, v in self.actor.state_dict().items()},
                 "log_alpha": float(self.log_alpha.detach().cpu().item()),
+                "meta": meta,
+            },
+            p,
+        )
+        p.with_suffix(".json").write_text(json.dumps(meta, indent=2) + "\n")
+
+    def save_full(self, path: str | Path, meta: Dict) -> None:
+        """Save both actor and critic weights for offline Q-filter / MC oracle analysis."""
+        p = Path(path)
+        p.parent.mkdir(parents=True, exist_ok=True)
+        torch.save(
+            {
+                "kind": "sac_lqbc_full",
+                "obs_dim": self.actor.obs_dim,
+                "act_dim": self.actor.act_dim,
+                "hidden_dims": list(self.actor.hidden_dims),
+                "action_high": self.actor.action_high,
+                "log_std_min": self.actor.log_std_min,
+                "log_std_max": self.actor.log_std_max,
+                "log_std_init": self.actor.log_std_init,
+                "critic_layer_norm": True,
+                "actor_state_dict": {k: v.detach().cpu() for k, v in self.actor.state_dict().items()},
+                "critic_state_dict": {k: v.detach().cpu() for k, v in self.critic.state_dict().items()},
+                "critic_target_state_dict": {k: v.detach().cpu() for k, v in self.critic_target.state_dict().items()},
+                "log_alpha": float(self.log_alpha.detach().cpu().item()),
+                "temperature": float(self.temperature),
+                "lambda2": float(self.lambda2),
                 "meta": meta,
             },
             p,
@@ -706,6 +782,8 @@ def main(argv: Optional[Sequence[str]] = None) -> None:
                         help="save a frozen-teacher snapshot (snapshots/step_*_sr_*.pt) at every eval with LO <= sr <= HI")
     parser.add_argument("--stop-after-success", type=float, default=None,
                         help="end the run early once an eval reaches this success and a snapshot exists")
+    parser.add_argument("--save-full-ckpts", default=None,
+                        help="comma-separated env steps at which to save full {actor,critic} ckpts in full_ckpts/")
     parser.add_argument("--q-normalize", action="store_true",
                         help="BC arms: divide the actor's RL term by max(mean|Q(s,a_rl)|, --q-norm-floor) (TD3+BC style)")
     parser.add_argument("--q-norm-floor", type=float, default=1.0)
@@ -874,6 +952,10 @@ def main(argv: Optional[Sequence[str]] = None) -> None:
     last_eval_sr = None
 
     try:
+        full_ckpt_steps = sorted(
+            int(x.strip()) for x in (args.save_full_ckpts or "").split(",") if x.strip()
+        )
+        saved_full_ckpts: set[int] = set()
         n_snaps, stop_early = 0, False
         while env_steps < args.max_steps and not stop_early:
             if env_steps < args.learning_starts:
@@ -943,6 +1025,27 @@ def main(argv: Optional[Sequence[str]] = None) -> None:
                     print(f"[{taipei_now()}] sr={sr_now:.3f} >= {args.stop_after_success} with {n_snaps} snapshot(s); "
                           "stopping early", flush=True)
                     stop_early = True
+                for target_step in full_ckpt_steps:
+                    if target_step not in saved_full_ckpts and env_steps >= target_step:
+                        fmeta = {
+                            "arm": args.arm,
+                            "teacher_tag": args.teacher_tag,
+                            "seed": args.seed,
+                            "target_step": target_step,
+                            "train_env_steps": env_steps,
+                            "eval_success_rate": sr_now,
+                            "eval_success_once": ev["eval/success_once"],
+                            "accept_rate_hard": bc_diag.get("bc/accept_rate_hard"),
+                            "soft_weight_mean": bc_diag.get("bc/soft_weight_mean"),
+                            "env_id": args.env_id,
+                            "control_mode": args.control_mode,
+                            "reward_mode": args.reward_mode,
+                            "temperature": args.temperature,
+                            "lambda2": agent.lambda2,
+                            "saved_at_taipei": taipei_now(),
+                        }
+                        agent.save_full(out_dir / "full_ckpts" / f"ckpt_{target_step}.pt", fmeta)
+                        saved_full_ckpts.add(target_step)
 
                 append_jsonl(
                     progress_path,

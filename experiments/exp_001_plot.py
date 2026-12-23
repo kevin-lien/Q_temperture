@@ -37,6 +37,7 @@ TEACHER_SUCCESS_DEFAULT = {
 ARMS_SPEC = (
     ("soft_lqbc", "SAC + Soft LQBC (T=0.3, ours)", "#1f77b4", "-", "anchor", "soft_lqbc_{tag}_s{s}"),
     ("lqbc", "SAC + Hard LQBC (ours)", "#d62728", "-", "anchor", "lqbc_{tag}_s{s}"),
+    ("const_bc", "SAC + Const BC (w=0.33)", "#17becf", "-", "new", "const_bc_{tag}_s{s}"),
     ("e1", "SAC + E1 (EMA schedule)", "#2ca02c", "-", "new", "e1_{tag}_s{s}"),
     ("jsrl", "SAC + JSRL (Curriculum)", "#ff7f0e", "-", "new", "jsrl_{tag}_s{s}"),
     ("tgrl", "SAC + TGRL (ICML'23)", "#9467bd", "-", "new", "tgrl_{tag}_s{s}"),

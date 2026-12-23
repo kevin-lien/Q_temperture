@@ -9,9 +9,6 @@ from pathlib import Path
 from typing import Dict, Optional, Sequence, Tuple
 
 import gymnasium as gym
-import mani_skill.envs  # noqa: F401
-import experiments.maniskill_stack3cubes  # noqa: F401
-from mani_skill.vector.wrappers.gymnasium import ManiSkillVectorEnv
 import numpy as np
 import torch
 import torch.nn as nn
@@ -68,6 +65,9 @@ def make_stackcube_env(
         # exactly as before, so no existing maze / Adroit run changes.
         maze_reward = reward_mode if reward_mode in ("geodesic_dense", "geodesic_progress") else "sparse"
         return make_maze_env(num_envs, seed, env_id, reward_mode=maze_reward)
+    import mani_skill.envs  # noqa: F401
+    import experiments.maniskill_stack3cubes  # noqa: F401
+    from mani_skill.vector.wrappers.gymnasium import ManiSkillVectorEnv
     # State observations never render. "cpu" (with VK_ICD_FILENAMES pointing at the CPU Vulkan
     # driver, set by run_maniskill_compare.sh) keeps SAPIEN's Vulkan off every GPU, so only the CUDA
     # physics touches the selected GPU. Rendering does not change state obs, rewards or physics.

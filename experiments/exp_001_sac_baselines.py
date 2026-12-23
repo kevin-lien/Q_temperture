@@ -20,6 +20,9 @@ term on live teacher labels"; the teacher's executed transitions go into the SAC
                 student is better (max_i [Q_i(s,a^T) - Q_i(s,mu(s))] < -eps for `patience` steps); then the student
                 acts to the end (never back to the teacher). A fraction of lanes per episode is student-only.
                 BC weight sigma(min_i [Q_i(s,a^T) - Q_i(s,mu(s))] / T) (arm soft_lcb of exp6_sac_lqbc).
+
+Soft IBRL arm:
+  - ibrl_soft : Soft Q-filter teacher action selection + Soft Q-filter TD bootstrap on SACLQBCAgent.
 """
 from __future__ import annotations
 
@@ -65,7 +68,7 @@ from experiments.maniskill_core import (  # noqa: E402
 from repro.jsrl import add_jsrl_arguments, jsrl_kwargs  # noqa: E402
 
 TAIPEI_TZ = timezone(timedelta(hours=8))
-ARMS = ("e1", "jsrl", "tgrl", "roll_soft", "qhand")
+ARMS = ("e1", "jsrl", "tgrl", "roll_soft", "qhand", "ibrl_soft")
 ROLL_ARMS = ("roll_soft", "qhand")   # EXP_J1: teacher prefix + Q-filtered BC
 
 
@@ -509,6 +512,72 @@ class QHandover:
         return m
 
 
+@torch.no_grad()
+def evaluate_deployed_soft_ibrl(
+    actor: TanhGaussianActor,
+    critic: TwinCritic,
+    teacher_actor: nn.Module,
+    eval_env,
+    eval_episodes: int,
+    eval_seed: int,
+    temperature: float,
+    horizon: Optional[int] = None,
+) -> Dict[str, float]:
+    """Secondary deployed IBRL eval: deterministic mu_pi(s) vs a^T(s) via soft Q-filter."""
+    if horizon is None:
+        horizon = int(getattr(eval_env, "_max_episode_steps", 50))
+    was_actor_training = actor.training
+    was_critic_training = critic.training
+    actor.eval()
+    critic.eval()
+    num_envs = eval_env.num_envs
+    rounds = int(math.ceil(eval_episodes / num_envs))
+    action_high = float(getattr(actor, "action_high", 1.0))
+    success_at_end = []
+    success_once = []
+    returns = []
+    teacher_fracs = []
+    rng: Optional[torch.Generator] = None
+    for r in range(rounds):
+        obs, _ = eval_env.reset(seed=int(eval_seed) + r * 1000)
+        if rng is None:
+            rng = torch.Generator(device=obs.device)
+            rng.manual_seed(int(eval_seed) + 777)
+        final_info = None
+        t_steps = torch.zeros(num_envs, dtype=torch.float32, device=obs.device)
+        for _ in range(horizon):
+            mu_act = actor(obs).clamp(-action_high, action_high)
+            t_act = teacher_actor(obs).clamp(-action_high, action_high)
+            gap = critic.min_q(obs, t_act) - critic.min_q(obs, mu_act)
+            probs = torch.sigmoid(torch.clamp(gap / temperature, -50.0, 50.0))
+            use_t = torch.rand(num_envs, generator=rng, device=obs.device) < probs
+            act = torch.where(use_t.unsqueeze(-1), t_act, mu_act)
+            t_steps += use_t.float()
+            obs, _, _, _, infos = eval_env.step(act)
+            if "final_info" in infos:
+                final_info = infos["final_info"]
+        assert final_info is not None and "episode" in final_info, "Expected episode metrics at horizon end"
+        ep = final_info["episode"]
+        success_at_end.append(ep["success_at_end"].float().cpu().numpy())
+        success_once.append(ep["success_once"].float().cpu().numpy())
+        returns.append(ep["return"].float().cpu().numpy())
+        teacher_fracs.append((t_steps / float(horizon)).cpu().numpy())
+    if was_actor_training:
+        actor.train()
+    if was_critic_training:
+        critic.train()
+    s_end = np.concatenate(success_at_end)[:eval_episodes]
+    s_once = np.concatenate(success_once)[:eval_episodes]
+    ret = np.concatenate(returns)[:eval_episodes]
+    t_frac = np.concatenate(teacher_fracs)[:eval_episodes]
+    return {
+        "eval_deployed/success_rate": float(s_end.mean()),
+        "eval_deployed/success_once": float(s_once.mean()),
+        "eval_deployed/mean_return": float(ret.mean()),
+        "eval_deployed/teacher_fraction": float(t_frac.mean()),
+    }
+
+
 def main(argv: Optional[Sequence[str]] = None) -> None:
     import wandb
 
@@ -698,6 +767,35 @@ def main(argv: Optional[Sequence[str]] = None) -> None:
             log_std_max=args.log_std_max,
             log_std_init=args.log_std_init,
         )
+    elif args.arm == "ibrl_soft":
+        selector = ActionSelector(
+            mode="soft",
+            teacher=teacher,
+            seed=args.seed,
+            temperature=args.temperature,
+            label="ibrl_soft",
+            device=device,
+        )
+        agent = SACLQBCAgent(
+            obs_dim=obs_dim,
+            act_dim=act_dim,
+            device=device,
+            arm="sac",
+            hidden_dims=hidden_dims,
+            critic_layer_norm=True,
+            lr=args.lr,
+            gamma=args.gamma,
+            tau=args.tau,
+            initial_alpha=args.initial_alpha,
+            target_entropy=args.target_entropy,
+            backup_entropy=False,
+            policy_delay=1,
+            log_std_max=args.log_std_max,
+            log_std_init=args.log_std_init,
+            bootstrap_rule="soft",
+            boot_teacher=teacher.actor,
+            boot_temperature=args.temperature,
+        )
     else:  # tgrl
         agent = TGRLAgent(
             obs_dim=obs_dim,
@@ -723,7 +821,11 @@ def main(argv: Optional[Sequence[str]] = None) -> None:
 
     commit = git_commit()
     started_at = taipei_now()
-    run_name = args.run_name or f"{args.arm}_{args.teacher_tag}_s{args.seed}"
+    run_name = args.run_name or (
+        f"{args.arm}_{args.teacher_tag}_T{args.temperature:g}_s{args.seed}"
+        if args.arm == "ibrl_soft"
+        else f"{args.arm}_{args.teacher_tag}_s{args.seed}"
+    )
     wandb_kwargs = dict(
         project=os.environ.get("WANDB_PROJECT", "RL-finalproject"),
         entity=os.environ.get("WANDB_ENTITY") or None,
@@ -773,6 +875,7 @@ def main(argv: Optional[Sequence[str]] = None) -> None:
         "log_std_max": args.log_std_max,
         "log_std_init": args.log_std_init,
         "backup_entropy": False,
+        "temperature": args.temperature if args.arm in ("ibrl_soft", "roll_soft", "qhand") else None,
         "num_envs": args.num_envs,
         "eval_every": args.eval_every,
         "eval_episodes": args.eval_episodes,
@@ -869,7 +972,7 @@ def main(argv: Optional[Sequence[str]] = None) -> None:
                 elif args.arm == "qhand":
                     assert qhand is not None
                     qhand.end_episodes()
-                else:  # tgrl
+                elif args.arm == "tgrl":
                     assert isinstance(agent, TGRLAgent)
                     r_main = float(ep_returns[:half].mean().item())
                     r_aux = float(ep_returns[half:].mean().item())
@@ -890,6 +993,20 @@ def main(argv: Optional[Sequence[str]] = None) -> None:
             now = time.perf_counter()
             if need_eval:
                 ev = evaluate_policy(agent.actor, eval_env, args.eval_episodes, eval_seed=eval_seed)
+                ev_deployed = (
+                    evaluate_deployed_soft_ibrl(
+                        agent.actor,
+                        agent.critic,
+                        teacher.actor,
+                        eval_env,
+                        args.eval_episodes,
+                        eval_seed=eval_seed,
+                        temperature=args.temperature,
+                        horizon=horizon,
+                    )
+                    if args.arm == "ibrl_soft"
+                    else {}
+                )
                 with torch.no_grad():
                     _, _eval_log_std = agent.actor._mean_log_std(obs)
                     policy_std = float(_eval_log_std.exp().mean().item())
@@ -933,13 +1050,17 @@ def main(argv: Optional[Sequence[str]] = None) -> None:
                     else {}
                 )
 
+                boot_m = agent.boot_metrics() if hasattr(agent, "boot_metrics") else {}
+
                 row = {
                     "train_env_steps": env_steps,
                     "perf/sps": sps,
                     "perf/avg_sps": avg_sps,
                     "sac/policy_std": policy_std,
                     **ev,
+                    **ev_deployed,
                     **sel_m,
+                    **boot_m,
                     **agent.last_metrics,
                     **tgrl_m,
                 }
@@ -1003,6 +1124,11 @@ def main(argv: Optional[Sequence[str]] = None) -> None:
                 else int(selector.teacher_total) if selector is not None else 0,
                 "teacher_queries_total": int(teacher.queries) if args.arm in ROLL_ARMS
                 else int(selector.teacher_queries_total()) if selector is not None else int(tgrl_teacher_queries),
+                "teacher_boot_queries": (
+                    agent.boot_metrics(reset=False).get("exec/teacher_boot_queries", 0.0)
+                    if hasattr(agent, "boot_metrics")
+                    else 0.0
+                ),
                 "elapsed_seconds": time.perf_counter() - t0,
                 "finished_at_taipei": taipei_now(),
             }

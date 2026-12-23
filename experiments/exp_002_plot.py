@@ -22,6 +22,7 @@ TEACHER_SUCCESS_PEG25 = 0.264
 ARMS_SPEC = (
     ("soft_lqbc", "SAC + Soft LQBC (T=0.3, ours)", "#1f77b4", "-"),
     ("lqbc", "SAC + Hard LQBC (ours)", "#d62728", "-"),
+    ("const_bc", "SAC + Const BC (w=0.33)", "#17becf", "-"),
     ("e1", "SAC + E1 (EMA schedule)", "#2ca02c", "-"),
     ("jsrl", "SAC + JSRL (Curriculum)", "#ff7f0e", "-"),
     ("tgrl", "SAC + TGRL (ICML'23)", "#9467bd", "-"),

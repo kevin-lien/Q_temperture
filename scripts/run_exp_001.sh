@@ -53,13 +53,14 @@ fi
 [[ -f "${TEACHER}" ]] || { echo "Teacher not found: ${TEACHER}" >&2; exit 1; }
 read -r -a ARMS <<< "${EXP_001_ARMS:-e1 jsrl tgrl}"
 for a in "${ARMS[@]}"; do
-    case "${a}" in e1|jsrl|tgrl|soft_lqbc|lqbc) ;; *) echo "Unknown arm in EXP_001_ARMS: ${a}" >&2; exit 1 ;; esac
+    case "${a}" in e1|jsrl|tgrl|soft_lqbc|lqbc|const_bc) ;; *) echo "Unknown arm in EXP_001_ARMS: ${a}" >&2; exit 1 ;; esac
 done
 read -r -a FIRST_ARMS <<< "${EXP_001_FIRST_ARMS:-}"
 for a in ${FIRST_ARMS[@]+"${FIRST_ARMS[@]}"}; do
-    case "${a}" in e1|jsrl|tgrl|soft_lqbc|lqbc) ;; *) echo "Unknown arm in EXP_001_FIRST_ARMS: ${a}" >&2; exit 1 ;; esac
+    case "${a}" in e1|jsrl|tgrl|soft_lqbc|lqbc|const_bc) ;; *) echo "Unknown arm in EXP_001_FIRST_ARMS: ${a}" >&2; exit 1 ;; esac
 done
-SEEDS=(0 1 2 3)
+read -r -a SEEDS <<< "${EXP_001_SEEDS:-0 1 2 3}"
+BCW="${EXP_001_BCW:-0.33}"
 MAXC="${EXP_001_MAX_CONCURRENT:-2}"
 PRIO="${ROOT}/runs/tmp2/PRIORITY_WAITING"
 
@@ -127,7 +128,11 @@ run_one() {
     # arm seed steps out_dir wandb_group
     local arm="$1" seed="$2" steps="$3" out_dir="$4" wgroup="$5"
     mkdir -p "${out_dir}"
-    if [[ "${arm}" == "lqbc" || "${arm}" == "soft_lqbc" ]]; then
+    if [[ "${arm}" == "lqbc" || "${arm}" == "soft_lqbc" || "${arm}" == "const_bc" ]]; then
+        local extra=()
+        if [[ "${arm}" == "const_bc" ]]; then
+            extra+=(--bc-const-weight "${BCW}")
+        fi
         taskset -c 0-9 "${PY}" "${ROOT}/experiments/exp6_sac_lqbc.py" \
             --arm "${arm}" \
             --teacher "${TEACHER}" \
@@ -137,7 +142,8 @@ run_one() {
             --temperature 0.3 \
             --lambda2 1.0 \
             --out-dir "${out_dir}" \
-            --wandb-group "${wgroup}" > "${out_dir}/train.log" 2>&1
+            --wandb-group "${wgroup}" \
+            ${extra[@]+"${extra[@]}"} > "${out_dir}/train.log" 2>&1
     else
         taskset -c 0-9 "${PY}" "${ROOT}/experiments/exp_001_sac_baselines.py" \
             --arm "${arm}" \

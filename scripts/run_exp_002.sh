@@ -70,9 +70,13 @@ CTRL_MODE="pd_joint_delta_pos"
 if [[ "${TAG}" == "sac" ]]; then
     ARMS=(sac)
 else
-    ARMS=(soft_lqbc lqbc e1 jsrl tgrl)
+    read -r -a ARMS <<< "${EXP_002_ARMS:-soft_lqbc lqbc e1 jsrl tgrl}"
+    for a in "${ARMS[@]}"; do
+        case "${a}" in soft_lqbc|lqbc|const_bc|e1|jsrl|tgrl) ;; *) echo "Unknown arm in EXP_002_ARMS: ${a}" >&2; exit 1 ;; esac
+    done
 fi
-SEEDS=(0 1 2 3)
+read -r -a SEEDS <<< "${EXP_002_SEEDS:-0 1 2 3}"
+BCW="${EXP_002_BCW:-0.33}"
 MAXC="${EXP_002_MAX_CONCURRENT:-2}"
 SMOKE_MAXC="${EXP_002_SMOKE_CONCURRENT:-2}"
 PRIO="${ROOT}/runs/tmp2/PRIORITY_WAITING"
@@ -156,7 +160,11 @@ run_one() {
         return
     fi
     [[ -f "${TEACHER}" ]] || { echo "Teacher not found: ${TEACHER}" >&2; exit 1; }
-    if [[ "${arm}" == "lqbc" || "${arm}" == "soft_lqbc" ]]; then
+    if [[ "${arm}" == "lqbc" || "${arm}" == "soft_lqbc" || "${arm}" == "const_bc" ]]; then
+        local extra=()
+        if [[ "${arm}" == "const_bc" ]]; then
+            extra+=(--bc-const-weight "${BCW}")
+        fi
         taskset -c 0-9 "${PY}" "${ROOT}/experiments/exp6_sac_lqbc.py" \
             --arm "${arm}" \
             --teacher "${TEACHER}" \
@@ -169,7 +177,8 @@ run_one() {
             --temperature 0.3 \
             --lambda2 1.0 \
             --out-dir "${out_dir}" \
-            --wandb-group "${wgroup}" > "${out_dir}/train.log" 2>&1
+            --wandb-group "${wgroup}" \
+            ${extra[@]+"${extra[@]}"} > "${out_dir}/train.log" 2>&1
     else
         taskset -c 0-9 "${PY}" "${ROOT}/experiments/exp_001_sac_baselines.py" \
             --arm "${arm}" \

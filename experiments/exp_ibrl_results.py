@@ -266,6 +266,8 @@ def main(argv=None) -> None:
     ap.add_argument("--wandb", action="store_true", help="also log table + figures to W&B")
     args = ap.parse_args(argv)
     runs, out = Path(args.runs), Path(args.out)
+    if not runs.exists() and (out / "run_data").exists():   # committed copy of the per-run metrics
+        runs = out / "run_data"
     out.mkdir(parents=True, exist_ok=True)
     data = load(runs)
     summ = summarize(data)

@@ -1,0 +1,23 @@
+{
+  "episodes": 512,
+  "eval_seed": 90000,
+  "tolerance": 0.05,
+  "teachers": [
+    {
+      "tag": "rl14",
+      "path": "/workspace/q_ibrl/teachers/stackcube_18pct.pt",
+      "success_at_end": 0.12890625,
+      "success_once": 0.32421875,
+      "stored_success_at_end": 0.138671875,
+      "passed": true
+    },
+    {
+      "tag": "n75",
+      "path": "/workspace/q_ibrl/teachers/exp5_demo_count/stackcube_n75.pt",
+      "success_at_end": 0.119140625,
+      "success_once": 0.171875,
+      "stored_success_at_end": 0.150390625,
+      "passed": true
+    }
+  ]
+}

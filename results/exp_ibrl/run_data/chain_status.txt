@@ -1,0 +1,100 @@
+2026-12-22 14:26:59 smoke stack:rl14 -> /workspace/q_ibrl/runs/tmp2/exp_ibrl/smoke/rl14-s0 (60000 steps)
+2026-12-22 14:30:28 smoke stack:rl14 -> /workspace/q_ibrl/runs/tmp2/exp_ibrl/smoke/rl14-s0 (60000 steps)
+2026-12-22 14:31:54 smoke stack:rl14 done
+2026-12-22 14:38:02 CHAIN START: 18 runs, 4 at once
+2026-12-22 14:38:02 start stack:rl14:0 -> runs/tmp2/exp_ibrl/rl14/ibrl_soft-s0
+2026-12-22 14:38:32 start stack:n75:0 -> runs/tmp2/exp_ibrl/n75/ibrl_soft-s0
+2026-12-22 14:39:02 start peg:peg_rl22:0 -> runs/tmp2/exp_ibrl/peg_rl22/ibrl_soft-s0
+2026-12-22 14:39:32 start peg:peg_bc25:0 -> runs/tmp2/exp_ibrl/peg_bc25/ibrl_soft-s0
+2026-12-22 14:40:00 FAILED stack:n75:0 (see /workspace/q_ibrl/runs/tmp2/exp_ibrl/n75/ibrl_soft-s0.log)
+2026-12-22 14:40:00 FAILED peg:peg_bc25:0 (see /workspace/q_ibrl/runs/tmp2/exp_ibrl/peg_bc25/ibrl_soft-s0.log)
+2026-12-22 14:40:00 FAILED stack:rl14:0 (see /workspace/q_ibrl/runs/tmp2/exp_ibrl/rl14/ibrl_soft-s0.log)
+2026-12-22 14:40:00 FAILED peg:peg_rl22:0 (see /workspace/q_ibrl/runs/tmp2/exp_ibrl/peg_rl22/ibrl_soft-s0.log)
+2026-12-22 14:40:40 chain stopped (no W&B key yet); partial runs removed
+2026-12-22 14:43:41 CHAIN START: 18 runs, 4 at once
+2026-12-22 14:43:41 start stack:rl14:0 -> runs/tmp2/exp_ibrl/rl14/ibrl_soft-s0
+2026-12-22 14:44:11 start stack:n75:0 -> runs/tmp2/exp_ibrl/n75/ibrl_soft-s0
+2026-12-22 14:44:41 start peg:peg_rl22:0 -> runs/tmp2/exp_ibrl/peg_rl22/ibrl_soft-s0
+2026-12-22 14:45:11 start peg:peg_bc25:0 -> runs/tmp2/exp_ibrl/peg_bc25/ibrl_soft-s0
+2026-12-22 16:39:10 done stack:rl14:0
+2026-12-22 16:39:13 start maze:td3_19pct:0 -> runs/tmp2/exp_ibrl/td3_19pct/ibrl_soft-s0
+2026-12-22 16:39:16 done stack:n75:0
+2026-12-22 16:39:43 start maze:n100:0 -> runs/tmp2/exp_ibrl/n100/ibrl_soft-s0
+2026-12-22 17:01:31 done peg:peg_bc25:0
+2026-12-22 17:01:43 start stack:rl14:1 -> runs/tmp2/exp_ibrl/rl14/ibrl_soft-s1
+2026-12-22 17:04:12 done peg:peg_rl22:0
+2026-12-22 17:04:13 start stack:n75:1 -> runs/tmp2/exp_ibrl/n75/ibrl_soft-s1
+2026-12-22 18:02:54 done maze:td3_19pct:0
+2026-12-22 18:03:14 start peg:peg_rl22:1 -> runs/tmp2/exp_ibrl/peg_rl22/ibrl_soft-s1
+2026-12-22 18:03:15 done maze:n100:0
+2026-12-22 18:03:44 start peg:peg_bc25:1 -> runs/tmp2/exp_ibrl/peg_bc25/ibrl_soft-s1
+2026-12-22 18:50:41 done stack:rl14:1
+2026-12-22 18:50:45 start maze:td3_19pct:1 -> runs/tmp2/exp_ibrl/td3_19pct/ibrl_soft-s1
+2026-12-22 18:51:26 done stack:n75:1
+2026-12-22 18:51:45 start maze:n100:1 -> runs/tmp2/exp_ibrl/n100/ibrl_soft-s1
+2026-12-22 20:20:01 done maze:td3_19pct:1
+2026-12-22 20:20:17 start stack:rl14:2 -> runs/tmp2/exp_ibrl/rl14/ibrl_soft-s2
+2026-12-22 20:21:20 done maze:n100:1
+2026-12-22 20:21:47 start stack:n75:2 -> runs/tmp2/exp_ibrl/n75/ibrl_soft-s2
+2026-12-22 20:26:13 done peg:peg_bc25:1
+2026-12-22 20:26:17 start peg:peg_rl22:2 -> runs/tmp2/exp_ibrl/peg_rl22/ibrl_soft-s2
+2026-12-22 20:32:37 done peg:peg_rl22:1
+2026-12-22 20:32:47 start peg:peg_bc25:2 -> runs/tmp2/exp_ibrl/peg_bc25/ibrl_soft-s2
+2026-12-22 22:16:58 done stack:n75:2
+2026-12-22 22:17:19 start maze:td3_19pct:2 -> runs/tmp2/exp_ibrl/td3_19pct/ibrl_soft-s2
+2026-12-22 22:18:44 done stack:rl14:2
+2026-12-22 22:18:49 start maze:n100:2 -> runs/tmp2/exp_ibrl/n100/ibrl_soft-s2
+2026-12-22 22:47:13 done peg:peg_rl22:2
+2026-12-22 22:48:21 done peg:peg_bc25:2
+2026-12-22 23:24:32 done maze:td3_19pct:2
+2026-12-22 23:25:27 done maze:n100:2
+2026-12-22 23:25:27 CHAIN END
+# exp_ibrl: IBRL soft vs the talk's Results table (AUC, mean of 3 seeds)
+
+IBRL soft = `experiments/exp_001_sac_baselines.py --arm ibrl_soft` (exp6 SAC backbone; per step the teacher acts with probability sigma(dQ/0.2); the TD target bootstraps from the teacher's action under the same soft rule; no BC term, no demos). Reference columns are the table's own numbers (sources below); the SAC column is teacher-free SAC. Settings and flags: `scripts/run_exp_ibrl.sh`.
+
+| Setting | teacher | RL + const BC | Soft Q-filter | JSRL | SAC | **IBRL soft** | last-5 | seeds done |
+|---|---|---|---|---|---|---|---|---|
+| StackCube RL 15% | 14.5% | 0.755 | 0.768 | 0.665 | 0.000 | 0.293 ± 0.231 | 0.535 ± 0.380 | 3/3 |
+| StackCube BC 12% | 12.3% | 0.672 | 0.695 | 0.756 | 0.000 | 0.000 ± 0.000 | 0.000 ± 0.000 | 3/3 |
+| PegInsertion RL 19% | 18.6% | 0.700 | 0.651 | 0.586 | 0.000 | 0.633 ± 0.018 | 0.935 ± 0.012 | 3/3 |
+| PegInsertion BC 26% | 24.2% | 0.495 | 0.549 | 0.664 | 0.000 | 0.099 ± 0.140 | 0.286 ± 0.405 | 3/3 |
+| AntMaze RL 23% | 22.5% | 0.662 | 0.629 | 0.042 | 0.000 | 0.000 ± 0.000 | 0.000 ± 0.000 | 3/3 |
+| AntMaze BC 19% | 19.1% | 0.601 | 0.468 | 0.352 | 0.000 | 0.149 ± 0.084 | 0.317 ± 0.186 | 3/3 |
+| **Average (6 settings)** | | 0.647 | 0.627 | 0.511 | 0.000 | 0.195 (6/6 settings) | | |
+
+## Per seed
+
+| Setting | seed | status | steps | AUC | last-5 | exec teacher frac | boot teacher frac |
+|---|---|---|---|---|---|---|---|
+| StackCube RL 15% | 0 | completed | 3.00M | 0.312 | 0.755 | 0.209 | 0.262 |
+| StackCube RL 15% | 1 | completed | 3.00M | 0.000 | 0.000 | 0.385 | 0.403 |
+| StackCube RL 15% | 2 | completed | 3.00M | 0.565 | 0.850 | 0.166 | 0.204 |
+| StackCube BC 12% | 0 | completed | 3.00M | 0.000 | 0.000 | 0.405 | 0.405 |
+| StackCube BC 12% | 1 | completed | 3.00M | 0.000 | 0.000 | 0.441 | 0.442 |
+| StackCube BC 12% | 2 | completed | 3.00M | 0.000 | 0.000 | 0.463 | 0.463 |
+| PegInsertion RL 19% | 0 | completed | 4.00M | 0.612 | 0.939 | 0.325 | 0.334 |
+| PegInsertion RL 19% | 1 | completed | 4.00M | 0.630 | 0.947 | 0.313 | 0.324 |
+| PegInsertion RL 19% | 2 | completed | 4.00M | 0.656 | 0.919 | 0.336 | 0.349 |
+| PegInsertion BC 26% | 0 | completed | 4.00M | 0.000 | 0.000 | 0.368 | 0.337 |
+| PegInsertion BC 26% | 1 | completed | 4.00M | 0.000 | 0.000 | 0.389 | 0.360 |
+| PegInsertion BC 26% | 2 | completed | 4.00M | 0.296 | 0.859 | 0.324 | 0.302 |
+| AntMaze RL 23% | 0 | completed | 2.00M | 0.000 | 0.000 | 0.340 | 0.363 |
+| AntMaze RL 23% | 1 | completed | 2.00M | 0.000 | 0.000 | 0.319 | 0.340 |
+| AntMaze RL 23% | 2 | completed | 2.00M | 0.000 | 0.000 | 0.334 | 0.349 |
+| AntMaze BC 19% | 0 | completed | 2.00M | 0.251 | 0.478 | 0.361 | 0.347 |
+| AntMaze BC 19% | 1 | completed | 2.00M | 0.150 | 0.416 | 0.352 | 0.344 |
+| AntMaze BC 19% | 2 | completed | 2.00M | 0.045 | 0.056 | 0.335 | 0.329 |
+
+## Sources of the reference numbers
+
+- StackCube RL 15%: `results/exp_final_3a_ii/stackcube/results.json (summary rl14:*)`
+- StackCube BC 12%: `results/exp_final_3b/stackcube/results.json (n75:*:1) + exp_final_3a_ii grid_2x2 (jsrl)`
+- PegInsertion RL 19%: `results/exp_final_3a_ii/peginsertion/results.json (peg_rl22:*)`
+- PegInsertion BC 26%: `results/exp_final_3b/peginsertion/results.json (peg_bc25:*:1) + results/exp_002/results.md (jsrl)`
+- AntMaze RL 23%: `results/EXP_M1/td3_19pct/results.json (runs_td3)`
+- AntMaze BC 19%: `results/EXP_M1/results.json (runs.n100)`
+
+Runs read from `/workspace/q_ibrl/runs/tmp2/exp_ibrl`.
+
+figures: /workspace/q_ibrl/results/exp_ibrl/fig_exp_ibrl_table.png /workspace/q_ibrl/results/exp_ibrl/fig_exp_ibrl_curves.png

@@ -1,0 +1,330 @@
+{
+ "arm": "ibrl_soft",
+ "runs": "results/exp_ibrl/run_data",
+ "summary": {
+  "rl14": {
+   "label": "StackCube RL 15%",
+   "task": "StackCube",
+   "teacher_sr": 0.145,
+   "ref": {
+    "const_bc": 0.755,
+    "soft_lqbc": 0.768,
+    "jsrl": 0.665,
+    "sac": 0.0
+   },
+   "source": "results/exp_final_3a_ii/stackcube/results.json (summary rl14:*)",
+   "done": [
+    0,
+    1,
+    2
+   ],
+   "n": 3,
+   "auc_mean": 0.2926215277777778,
+   "auc_std": 0.23102450190680765,
+   "last5_mean": 0.5348958333333332,
+   "last5_std": 0.38022474279657575,
+   "exec_teacher_fraction": 0.2534750369769889,
+   "boot_teacher_fraction": 0.2900974280538496,
+   "auc": {
+    "0": 0.3125,
+    "1": 0.00026041666666666666,
+    "2": 0.5651041666666666
+   },
+   "last5": {
+    "0": 0.7546875,
+    "1": 0.0,
+    "2": 0.85
+   },
+   "status": {
+    "0": "completed",
+    "1": "completed",
+    "2": "completed"
+   },
+   "exec_teacher_fraction_seed": {
+    "0": 0.2091898706160935,
+    "1": 0.3851274506143869,
+    "2": 0.1661077897004864
+   },
+   "boot_teacher_fraction_seed": {
+    "0": 0.2624592590462638,
+    "1": 0.40345947662669585,
+    "2": 0.20437354848858919
+   },
+   "steps": {
+    "0": 3000064,
+    "1": 3000064,
+    "2": 3000064
+   }
+  },
+  "n75": {
+   "label": "StackCube BC 12%",
+   "task": "StackCube",
+   "teacher_sr": 0.123,
+   "ref": {
+    "const_bc": 0.672,
+    "soft_lqbc": 0.695,
+    "jsrl": 0.756,
+    "sac": 0.0
+   },
+   "source": "results/exp_final_3b/stackcube/results.json (n75:*:1) + exp_final_3a_ii grid_2x2 (jsrl)",
+   "done": [
+    0,
+    1,
+    2
+   ],
+   "n": 3,
+   "auc_mean": 0.0,
+   "auc_std": 0.0,
+   "last5_mean": 0.0,
+   "last5_std": 0.0,
+   "exec_teacher_fraction": 0.43626602632477174,
+   "boot_teacher_fraction": 0.4369455899296788,
+   "auc": {
+    "0": 0.0,
+    "1": 0.0,
+    "2": 0.0
+   },
+   "last5": {
+    "0": 0.0,
+    "1": 0.0,
+    "2": 0.0
+   },
+   "status": {
+    "0": "completed",
+    "1": "completed",
+    "2": "completed"
+   },
+   "exec_teacher_fraction_seed": {
+    "0": 0.4049700273060841,
+    "1": 0.4413115853528458,
+    "2": 0.4625164663153853
+   },
+   "boot_teacher_fraction_seed": {
+    "0": 0.40548412189452626,
+    "1": 0.44209757776055486,
+    "2": 0.46325507013395534
+   },
+   "steps": {
+    "0": 3000064,
+    "1": 3000064,
+    "2": 3000064
+   }
+  },
+  "peg_rl22": {
+   "label": "PegInsertion RL 19%",
+   "task": "PegInsertionSide",
+   "teacher_sr": 0.186,
+   "ref": {
+    "const_bc": 0.7,
+    "soft_lqbc": 0.651,
+    "jsrl": 0.586,
+    "sac": 0.0
+   },
+   "source": "results/exp_final_3a_ii/peginsertion/results.json (peg_rl22:*)",
+   "done": [
+    0,
+    1,
+    2
+   ],
+   "n": 3,
+   "auc_mean": 0.6326171875000001,
+   "auc_std": 0.018235501596427426,
+   "last5_mean": 0.9348958333333334,
+   "last5_std": 0.011853965288271949,
+   "exec_teacher_fraction": 0.3246665,
+   "boot_teacher_fraction": 0.3355233765888273,
+   "auc": {
+    "0": 0.61171875,
+    "1": 0.62998046875,
+    "2": 0.65615234375
+   },
+   "last5": {
+    "0": 0.9390625,
+    "1": 0.946875,
+    "2": 0.91875
+   },
+   "status": {
+    "0": "completed",
+    "1": "completed",
+    "2": "completed"
+   },
+   "exec_teacher_fraction_seed": {
+    "0": 0.32526175,
+    "1": 0.31251725,
+    "2": 0.3362205
+   },
+   "boot_teacher_fraction_seed": {
+    "0": 0.334336310860222,
+    "1": 0.3236754591954864,
+    "2": 0.34855835971077365
+   },
+   "steps": {
+    "0": 4000000,
+    "1": 4000000,
+    "2": 4000000
+   }
+  },
+  "peg_bc25": {
+   "label": "PegInsertion BC 26%",
+   "task": "PegInsertionSide",
+   "teacher_sr": 0.242,
+   "ref": {
+    "const_bc": 0.495,
+    "soft_lqbc": 0.549,
+    "jsrl": 0.664,
+    "sac": 0.0
+   },
+   "source": "results/exp_final_3b/peginsertion/results.json (peg_bc25:*:1) + results/exp_002/results.md (jsrl)",
+   "done": [
+    0,
+    1,
+    2
+   ],
+   "n": 3,
+   "auc_mean": 0.09869791666666666,
+   "auc_std": 0.13957993232796953,
+   "last5_mean": 0.2864583333333333,
+   "last5_std": 0.40511326005479287,
+   "exec_teacher_fraction": 0.3605663333333333,
+   "boot_teacher_fraction": 0.33289914285430294,
+   "auc": {
+    "0": 0.0,
+    "1": 0.0,
+    "2": 0.29609375
+   },
+   "last5": {
+    "0": 0.0,
+    "1": 0.0,
+    "2": 0.859375
+   },
+   "status": {
+    "0": "completed",
+    "1": "completed",
+    "2": "completed"
+   },
+   "exec_teacher_fraction_seed": {
+    "0": 0.368429,
+    "1": 0.389436,
+    "2": 0.323834
+   },
+   "boot_teacher_fraction_seed": {
+    "0": 0.33654300445726953,
+    "1": 0.36039480275053726,
+    "2": 0.30175962135510215
+   },
+   "steps": {
+    "0": 4000000,
+    "1": 4000000,
+    "2": 4000000
+   }
+  },
+  "td3_19pct": {
+   "label": "AntMaze RL 23%",
+   "task": "AntMaze-UMaze",
+   "teacher_sr": 0.225,
+   "ref": {
+    "const_bc": 0.662,
+    "soft_lqbc": 0.629,
+    "jsrl": 0.042,
+    "sac": 0.0
+   },
+   "source": "results/EXP_M1/td3_19pct/results.json (runs_td3)",
+   "done": [
+    0,
+    1,
+    2
+   ],
+   "n": 3,
+   "auc_mean": 0.0,
+   "auc_std": 0.0,
+   "last5_mean": 0.0,
+   "last5_std": 0.0,
+   "exec_teacher_fraction": 0.3309436666666667,
+   "boot_teacher_fraction": 0.35072308692090365,
+   "auc": {
+    "0": 0.0,
+    "1": 0.0,
+    "2": 0.0
+   },
+   "last5": {
+    "0": 0.0,
+    "1": 0.0,
+    "2": 0.0
+   },
+   "status": {
+    "0": "completed",
+    "1": "completed",
+    "2": "completed"
+   },
+   "exec_teacher_fraction_seed": {
+    "0": 0.3397325,
+    "1": 0.319439,
+    "2": 0.3336595
+   },
+   "boot_teacher_fraction_seed": {
+    "0": 0.36344940165427875,
+    "1": 0.34002005917254907,
+    "2": 0.348699799935883
+   },
+   "steps": {
+    "0": 2000000,
+    "1": 2000000,
+    "2": 2000000
+   }
+  },
+  "n100": {
+   "label": "AntMaze BC 19%",
+   "task": "AntMaze-UMaze",
+   "teacher_sr": 0.191,
+   "ref": {
+    "const_bc": 0.601,
+    "soft_lqbc": 0.468,
+    "jsrl": 0.352,
+    "sac": 0.0
+   },
+   "source": "results/EXP_M1/results.json (runs.n100)",
+   "done": [
+    0,
+    1,
+    2
+   ],
+   "n": 3,
+   "auc_mean": 0.14869791666666665,
+   "auc_std": 0.08404420914442473,
+   "last5_mean": 0.3166666666666667,
+   "last5_std": 0.18590175309973694,
+   "exec_teacher_fraction": 0.34905783333333334,
+   "boot_teacher_fraction": 0.33979636599389046,
+   "auc": {
+    "0": 0.251171875,
+    "1": 0.149609375,
+    "2": 0.0453125
+   },
+   "last5": {
+    "0": 0.478125,
+    "1": 0.415625,
+    "2": 0.05625
+   },
+   "status": {
+    "0": "completed",
+    "1": "completed",
+    "2": "completed"
+   },
+   "exec_teacher_fraction_seed": {
+    "0": 0.3609715,
+    "1": 0.351517,
+    "2": 0.334685
+   },
+   "boot_teacher_fraction_seed": {
+    "0": 0.34680676498985985,
+    "1": 0.3436674394770244,
+    "2": 0.3289148935147871
+   },
+   "steps": {
+    "0": 2000000,
+    "1": 2000000,
+    "2": 2000000
+   }
+  }
+ }
+}

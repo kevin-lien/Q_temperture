@@ -1,0 +1,23 @@
+{
+  "episodes": 512,
+  "eval_seed": 90000,
+  "tolerance": 0.05,
+  "teachers": [
+    {
+      "tag": "peg_rl22",
+      "path": "/workspace/q_ibrl/teachers/peginsertionside/peg_td3_25pct.pt",
+      "success_at_end": 0.1796875,
+      "success_once": 0.2109375,
+      "stored_success_at_end": 0.220703125,
+      "passed": true
+    },
+    {
+      "tag": "peg_bc25",
+      "path": "/workspace/q_ibrl/teachers/peginsertionside/peg_bc25.pt",
+      "success_at_end": 0.2421875,
+      "success_once": 0.255859375,
+      "stored_success_at_end": 0.263671875,
+      "passed": true
+    }
+  ]
+}

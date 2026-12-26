@@ -114,7 +114,7 @@ def teacher_line(ax, y):
 
 
 def save(fig, name):
-    fig.savefig(OUT / f"fig_{name}.pdf")
+    fig.savefig(OUT / f"fig_{name}.pdf", metadata={"CreationDate": None})
     plt.close(fig)
 
 
@@ -211,6 +211,25 @@ def shuffled():
     save(fig, "shuffled")
 
 
+def robustness():
+    """Teachers acting alone with a fraction of their actions replaced by random ones (eval only)."""
+    tasks = json.loads((D/"exp_teacher_robust/results.json").read_text())["tasks"].values()
+    keys, x = ["alone", "step_rand05", "step_rand10", "step_rand25", "step_rand50"], [0, 5, 10, 25, 50]
+    fig, axs = plt.subplots(1, 3, figsize=(5.5, 1.28), sharey=True)
+    for ax, task in zip(axs, tasks):
+        for k, name, color, mark in (("bc", "BC teacher", "#01796F", "o"), ("rl", "RL teacher", "#C98A00", "s")):
+            y = np.array([task["rows"][q]["S_"+k] for q in keys])
+            band(ax, x, y, np.sqrt(y*(1-y)/task["episodes"]), color, name, marker=mark, ms=3)
+        ax.set(ylim=(-.005, .4), yticks=[0, .1, .2, .3, .4], xticks=x, xlim=(-1.5, 51.5),
+               title=task["label"], xlabel="Random actions (%)")
+    axs[0].set_ylabel("Teacher success")
+    fig.legend(*axs[0].get_legend_handles_labels(), ncol=2, loc="lower center", bbox_to_anchor=(.53, -.04))
+    fig.subplots_adjust(left=.075, right=.985, top=.87, bottom=.42, wspace=.1)
+    save(fig, "teacher_robust")
+    for q in ["alone", "noise0.1"]+keys[1:]+["seg10_rand50"]:      # rows of the appendix table, in %
+        print(q, " & ".join(f"{100*t['rows'][q]['S_'+k]:.1f}" for t in tasks for k in ("bc", "rl")))
+
+
 def comparison(main):
     fig, axs = plt.subplots(1, 3, figsize=(5.5, 1.45), sharey=True)
     for j, ax in enumerate(axs):
@@ -293,5 +312,6 @@ if __name__ == "__main__":
     benchmarks()
     filters()
     shuffled()
+    robustness()
     qscale_and_sweep()
     pen()

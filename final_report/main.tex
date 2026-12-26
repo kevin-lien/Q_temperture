@@ -351,10 +351,9 @@ Constant BC solves none of five runs at $w=0.10$ and all five at $w=0.50$.
 \begin{figure}[t]
   \centering
   \includegraphics[width=\linewidth]{figures/fig_benchmark_curves.pdf}
-  \caption{Success of the student acting alone in the six settings (mean $\pm$ one SD, three seeds). SAC
-  stays at zero throughout, and Soft IBRL overlaps it on StackCube with the BC teacher and on AntMaze with the
-  RL teacher. For PegInsertion with the BC teacher, the curves come from a separate set of runs from the
-  four-seed entries in Table~\ref{tab:main} (Appendix~\ref{app:curves}).}
+  \caption{Student success in the six settings (mean $\pm$ one SD, three seeds). SAC stays at zero, and Soft
+  IBRL overlaps it on StackCube (BC teacher) and AntMaze (RL teacher). The curves for PegInsertion with the BC
+  teacher come from other runs than the four-seed entries in Table~\ref{tab:main} (Appendix~\ref{app:curves}).}
   \label{fig:benchmarks}
 \end{figure}
 
@@ -379,14 +378,26 @@ setting, several intervals are wide and these rankings are tentative.
 
 \subsection{Effect of the teacher source}
 \label{sec:source}
-Replacing the BC teacher with the RL teacher raises the AUC of both BC-term methods on all three tasks and
-lowers that of JSRL on all three (Table~\ref{tab:main}). On AntMaze, JSRL drops from 0.352 to 0.042 even though
-the RL teacher succeeds more often on its own (23\% against 19\%).
+The best method can depend on where the teacher comes from (Table~\ref{tab:main}). Switching from the BC teacher
+to the RL teacher raises the AUC of both BC-term methods on all three tasks and lowers that of JSRL on all
+three. The largest drop is on AntMaze, where JSRL falls from 0.352 to 0.042 although the RL teacher succeeds
+more often on its own (23\% against 19\%).
 
-One possible explanation is state coverage. A BC teacher is most reliable near its demonstrations, which
-include the start of an episode, so it can supply a useful prefix. An RL teacher has visited more varied
-states and may give better labels wherever the student goes. We did not measure coverage, and the teachers
-also differ in strength, so this remains a hypothesis.
+One possible reason is that BC teachers are more brittle. We ran the teachers alone and replaced some of their
+actions with random ones (Figure~\ref{fig:robust}, Appendix~\ref{app:robust}). With 10\% random actions, the BC
+teacher keeps only 4\% of its success on StackCube, against 33\% for the RL teacher. On PegInsertion the BC
+teacher keeps 27\%, while the RL teacher does better than before (154\%). The two AntMaze teachers show no
+clear difference. A brittle teacher can still supply a useful prefix from the start of an episode, but its
+labels may be poor once the student leaves familiar states. This fits the two manipulation tasks and does not
+explain AntMaze. We tested one teacher per source and task, so it remains a hypothesis.
+
+\begin{figure}[htb]
+  \centering
+  \includegraphics[width=\linewidth]{figures/fig_teacher_robust.pdf}
+  \caption{Success of the teachers acting alone when some of their actions are replaced by random ones. Bands
+  show one binomial standard error.}
+  \label{fig:robust}
+\end{figure}
 
 \section{Discussion and conclusion}
 \label{sec:conclusion}
@@ -583,6 +594,46 @@ is $0.930\pm0.015$ for normalised Soft Q-BC and $0.322\pm0.013$ for normalised C
   \caption{Mean AUC of each method with the BC teacher and the RL teacher (values from Table~\ref{tab:main}).}
   \label{fig:source}
 \end{figure}
+
+\subsection{Teacher robustness}
+\label{app:robust}
+We test how well each of the six teachers in Table~\ref{tab:tasks} copes when its action sequence is
+interrupted. No student is involved. At each step the teacher's action is replaced, with a fixed probability,
+by an action drawn uniformly from the action range. Two further tests add Gaussian noise (SD 0.1) to every
+action, or replace whole 10-step segments with random actions with probability 0.5. Each entry in
+Table~\ref{tab:robust} uses 1,024 episodes (256 on AntMaze). Figure~\ref{fig:robust} plots the rows with random
+actions.
+
+We compare the share of its undisturbed success that each teacher keeps at 10\% random actions. The RL teacher
+keeps more than the BC teacher on StackCube (0.33 against 0.04) and PegInsertion (1.54 against 0.27). On
+AntMaze the order reverses (0.91 against 1.10), but the difference of $-0.18$ is within one standard error
+(0.26). We do not know why random actions help the PegInsertion RL teacher. We first planned to compare at 25\%
+random actions and moved to 10\% before the full evaluation, because in a small StackCube trial both teachers
+scored zero at 25\%.
+
+\begin{table}[htbp]
+  \caption{Teacher success (\%, $\uparrow$: higher is better) when its actions are disturbed. The last row is
+  success at 10\% random actions divided by undisturbed success.}
+  \label{tab:robust}
+  \centering\small
+  \begin{tabular}{l cc | cc | cc}
+    \toprule
+    & \multicolumn{2}{c|}{StackCube} & \multicolumn{2}{c|}{PegInsertion} & \multicolumn{2}{c}{AntMaze} \\
+    Disturbance & BC & RL & BC & RL & BC & RL \\
+    \midrule
+    None                    & 13.2 & 13.8 & 25.0 & 20.5 & 16.4 & 22.3 \\
+    \midrule
+    5\% random actions      & 3.2 & 7.2 & 12.7 & 27.4 & 25.8 & 30.1 \\
+    10\% random actions     & 0.6 & 4.5 & 6.8 & 31.5 & 18.0 & 20.3 \\
+    25\% random actions     & 0.0 & 1.0 & 0.9 & 25.9 & 3.5 & 12.1 \\
+    50\% random actions     & 0.0 & 0.2 & 0.0 & 4.3 & 0.0 & 1.2 \\
+    Gaussian noise          & 3.0 & 4.8 & 14.2 & 24.6 & 23.0 & 25.8 \\
+    Random 10-step segments & 1.0 & 2.7 & 6.1 & 7.3 & 0.4 & 0.4 \\
+    \midrule
+    Kept at 10\% random     & 4\% & 33\% & 27\% & 154\% & 110\% & 91\% \\
+    \bottomrule
+  \end{tabular}
+\end{table}
 
 \subsection{Adroit Pen}
 \label{app:pen}

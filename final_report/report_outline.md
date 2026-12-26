@@ -1,14 +1,14 @@
 # Final Report 架構（NeurIPS 2026 格式）
 
 Team 10：歐穎榮、連柏宇、梁弘勳、游允赫
-依據：`RL final presentation.pdf`（21 頁）、`RL Course Final Project Tips Fall 2026.pdf`（課程規定）＋ `q_temperature/results/`、`q_temperature_ibrl/results/` 的數據。
+依據：`RL final presentation.pdf`（另參照更新後的 19 頁 Google Slides）、`RL Course Final Project Tips Fall 2026.pdf`（課程規定）＋ `q_temperature/results/`、`q_temperature_ibrl/results/` 的數據。
 截止：2026/12/30（三）23:59。
 搭配檔案：
-- `main.tex`：NeurIPS 2026 格式的 LaTeX 骨架（章節、公式、Table 1–4、Fig. 2–6 已填好，內文留 `\todo{}`）
+- `main.tex`：NeurIPS 2026 格式的 LaTeX 工作稿（§4–6 與附錄 D 已填入供核對的內容，其餘待補處以 `\todo{}` 標示）
 - `references.bib`：17 篇參考文獻
 - `figures/`：報告用圖（已從 results 複製並改名）
 - `chatgpt_prompt.md`：給 ChatGPT 的**修稿** prompt（核對數字、抓說過頭的句子、潤稿；內含完整數據表）。課程規定初稿不能由 LLM 寫
-- `report_overleaf.zip`：`main.tex` ＋ `references.bib` ＋ `figures/`，可直接上傳 Overleaf（專案內需有 `neurips_2026.sty`）
+- `report_overleaf.zip`：`main.tex` ＋ `references.bib` ＋ `figures/`，可直接上傳 Overleaf（含 `neurips_2026.sty`）
 
 ---
 
@@ -60,13 +60,13 @@ Team 10：歐穎榮、連柏宇、梁弘勳、游允赫
 **研究問題與答案**：
 **定位**：實證研究（Technical Contribution 中的 Empirical Insights）：在同一骨幹上公平重做既有方法並比較，再用額外實驗解釋成敗。新的部分是問題設定（零 demo、黑盒弱老師）與 Monte-Carlo oracle 的發現。
 
-- Q1：soft Q-filter 能篩出好的老師動作嗎？→ 不能；固定權重的 BC 就夠好。
-- Q2：該讓老師執行動作嗎？→ 不必；加一個 BC 項就夠好。
+- Q1：soft Q-filter 能篩出好的老師動作嗎？→ 逐狀態篩選的效益有限。固定權重通常足夠，但弱老師仍需選好權重。
+- Q2：該讓老師執行動作嗎？→ 平均而言可先用 BC。BC 老師搭配操作任務時，JSRL 的平均 AUC 最高。
 
 **貢獻（寫進 Introduction 最後一段）**：
 1. 在同一個 SAC 骨幹、零 demo 的協定下，對 2×2 的四種方法做統一比較（3 個任務 × 2 種老師來源 = 6 個設定，另有 Adroit Pen）。
-2. Soft Q-filter 明顯勝過 hard Q-filter，但用 Monte-Carlo oracle、權重打亂對照、Q 正規化實驗指出：增益不是來自逐狀態篩選，而是 Q 值尺度造成的權重自動退火。
-3. 平均而言 BC 項（0.657 / 0.623）勝過老師執行（JSRL 0.511、Soft IBRL 0.195），並說明兩種老師執行方法各自的失敗模式。
+2. Soft Q-filter 明顯勝過 hard Q-filter，但用 Monte-Carlo oracle、權重打亂對照、Q 正規化實驗檢查逐狀態篩選和 Q 值尺度兩個可能機制。
+3. 平均而言 BC 項（0.656 / 0.623）勝過老師執行（JSRL 0.511、Soft IBRL 0.195），並說明兩種老師執行方法各自的失敗模式。
 4. 老師來源（BC 或 RL）會翻轉方法排名：RL 老師讓 BC 項方法變好、JSRL 變差。
 
 ---
@@ -96,11 +96,11 @@ Team 10：歐穎榮、連柏宇、梁弘勳、游允赫
 - 第 5 段：貢獻與主要結果數字。
 
 **3–5 Problem formulation、Preliminaries、Methods**
-- 3.1：MDP、稀疏獎勵 r ∈ {0,1}、老師 π^T 只能查詢 a^T = π^T(s)、replay 一開始是空的；SAC 的 actor loss L_RL。
-- 3.2 Constant BC：L = L_RL + λ·w·‖μ_π(s) − a^T‖²，w = 0.33。
-- 3.3 Q-filter：ΔQ(s) = min_i Q_i(s, a^T) − min_i Q_i(s, μ_π(s))；hard：w = 1[ΔQ > 0]；soft：w = σ(ΔQ/T)，T = 0.3；權重不回傳梯度。
-- 3.4 Soft IBRL：每步以 σ(ΔQ/T) 的機率執行老師動作，TD target 也用同樣規則在 s′ 選老師或學生動作 bootstrap；沒有 BC 項。
-- 3.5 JSRL：每個 episode 前 h 步由老師執行，h 依課程從 H 遞減到 0；沒有 BC 項。
+- §3–4：MDP、稀疏獎勵 r ∈ {0,1}、老師 π^T 只能查詢 a^T = π^T(s)、replay 一開始是空的；SAC 的 actor loss L_RL。
+- 5.1 Constant BC：L = L_RL + λ·w·‖μ_π(s) − a^T‖²，w = 0.33。
+- 5.2 Soft Q-BC 和 Hard Q-filter：ΔQ(s) = min_i Q_i(s, a^T) − min_i Q_i(s, μ_π(s))；hard：w = 1[ΔQ > 0]；soft：w = σ(ΔQ/T)，T = 0.3；權重不回傳梯度。
+- 5.3 Soft IBRL：以學生候選動作（暖身後抽樣）計算 Q 差，每步依 sigmoid 機率選老師動作，TD target 也用同樣規則在 s′ 選老師或學生動作 bootstrap；沒有 BC 項。
+- 5.4 JSRL：每個 episode 前 h 步由老師執行，h 依課程從 H 遞減到 0；沒有 BC 項。
 
 **6.1 Experimental setup**
 - 任務：ManiSkill3 StackCube-v1、PegInsertionSide-v1；D4RL AntMaze-UMaze；（附錄）Adroit Pen。
@@ -110,23 +110,19 @@ Team 10：歐穎榮、連柏宇、梁弘勳、游允赫
 - 公平性：同骨幹、同步數、同評估排程、同老師；T = 0.3 只在 StackCube 校準一次後固定，Soft IBRL（T = 0.2）與 JSRL 用預設值，沒有任何方法逐任務調參。
 
 **6.2–6.5 Results**
-- 5.1 Soft vs hard Q-filter（exp6）：5 個 BC 老師 × 4 seeds；soft 在 5/5 老師勝出；hard 在冷啟動拒絕 70% 以上的老師標籤。→ Fig. 3
-- 5.2 Q1（soft Q-filter 能篩選嗎）：
-  - (a) Soft Q-BC 對 Constant BC：6 個設定平均 0.623 對 0.657，信賴區間每列都重疊，沒有贏。→ Fig. 4
-  - (b) MC oracle：學生（35%）還比老師（49%）差時，權重已降到 0.18、拒絕 417/512 個老師動作；AUROC 0.56–0.64；ΔQ 主要反映動作距離。→ Fig. 5
-  - (c) 權重打亂對照：打亂後成績不變 → 逐狀態配對沒有作用。
-  - (d) Q 正規化：soft 權重的作用是隨 Q 變大而自動降低 BC 比重；Constant BC 沒正規化時也有同樣效果。→ Fig. 6
-- 5.3 Q2（該讓老師執行嗎）：主表（6 設定 × 5 方法）。Soft IBRL 0.195：ΔQ≈0 時變成每步丟硬幣，打斷弱老師的動作序列；AntMaze 學成依賴老師。JSRL 0.511：BC 老師的操作任務上最好，RL 老師與 AntMaze 上崩潰。→ Table 4
-- 5.4 老師來源：BC → RL 老師，BC 項方法全部變好、JSRL 全部變差。
+- 6.2 Soft vs hard Q-filter（Fig. 3）比較 5 位 StackCube 老師，每位 4 seeds。前 200k 步 hard 只接受 22–28% 標籤，soft 的平均權重接近 0.5。
+- 6.3 Q1（Fig. 4）先問 critic 何時能判斷好動作，再問權重是否過早降低。0.5M 時四個 seeds 的學生成功率 35.4%，低於老師 48.8%，平均權重已降至 0.18。獨立的三個 seeds 得到 39.1% 和 0.183。417/512 是另一個 MC 實驗單一 seed 下用 hard 門檻會拒絕的數量。
+- 6.4 Q2（Table 4、Fig. 5）用六組學習曲線解釋 AUC 與 last-5。BC 老師搭配 StackCube、PegInsertion 時 JSRL 領先。投影片比較用的兩個 seeds 與主表的四個 seeds 來自不同批次，詳見附錄 D.1。
+- 6.5 老師來源（Fig. 6）換成 RL 老師後 JSRL 的平均 AUC 在三個任務都下降，兩個 BC 方法都上升。不同老師對訓練分布內外狀態的表現差異是假說，並未直接測量。
 
 **Limitations（附錄 A，正文只留兩三句）**
-- 限制：每格 3 seeds（Peg BC 那列 4 seeds）；3 個任務；老師強度只看 12–27%；Soft IBRL 用 T = 0.2、Soft Q-BC 用 T = 0.3；Constant BC 對 λ 仍敏感（很弱的老師、小 λ 會失敗）；不同機器的 GPU 物理模擬不完全相同；JSRL 在 BC 老師的操作任務上仍是最好的。
+- 限制：每格 3 seeds（Peg BC 的 Constant BC、Soft Q-BC、JSRL 各 4 seeds）；3 個任務；老師強度只看 12–27%；Soft IBRL 用 T = 0.2、Soft Q-BC 用 T = 0.3；Constant BC 對 λ 仍敏感（很弱的老師、小 λ 會失敗）；不同機器的 GPU 物理模擬不完全相同；JSRL 在 BC 老師的操作任務上仍是最好的。
 
 **Appendix**
 - A Limitations
 - B 超參數表（SAC、各方法、各任務）
 - C 老師訓練細節與成功率驗證
-- D 額外結果：五個老師的 soft vs hard、Adroit Pen、λ 掃描、Q 正規化、MC oracle 全部 checkpoint、Soft IBRL 診斷（T = 10、老師一起部署）、六個設定的學習曲線、老師預填與 JSRL prefix ＋ Soft Q-BC
+- D 額外結果：五個老師的 soft vs hard、Adroit Pen、λ 掃描、Q 正規化、MC oracle 全部 checkpoint、Soft IBRL 診斷（T = 10、老師一起部署）、六組曲線與主表的差異、老師預填與 JSRL prefix ＋ Soft Q-BC
 - E 組員分工（Contribution statement）
 
 ---
@@ -138,17 +134,25 @@ Team 10：歐穎榮、連柏宇、梁弘勳、游允赫
 | Fig. 1 | **Main figure**：學生（actor、critic）、凍結老師、老師動作的兩種用法（執行／當 BC 標籤）、soft Q-filter 作為選用的閘門 | 需自行繪製（`main.tex` 已留位置） | — |
 | Fig. 2 | soft 權重 σ(ΔQ/T) | `fig_sigmoid.png` | `talk/fig_sigmoid_T03.png` |
 | Fig. 3 | Soft vs hard Q-filter（老師 6.6% 與 48.8%） | `fig_soft_vs_hard.png` | `exp6/fig_exp6_soft_vs_hard_2panel.png` |
-| Fig. 4 | Soft Q-BC vs Constant BC（Peg、AntMaze、Adroit Pen） | `fig_softqbc_vs_constbc_curves.png` | `talk/fig_curves_other_two_lines.png` |
-| Fig. 5 | MC oracle：(a) 學習曲線 (b) 接受率 (c) ΔQ 對真實 ΔMC 散布圖 | `fig_n200_curves.png`、`fig_n200_accept_rate.png`、`fig_mc_oracle_scatter.png` | `exp_MC_oracle/` |
-| Fig. 6 | Q 尺度機制：BC 佔 actor loss 的比例、AUC 對 BC 權重（有／無 Q 正規化） | `fig_qscale_mechanism.png` | `talk/fig_why.png` |
-| Fig. 7（選用） | 6 個設定的長條圖 | `fig_main_bars.png` | `exp_ibrl/fig_exp_ibrl_table.png` |
-| Table 1 | 2×2 設計空間 | 文字 | 投影片 9 |
+| Fig. 4 | StackCube 的成功率與模仿權重 | `fig_early_weight.pdf` | 三個 seeds 曲線與投影片 12 的四個 seeds 觀測點 |
+| Fig. 5 | 三任務 × 兩類老師學習曲線 | `fig_benchmark_curves.pdf` | 每條曲線 seeds 0–2 |
+| Fig. 6 | BC / RL 老師的平均 AUC | `fig_source_auc.pdf` | Table 4 |
+| Fig. 7–11 | 跨任務 BC 比較、StackCube 診斷、Q 正規化、λ 掃描、Adroit Pen | 見附錄 D | Adroit Pen 重畫為 `fig_pen.pdf` |
+| Table 1 | 2×2 設計空間 | 文字 | 投影片 8 |
 | Table 2 | 任務（觀測／動作維度、horizon、步數） | 文字 | 各 `summary.md` |
-| Table 3 | 老師來源與成功率 | 文字 | 投影片 16 |
-| Table 4 | 主結果：6 設定 × 5 方法的 AUC | 文字 | 投影片 19 |
+| Table 3 | 老師來源與成功率 | 文字 | 投影片 14 |
+| Table 4 | 主結果：6 設定 × 5 方法的 AUC | 文字 | 投影片 17，主表使用更新後的數據 |
 | 附錄 | λ₂ 掃描、各設定學習曲線、Soft IBRL 曲線、MC oracle 總覽、Q 正規化完整圖 | `fig_lambda_sweep.png`、`fig_curves_0X_*.png`、`fig_ibrl_curves.png`、`fig_mc_oracle_summary.png`、`fig_qnorm_full.png`、`fig_exp6_overview.png`、`fig_stackcube_curves.png` | — |
 
 ---
+
+重畫 Fig. 4–6 和 11 需本機的 `runs/tmp2` 與 `results`。在 repo 根目錄使用安裝好 NumPy、SciPy、Matplotlib 的 Python 執行下列指令。
+
+```bash
+CUDA_VISIBLE_DEVICES="" VK_ICD_FILENAMES=/usr/share/vulkan/icd.d/lvp_icd.json python experiments/plot_report_results.py
+```
+
+主表使用各 seed 的 AUC 和樣本標準差計算 Student t 區間。PegInsertion／BC 的 Constant BC 只有彙整數字可用，依 0.5492 與 SD 0.016 估計。Constant BC 的六組平均先取平均再四捨五入，0.656285 顯示成 0.656。
 
 ## 5. 待辦事項
 
@@ -156,7 +160,7 @@ Team 10：歐穎榮、連柏宇、梁弘勳、游允赫
 2. **畫 Fig. 1（main figure）**。
 3. **重畫圖上的名稱**：現有圖裡還有 "soft LQBC"、"RL + const BC"、"n200" 等內部名稱，應改成論文用名（繪圖腳本在 `q_temperature/experiments/`）。
 4. **核對 `references.bib`**：作者名單是憑記憶加兩次網路查證寫的，請逐筆到會議頁面確認；DDPGfD、Kickstarting、AWAC、D4RL 目前引 arXiv，請確認沒有會議版。
-5. **主表數字與投影片不同**：Peg BC 那格改用 4 seeds 的完整結果（Constant BC 0.549、Soft Q-BC 0.525），六設定平均由 0.647 / 0.627 變成 0.657 / 0.623，結論不變。
+5. **主表數字與投影片不同**：Peg BC 那格改用 4 seeds 的完整結果（Constant BC 0.549、Soft Q-BC 0.525），六設定平均由 0.647 / 0.627 變成 0.656 / 0.623，結論不變。
 6. **結論的強度**：兩個答案都是「平均而言」，正文要寫出例外（JSRL 在 BC 老師的 StackCube、PegInsertion 第一；Constant BC 遇到 6.6% 老師配小權重會失敗）。
 7. **補資料**：作者英文姓名與單位、組員分工、Adroit Pen 的環境數與 UTD。
 8. **程式碼**：列入評分，繳交方式請向 TA 確認；repo 最好有能重現主表的 README。

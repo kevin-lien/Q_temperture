@@ -82,7 +82,7 @@ Symbols: state $s$, student policy $\pi$ with mean action $\mu_\pi(s)$, frozen t
 
 Use this to check that each section does its job.
 
-- **Abstract.** A compressed introduction: setting, 2×2 design, the two questions, the two answers "on average" with the average AUCs (0.657, 0.623, 0.511, 0.195, 0.000), one sentence on why the soft Q-filter helps without screening actions per state.
+- **Abstract.** A compressed introduction: setting, 2×2 design, the two questions, the two answers "on average" with the average AUCs (0.656, 0.623, 0.511, 0.195, 0.000), one sentence on why the soft Q-filter helps without screening actions per state.
 - **1 Introduction.** Why sparse-reward exploration is hard (SAC scores 0% on StackCube after 3M steps); the setting (black-box, frozen, weak teacher; no demonstrations); the two families of approaches and the 2×2 design (Table 1, Figure 1); the two research questions; contributions; headline results.
 - **2 Related work.** RL with a BC regulariser; letting a prior policy act; teacher-guided RL and distillation; online RL with offline data. Each paragraph states how our setting differs.
 - **3 Problem formulation.** The MDP (state space, action space, sparse reward, horizon), the objective (success rate of the student acting alone), the teacher (frozen, deterministic, queryable at visited states), and the constraints (no demonstrations, teacher unavailable at test time).
@@ -91,7 +91,7 @@ Use this to check that each section does its job.
 - **6 Experimental results.**
   - 6.1 Setup: tasks (Table 2), teachers (Table 3), backbone, evaluation, fairness of the comparison.
   - 6.2 Soft versus hard Q-filter (Figure 3; facts in 7.4).
-  - 6.3 Q1: Soft Q-BC against Constant BC (Figure 4, Table 4); Monte-Carlo oracle (Figure 5; 7.6); weight-shuffling control (7.7); Q-scale annealing (Figure 6; 7.8); one-sentence answer.
+  - 6.3 Q1: Soft Q-BC against Constant BC (Figures 4 and 7, Table 4), Monte Carlo probe (Figure 8, 7.6), weight shuffling (7.7), Q-scale (Figure 9, 7.8); one-sentence answer.
   - 6.4 Q2: main results (Table 4; 7.5); why Soft IBRL fails (7.9); where JSRL wins and fails (7.10); one-sentence answer.
   - 6.5 Effect of the teacher source (7.11).
 - **7 Discussion and conclusion.** The two answers with their exceptions; why a falling BC weight is enough; a practical recommendation; the main limitations in two or three sentences; one direction for future work (a suggestion, not a result).
@@ -104,9 +104,9 @@ Use this to check that each section does its job.
 - Critic: twin Q-networks, 2 hidden layers of 256 units, with layer normalisation.
 - $\gamma = 0.99$, target update rate 0.005, learning rate $3 \times 10^{-4}$, batch size 256, BC batch size 128, replay size $10^6$.
 - Automatic entropy temperature, initial $\alpha = 0.05$, target entropy $= -\dim(\mathcal{A})$. The TD target has no entropy term.
-- The first 10,000 environment steps use uniformly random actions.
+- The first 10,000 steps use uniform random student proposals. Teacher execution rules still apply.
 - Reason for the log-std cap (measured in a pilot): with the usual cap of 2.0, entropy maximisation while $Q \approx 0$ pushed the policy standard deviation to 1.28 and training rollouts almost never reached the sparse reward.
-- Method settings: Constant BC $w = 0.33$, $\lambda = 1$; Soft Q-BC $T = 0.3$, $\lambda = 1$; Hard Q-filter $\lambda = 1$; Soft IBRL $T = 0.2$; JSRL: prefix reduced by $\lceil H/10 \rceil$ when the mean training return of the last 20 episodes is within 0.1 of the best so far. $T = 0.3$ was chosen in a calibration run on StackCube with a 24% teacher (single seed: $T = 0.3$ gave AUC 0.701, $T = 0.8$ gave 0.714) and then fixed for all tasks.
+- Method settings: Constant BC $w = 0.33$, $\lambda = 1$; Soft Q-BC $T = 0.3$, $\lambda = 1$; Hard Q-filter $\lambda = 1$; Soft IBRL $T = 0.2$; JSRL: prefix reduced by $\lceil H/10 \rceil$ when a subsequent non-overlapping window of at least 20 episodes averages at least 90% of the best return so far, with parallel rounds kept intact. $T = 0.3$ was chosen in a calibration run on StackCube with a 24% teacher (single seed: $T = 0.3$ gave AUC 0.701, $T = 0.8$ gave 0.714) and then fixed for all tasks.
 - $w = 0.33$ was chosen as the mean weight Soft Q-BC used on AntMaze.
 
 ### 7.2 Tasks (Table 2)
@@ -159,34 +159,36 @@ Mean ± half-width of the 95% confidence interval (Student t). 3 seeds per cell,
 
 | Task | Teacher | Constant BC | Soft Q-BC | Soft IBRL | JSRL | SAC |
 |---|---|---|---|---|---|---|
-| StackCube | RL, 15% | 0.755 ± 0.042 | **0.768 ± 0.027** | 0.293 ± 0.574 | 0.665 ± 0.092 | 0.000 |
-| StackCube | BC, 12% | 0.672 ± 0.057 | 0.695 ± 0.075 | 0.000 ± 0.000 | **0.756 ± 0.102** | 0.000 |
-| PegInsertion | RL, 19% | **0.700 ± 0.060** | 0.651 ± 0.047 | 0.633 ± 0.045 | 0.586 ± 0.052 | 0.000 |
-| PegInsertion | BC, 26% | 0.549 ± 0.025 | 0.525 ± 0.107 | 0.099 ± 0.348 | **0.664 ± 0.053** | 0.000 |
-| AntMaze | RL, 23% | **0.662 ± 0.040** | 0.629 ± 0.057 | 0.000 ± 0.000 | 0.042 ± 0.047 | 0.000 |
-| AntMaze | BC, 19% | **0.601 ± 0.119** | 0.468 ± 0.363 | 0.149 ± 0.209 | 0.352 ± 0.216 | 0.000 |
-| Average (6 settings) | | **0.657** | 0.623 | 0.195 | 0.511 | 0.000 |
+| StackCube | RL, 15% | 0.755 ± 0.042 | **0.768 ± 0.028** | 0.293 ± 0.703 | 0.665 ± 0.092 | 0.000 |
+| StackCube | BC, 12% | 0.672 ± 0.056 | 0.695 ± 0.074 | 0.000 ± 0.000 | **0.756 ± 0.103** | 0.000 |
+| PegInsertion | RL, 19% | **0.700 ± 0.061** | 0.651 ± 0.046 | 0.633 ± 0.055 | 0.586 ± 0.053 | 0.000 |
+| PegInsertion | BC, 26% | 0.549 ± 0.025 | 0.525 ± 0.107 | 0.099 ± 0.425 | **0.664 ± 0.053** | 0.000 |
+| AntMaze | RL, 23% | **0.662 ± 0.039** | 0.629 ± 0.057 | 0.000 ± 0.000 | 0.042 ± 0.047 | 0.000 |
+| AntMaze | BC, 19% | **0.601 ± 0.119** | 0.468 ± 0.363 | 0.149 ± 0.256 | 0.352 ± 0.215 | 0.000 |
+| Average (6 settings) | | **0.656** | 0.623 | 0.195 | 0.511 | 0.000 |
 
+- Recompute with experiments/plot_report_results.py. Average before rounding (Constant BC 0.656285). Soft IBRL uses sample SD from the individual seeds. For PegInsertion BC, the four-seed Constant BC interval is approximate (archived mean 0.5492 and sample SD 0.016).
+- Figure 5 uses three seeds per curve. Its PegInsertion BC comparison has AUC 0.508 ± 0.055, 0.558 ± 0.037 and 0.661 ± 0.040 (sample SD) for Constant BC, Soft Q-BC and JSRL. Figure 6 uses Table 4.
 - The same cells as mean ± sample standard deviation, for use in running text:
-  - StackCube RL: 0.755 ± 0.017, 0.768 ± 0.011, 0.293 ± 0.231, 0.665 ± 0.037.
+  - StackCube RL: 0.755 ± 0.017, 0.768 ± 0.011, 0.293 ± 0.283, 0.665 ± 0.037.
   - StackCube BC: 0.672 ± 0.023, 0.695 ± 0.030, 0.000 ± 0.000, 0.756 ± 0.041.
-  - PegInsertion RL: 0.700 ± 0.024, 0.651 ± 0.019, 0.633 ± 0.018, 0.586 ± 0.021.
-  - PegInsertion BC: 0.549 ± 0.016, 0.525 ± 0.067, 0.099 ± 0.140, 0.664 ± 0.033.
+  - PegInsertion RL: 0.700 ± 0.024, 0.651 ± 0.019, 0.633 ± 0.022, 0.586 ± 0.021.
+  - PegInsertion BC: 0.549 ± 0.016, 0.525 ± 0.067, 0.099 ± 0.171, 0.664 ± 0.033.
   - AntMaze RL: 0.662 ± 0.016, 0.629 ± 0.023, 0.000 ± 0.000, 0.042 ± 0.019.
-  - AntMaze BC: 0.601 ± 0.048, 0.468 ± 0.146, 0.149 ± 0.084, 0.352 ± 0.087.
-- SAC cells use 3 or 4 seeds and are all exactly 0.
+  - AntMaze BC: 0.601 ± 0.048, 0.468 ± 0.146, 0.149 ± 0.103, 0.352 ± 0.087.
+- The shared SAC baseline uses seeds 0–2 and are all exactly 0.
 - With 3 seeds the confidence intervals are wide. The intervals of Constant BC and Soft Q-BC overlap in every row, so the paper may say the two are comparable, not that one is better.
-- The final presentation showed 0.647 and 0.627 as the averages of Constant BC and Soft Q-BC, using 2 seeds for the PegInsertion BC-teacher cell (0.495 and 0.549). The report uses the complete 4-seed runs for that cell.
+- The final presentation showed 0.647 and 0.627 as the averages of Constant BC and Soft Q-BC, using 2 seeds for the PegInsertion BC-teacher cell (0.495 and 0.549). The report uses a separate complete 4-seed comparison for that cell.
 - Final performance (last-5), where a method learns, is similar across methods:
   - StackCube RL teacher: Constant BC 0.915, Soft Q-BC 0.942, JSRL 0.897, Soft IBRL 0.535.
-  - StackCube BC teacher: Constant BC 0.944, Soft Q-BC 0.923, JSRL 0.945 (4 seeds), Soft IBRL 0.000.
+  - StackCube BC teacher: Constant BC 0.944, Soft Q-BC 0.923, JSRL 0.925 (3 seeds), Soft IBRL 0.000.
   - PegInsertion RL teacher: Constant BC 0.942, Soft Q-BC 0.944, JSRL 0.930, Soft IBRL 0.935.
   - PegInsertion BC teacher: Constant BC 0.931, Soft Q-BC 0.957, JSRL 0.952 (4 seeds each), Soft IBRL 0.286.
   - AntMaze RL teacher: Constant BC 0.729, Soft Q-BC 0.721, JSRL 0.101, Soft IBRL 0.000.
   - AntMaze BC teacher: Constant BC 0.801, Soft Q-BC 0.688, JSRL 0.507, Soft IBRL 0.317.
 - So the methods differ mainly in how fast and how reliably they start learning, which is what AUC measures.
 - Adroit Pen, BC teacher 27% (appendix, 3 seeds, 1M steps): Constant BC 0.670 ± 0.051, Soft Q-BC 0.427 ± 0.025, JSRL 0.523 ± 0.062, SAC 0.207 ± 0.009, Soft IBRL 0.403 ± 0.066 (2 seeds, run at $T = 0.3$). This is the only task where SAC alone makes progress.
-- Curves in Figure 4 (Soft Q-BC against Constant BC, BC teachers): PegInsertion 0.525 ± 0.067 vs 0.549 ± 0.016 (4 seeds); AntMaze 0.468 ± 0.146 vs 0.601 ± 0.048; Adroit Pen 0.427 ± 0.025 vs 0.670 ± 0.051.
+- Curves in Figure 7 (Soft Q-BC against Constant BC, BC teachers): PegInsertion 0.525 ± 0.067 vs 0.549 ± 0.016 (4 seeds); AntMaze 0.468 ± 0.146 vs 0.601 ± 0.048; Adroit Pen 0.427 ± 0.025 vs 0.670 ± 0.051.
 
 ### 7.6 Monte-Carlo oracle (StackCube, 48.8% BC teacher, Soft Q-BC)
 Design:
@@ -207,8 +209,8 @@ Measured results (mean over the 2 seeds):
 - At 0.5M and 1M the teacher's action is truly better in 58% and 57% of decisive states, yet the critic gives a strongly negative mean $\Delta Q$ and the hard gate would reject about 80% of teacher actions. Precision of the hard gate is 0.65 and 0.64, barely above the base rates 0.58 and 0.57; recall is 0.22–0.26.
 - $\Delta Q$ correlates strongly and negatively with the action distance $d = \lVert a^T - \mu_\pi(s) \rVert_2$: Spearman $\rho$ between −0.42 and −0.80 across checkpoints.
 - Pre-registered threshold for "the critic discriminates" (AUROC ≥ 0.65 and partial correlation ≥ 0.15) is not met at any checkpoint.
-- In the 4-seed training runs for this teacher (Figure 5, left and middle panels): at 0.5M steps the student's success rate is 35.4%, still below the teacher's 48.8%, but the mean soft weight has already fallen to 0.18. The hard acceptance rate $\Pr[\Delta Q > 0]$ drops from about 0.4 to about 0.1–0.15 within the first 0.25M steps and stays there.
-- Figure 5, right panel (seed 0 at 0.5M, student success 36.7%): of 512 probe states, 417 have $\Delta Q \le 0$ (rejected) and 95 have $\Delta Q > 0$ (accepted); AUROC 0.524.
+- In the 4-seed training runs for this teacher (Figure 8, top and lower left panels): at 0.5M steps the student's success rate is 35.4%, still below the teacher's 48.8%, but the mean soft weight has already fallen to 0.18. The hard acceptance rate $\Pr[\Delta Q > 0]$ drops from about 0.4 to about 0.1–0.15 within the first 0.25M steps and stays there.
+- Figure 8, lower right panel (seed 0 at 0.5M, student success 36.7%): of 512 probe states, 417 have $\Delta Q \le 0$ (rejected) and 95 have $\Delta Q > 0$ (accepted); AUROC 0.524.
 - Final performance for this teacher (4 seeds): Soft Q-BC AUC 0.734, last-5 0.935; Constant BC with $w = 0.5$ AUC 0.779, last-5 0.931.
 - Conclusion supported: $\Delta Q$ mostly measures how far the teacher's action is from the student's, with a systematic negative bias, and carries little information about which action is better in a given state. Teacher actions are never executed in Soft Q-BC, so they are out of distribution for the critic. That this is the cause of the bias is a hypothesis we did not test.
 
@@ -221,7 +223,7 @@ Measured results (mean over the 2 seeds):
 | 12% (75 demos) | 0.695 ± 0.030 | 0.666 ± 0.032 | 0.672 ± 0.023 |
 | 48.8% (200 demos) | 0.730 ± 0.030 | 0.745 ± 0.038 | 0.752 ± 0.049 |
 
-- All differences are below our pre-registered threshold of 0.03 or not consistent across seeds: the three are tied. Pairing weights with states does not matter.
+- All differences are below our pre-registered threshold of 0.03 or not consistent across seeds: the three are tied. This is limited evidence for a benefit of state-dependent pairing on StackCube. With PegInsertion BC teachers, soft versus shuffled gave 0.558 vs 0.525 and 0.574 vs 0.605 (three seeds).
 - $\lambda$ sweep, AUC for $\lambda \in \{0.1, 0.3, 1, 3, 10\}$:
   - 12% teacher, Soft Q-BC: 0.326, 0.228, 0.695, 0.643, 0.686. Constant BC: 0.094, 0.513, 0.672, 0.663, 0.721.
   - 48.8% teacher, Soft Q-BC: 0.357, 0.707, 0.730, 0.763, 0.817. Constant BC: 0.456, 0.579, 0.752, 0.827, 0.832.
@@ -246,15 +248,15 @@ Measured results (mean over the 2 seeds):
 
 - With Q-normalisation and $\lambda = 10$, Constant BC stays stuck near the teacher's level (final Q is −3.07), while Soft Q-BC still learns (last-5 0.930). The paired advantage of Soft Q-BC is +0.363 AUC, in 3 of 3 seeds.
 - Reading: the useful thing the soft weight does is lower the BC weight as the student improves. Without Q-normalisation the growth of Q already does this for Constant BC, which is why the two tie in Table 4. When that effect is removed, the soft weight provides it.
-- Figure 6: left panel shows the BC share of the actor loss over training at $\lambda = 10$; right panel shows AUC against $\lambda$ for the four variants.
+- Figure 9: left panel shows the BC share of the actor loss over training at $\lambda = 10$; right panel shows AUC against $\lambda$ for the four variants.
 
 ### 7.9 Soft IBRL: failure analysis
-- Average AUC 0.195. It matches the other methods only on PegInsertion with the RL teacher (0.633 ± 0.018). All three seeds score 0 on StackCube with the BC teacher and on AntMaze with the RL teacher.
+- Average AUC 0.195. It matches the other methods only on PegInsertion with the RL teacher (0.633 ± 0.022). All three seeds score 0 on StackCube with the BC teacher and on AntMaze with the RL teacher.
 - Per-seed AUC shows an all-or-nothing pattern: StackCube RL teacher 0.312, 0.000, 0.565; PegInsertion BC teacher 0.000, 0.000, 0.296.
 - Measured: in failed runs the fraction of steps executed by the teacher stays at 0.37–0.48 for the whole run. In runs that learn, it falls to 0.13–0.35 after the first successes.
 - Explanation supported by these measurements: before any reward is seen, $\Delta Q \approx 0$, so the rule executes the teacher with probability about 0.5 at every step. Interleaving teacher and student actions step by step breaks the weak teacher's action sequences, the mixture succeeds less often than the teacher alone, and the student never sees a reward.
 - Supporting observation from a separate pilot: replacing 25% of the steps of a 57% BC teacher with random actions reduced its success to 0%.
-- AntMaze, single-seed diagnostic at $T = 0.3$ (appendix): with the RL teacher, the student alone scores AUC 0.000 while student and teacher deployed together under the same Q-rule score 0.368. With the BC teacher: 0.060 alone against 0.560 together. The student learns a policy that relies on the teacher being present.
+- AntMaze, single-seed diagnostic at $T = 0.3$ (appendix): with the RL teacher, the student alone scores AUC 0.000 while student and teacher deployed together under the same Q-rule score 0.368. With the BC teacher: 0.060 alone against 0.560 together. These single-seed checks suggest dependence on teacher availability.
 - Temperature check, single seed on StackCube (appendix): raising $T$ from 0.3 to 10 improves AUC from 0.000 to 0.192 (BC teacher) and from 0.088 to 0.456 (RL teacher), still below Constant BC and Soft Q-BC.
 - Context to state clearly: the original IBRL preloads demonstrations into the replay buffer and evaluates with the teacher in the loop. Our setting has no demonstrations and evaluates the student alone, so these results do not contradict the original paper.
 
@@ -282,7 +284,7 @@ Measured results (mean over the 2 seeds):
 - Three tasks (plus one in the appendix), all with low-dimensional state observations.
 - Teacher success rates only between 12% and 27% in the main table. Results with strong teachers were not obtained.
 - Soft IBRL was run at $T = 0.2$ and Soft Q-BC at $T = 0.3$. No method was tuned per task. Every method used the same number of environment steps per task, the same evaluation schedule, and the same teacher checkpoint.
-- The Monte-Carlo oracle, shuffling control, and Q-normalisation experiments were run on StackCube only.
+- The Monte Carlo and Q-normalisation experiments were run on StackCube only. Weight shuffling was also tested on PegInsertion.
 - Constant BC still needs a suitable weight; it failed with the 6.6% teacher at small weights.
 - Runs were spread over different GPUs; GPU physics simulation is not bit-identical across hardware. Teacher success rates were re-checked on each machine and agreed within sampling error.
 - The student is evaluated alone. Methods designed to deploy the teacher at test time are at a disadvantage under this protocol.
@@ -299,16 +301,18 @@ All files are in `figures/`. Use these exact file names.
 |---|---|---|
 | 2 | `fig_sigmoid.png` | Soft weight $\sigma(\Delta Q / T)$ at $T = 0.3$ |
 | 3 | `fig_soft_vs_hard.png` | Soft vs hard Q-filter learning curves on StackCube, teachers 6.6% and 48.8%, 4 seeds, mean ± SD |
-| 4 | `fig_softqbc_vs_constbc_curves.png` | Soft Q-BC vs Constant BC learning curves on PegInsertion, AntMaze, Adroit Pen (BC teachers) |
-| 5a | `fig_n200_curves.png` | StackCube, 48.8% teacher: Soft Q-BC vs Constant BC ($w = 0.5$) learning curves |
-| 5b | `fig_n200_accept_rate.png` | Same runs: hard acceptance rate $\Pr[\Delta Q > 0]$ over training |
-| 5c | `fig_mc_oracle_scatter.png` | Critic $\Delta Q$ against true $\Delta\mathrm{MC}$ at 0.5M steps, 512 states |
-| 6 | `fig_qscale_mechanism.png` | BC share of the actor loss over training; AUC against $\lambda$ with and without Q-normalisation |
-| Appendix | `fig_main_bars.png`, `fig_lambda_sweep.png`, `fig_qnorm_full.png`, `fig_ibrl_curves.png`, `fig_exp6_overview.png`, `fig_mc_oracle_summary.png`, `fig_stackcube_curves.png`, `fig_curves_01_stackcube_rl.png` … `fig_curves_07_adroit_pen_bc.png` | Supporting figures |
+| 4 | `fig_early_weight.pdf` | Three-seed curves and four-seed Soft Q-BC checkpoints on StackCube |
+| 5 | `fig_benchmark_curves.pdf` | Three-seed learning curves for all six settings |
+| 6 | `fig_source_auc.pdf` | AUC by teacher source from Table 4 |
+| 7 | `fig_softqbc_vs_constbc_curves.png` | Soft Q-BC vs Constant BC learning curves on PegInsertion, AntMaze, Adroit Pen (BC teachers) |
+| 8a | `fig_n200_curves.png` | StackCube, 48.8% teacher: Soft Q-BC vs Constant BC ($w = 0.5$) learning curves |
+| 8b | `fig_n200_accept_rate.png` | Same runs: hard acceptance rate $\Pr[\Delta Q > 0]$ over training |
+| 8c | `fig_mc_oracle_scatter.png` | Critic $\Delta Q$ against true $\Delta\mathrm{MC}$ at 0.5M steps, 512 states |
+| 9 | `fig_qscale_mechanism.png` | BC share of the actor loss over training; AUC against $\lambda$ with and without Q-normalisation |
+| 10 | `fig_lambda_sweep.png` | BC coefficient sweep |
+| 11 | `fig_pen.pdf` | Adroit Pen learning curves |
 
-Figure 1 is the overview figure, drawn by the team. Some figures contain our internal labels (for example "soft LQBC", "RL + const BC", "n200"). In each caption, map those labels to the paper's method names.
-
-Figure 5 is three panels side by side with `subcaption`.
+Figure 1 is still a placeholder. Figure 4 uses an additional set of three runs with constant w = 0.33. At 0.5M their Soft Q-BC means were 39.1% success and 0.183 weight. The teacher re-evaluation gave 44.1%. The diamonds are the original four-seed observations in §7.6.
 
 ## 9. References you may cite
 

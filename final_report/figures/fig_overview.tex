@@ -1,0 +1,87 @@
+% Source of fig_overview.pdf (Figure 1). Build: pdflatex fig_overview.tex (or tectonic).
+\documentclass[border=1pt]{standalone}
+\usepackage{times}
+\usepackage[T1]{fontenc}
+\usepackage{amsmath}
+\usepackage{tikz}
+\usetikzlibrary{arrows.meta,calc}
+\definecolor{tfill}{HTML}{D6E4F0}\definecolor{tmid}{HTML}{4F93C8}\definecolor{tink}{HTML}{1B5A8F}
+\definecolor{sfill}{HTML}{FDE5C8}\definecolor{smid}{HTML}{F2A654}\definecolor{sink}{HTML}{99590A}
+\definecolor{efill}{HTML}{FBDDE3}\definecolor{eink}{HTML}{A3243F}
+\definecolor{ink}{HTML}{1A1A1A}\definecolor{rule}{HTML}{8A9097}
+\newcommand{\aT}{{\color{tink}a^{T}}}
+\newcommand{\aS}{{\color{sink}a}}
+\begin{document}
+\begin{tikzpicture}[x=1cm,y=1cm,font=\scriptsize,text=ink,
+  box/.style={rounded corners=1.5pt,align=center,inner sep=2pt,line width=0pt},
+  arr/.style={-{Latex[length=1.5mm,width=1.2mm]},line width=.55pt,draw=ink},
+  head/.style={font=\footnotesize\bfseries,anchor=base},
+  sub/.style={font=\scriptsize\itshape,anchor=base},
+  sq/.style={rounded corners=.6pt,minimum size=2.25mm,inner sep=0pt}]
+% ---------------------------------------------------------------- setting
+\node[head] at (1.88,4.38) {Setting};
+\node[sub]  at (1.88,4.05) {no demonstrations};
+\node[box,fill=tfill,text=tink,minimum width=1.55cm,minimum height=.86cm] (T) at (1.0,2.88) {\textbf{Teacher} $\pi^{T}$\\[-1pt]weak, frozen};
+\node[box,fill=sfill,text=sink,minimum width=1.55cm,minimum height=.86cm] (S) at (2.83,2.88) {\textbf{Student} $\pi$\\[-1pt]SAC, critic $Q$};
+\node[box,draw=ink,line width=.55pt,minimum width=2.65cm,minimum height=.46cm] (U) at (1.915,1.62) {one of four rules};
+\node[box,fill=efill,text=eink,minimum width=2.7cm,minimum height=.72cm] (E) at (1.915,.56) {\textbf{Environment}\\[-1pt]sparse reward $r\in\{0,1\}$};
+\draw[arr] (T.south) -- node[left,inner sep=2pt]{$\aT$} (T.south |- U.north);
+\draw[arr] (S.south) -- node[right,inner sep=2pt]{$\aS$} (S.south |- U.north);
+\draw[arr] (U) -- (E);
+\draw[arr] (E.west) -- ++(-.5,0) |- ($(T.north)+(0,.22)$) -- (T.north);
+\draw[arr] ($(T.north)+(0,.22)$) -| (S.north);
+\node[anchor=south,inner sep=1.5pt] at ($(T.north)!.5!(S.north)+(0,.22)$) {state $s$};
+\draw[rule,line width=.5pt] (3.8,.05) -- (3.8,4.6);
+% ---------------------------------------------------------------- soft Q-filter
+\begin{scope}[shift={(4.2,0)}]
+\node[head] at (1.2,4.38) {Soft Q-filter};
+\node[sub]  at (1.2,4.05) {how much to trust $\aT$};
+\node at (1.2,3.52) {$\Delta Q\!=\!Q(s,\aT)\!-\!Q(s,\aS)$};
+\draw[line width=.5pt,-{Latex[length=1.2mm,width=1mm]}] (.18,1.2) -- (2.42,1.2);
+\draw[line width=.5pt] (.18,1.2) -- (.18,2.98);
+\draw[rule,line width=.4pt,densely dotted] (.18,2.0) -- (1.25,2.0) -- (1.25,1.2);
+\draw[rule,line width=.9pt,dash pattern=on 2pt off 1.3pt] (.18,1.215) -- (1.25,1.215) -- (1.25,2.8) -- (2.3,2.8);
+\draw[tink,line width=1.1pt,domain=.2:2.3,samples=60,smooth] plot (\x,{1.2+1.6/(1+exp(-(\x-1.25)*5.2))});
+\node[anchor=east,inner sep=1.5pt,font=\tiny] at (.18,2.8) {1};
+\node[anchor=east,inner sep=1.5pt,font=\tiny] at (.18,2.0) {.5};
+\node[anchor=east,inner sep=1.5pt,font=\tiny] at (.18,1.2) {0};
+\node[anchor=north,inner sep=2pt,font=\tiny] at (1.25,1.2) {0};
+\node[anchor=north,inner sep=2pt] at (2.2,1.2) {$\Delta Q$};
+\node[rule!80!black,anchor=south east,inner sep=1pt] at (1.2,2.45) {hard};
+\node[tink,anchor=west,inner sep=1pt] at (1.62,2.15) {soft};
+\node at (1.2,.5) {${\color{tink}\sigma(\Delta Q/T)}$ or $\mathbf{1}[\Delta Q\!>\!0]$};
+\end{scope}
+\draw[rule,line width=.5pt] (7.0,.05) -- (7.0,4.6);
+% ---------------------------------------------------------------- 2 x 2
+\begin{scope}[shift={(7.12,0)}]
+\node[head] at (2.02,4.38) {Teacher acts};
+\node[sub]  at (2.02,4.05) {steps of one episode};
+\node[head] at (5.28,4.38) {Teacher labels};
+\node[sub]  at (5.28,4.05) {BC term $w\,\lVert \mu_\pi(s)-\aT\rVert^2$};
+\node[rotate=90] at (.17,3.12) {Q-filter};
+\node[rotate=90] at (.17,1.45) {no Q-filter};
+\foreach \cx/\cy in {2.02/3.12,5.28/3.12,2.02/1.45,5.28/1.45}
+  \draw[rule!70,rounded corners=2pt,line width=.45pt] (\cx-1.55,\cy-.76) rectangle (\cx+1.55,\cy+.76);
+\node[font=\scriptsize\bfseries] at (2.02,3.65) {Soft IBRL};
+\node[font=\scriptsize\bfseries] at (5.28,3.65) {Soft Q-BC};
+\node[font=\scriptsize\bfseries] at (2.02,1.98) {JSRL};
+\node[font=\scriptsize\bfseries] at (5.28,1.98) {Constant BC};
+% executed actions
+\foreach \c [count=\i from 0] in {t,s,s,t,s,t,t,s,t,s} \node[sq,fill=\c mid] at (.805+.27*\i,3.13) {};
+\foreach \c [count=\i from 0] in {t,t,t,t,s,s,s,s,s,s} \node[sq,fill=\c mid] at (.805+.27*\i,1.46) {};
+\foreach \i in {0,...,9} {\node[sq,fill=smid] at (4.065+.27*\i,3.0) {}; \node[sq,fill=smid] at (4.065+.27*\i,1.33) {};}
+% labels: dot area shows the BC weight
+\foreach \r [count=\i from 0] in {.075,.05,.095,.035,.06,.085,.04,.1,.055,.03} \fill[tmid] (4.065+.27*\i,3.31) circle (\r);
+\foreach \i in {0,...,9} \fill[tmid] (4.065+.27*\i,1.64) circle (.066);
+\node at (2.02,2.62) {teacher with prob.\ $\sigma(\Delta Q/T)$};
+\node at (5.28,2.62) {$w=\sigma(\Delta Q/T)$};
+\node at (2.02,.95) {teacher first, then student};
+\node at (5.28,.95) {$w$ fixed};
+\draw[line width=.4pt] (.69,1.24) -- (.69,1.2) -- (1.73,1.2) -- (1.73,1.24);
+% key
+\node[sq,fill=tmid] at (.55,.24) {}; \node[anchor=west,inner sep=3pt] at (.62,.24) {teacher executed};
+\node[sq,fill=smid] at (2.72,.24) {}; \node[anchor=west,inner sep=3pt] at (2.79,.24) {student executed};
+\fill[tmid] (4.95,.24) circle (.075); \node[anchor=west,inner sep=3pt] at (5.0,.24) {label (size: $w$)};
+\end{scope}
+\end{tikzpicture}
+\end{document}

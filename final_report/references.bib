@@ -1,5 +1,7 @@
-% Check every entry against the publisher page or Google Scholar before submitting.
-% Entries with "and others" need the full author list.
+% Fields follow the course rule: title, author, booktitle (or journal), year only.
+% Published versions are cited where they exist; the remaining arXiv entries have no conference version that we know of.
+% Author lists were written from memory and two web checks (SPReD, ManiSkill3): confirm each entry on the
+% conference page before submitting. Do not paste BibTeX from arXiv or GitHub.
 
 @inproceedings{haarnoja2018soft,
   title     = {Soft Actor-Critic: Off-Policy Maximum Entropy Deep Reinforcement Learning with a Stochastic Actor},
@@ -38,7 +40,7 @@
 
 @inproceedings{uchendu2023jump,
   title     = {Jump-Start Reinforcement Learning},
-  author    = {Uchendu, Ikechukwu and others},
+  author    = {Uchendu, Ikechukwu and Xiao, Ted and Lu, Yao and Zhu, Banghua and Yan, Mengyuan and Simon, Jos{\'e}phine and Bennice, Matthew and Fu, Chuyuan and Ma, Cong and Jiao, Jiantao and Levine, Sergey and Hausman, Karol},
   booktitle = {International Conference on Machine Learning},
   year      = {2023}
 }
@@ -57,30 +59,30 @@
   year      = {2023}
 }
 
-@article{zhu2025spred,
-  title   = {Uncertainty-Based Smooth Policy Regularisation for Reinforcement Learning with Few Demonstrations},
-  author  = {Zhu, Yujie and Hepburn, Charles A. and Thorpe, Matthew and Montana, Giovanni},
-  journal = {arXiv preprint arXiv:2509.15981},
-  year    = {2025}
+@inproceedings{zhu2025spred,
+  title     = {Uncertainty-Based Smooth Policy Regularisation for Reinforcement Learning with Few Demonstrations},
+  author    = {Zhu, Yujie and Hepburn, Charles A. and Thorpe, Matthew and Montana, Giovanni},
+  booktitle = {Advances in Neural Information Processing Systems},
+  year      = {2025}
 }
 
 @article{vecerik2017leveraging,
   title   = {Leveraging Demonstrations for Deep Reinforcement Learning on Robotics Problems with Sparse Rewards},
-  author  = {Vecerik, Mel and others},
+  author  = {Vecerik, Mel and Hester, Todd and Scholz, Jonathan and Wang, Fumin and Pietquin, Olivier and Piot, Bilal and Heess, Nicolas and Roth{\"o}rl, Thomas and Lampe, Thomas and Riedmiller, Martin},
   journal = {arXiv preprint arXiv:1707.08817},
   year    = {2017}
 }
 
 @inproceedings{rajeswaran2018learning,
   title     = {Learning Complex Dexterous Manipulation with Deep Reinforcement Learning and Demonstrations},
-  author    = {Rajeswaran, Aravind and others},
+  author    = {Rajeswaran, Aravind and Kumar, Vikash and Gupta, Abhishek and Vezzani, Giulia and Schulman, John and Todorov, Emanuel and Levine, Sergey},
   booktitle = {Robotics: Science and Systems},
   year      = {2018}
 }
 
 @inproceedings{hester2018deep,
   title     = {Deep {Q}-learning from Demonstrations},
-  author    = {Hester, Todd and others},
+  author    = {Hester, Todd and Vecerik, Matej and Pietquin, Olivier and Lanctot, Marc and Schaul, Tom and Piot, Bilal and Horgan, Dan and Quan, John and Sendonaris, Andrew and Osband, Ian and Dulac-Arnold, Gabriel and Agapiou, John and Leibo, Joel Z. and Gruslys, Audrunas},
   booktitle = {AAAI Conference on Artificial Intelligence},
   year      = {2018}
 }
@@ -101,16 +103,18 @@
 
 @article{schmitt2018kickstarting,
   title   = {Kickstarting Deep Reinforcement Learning},
-  author  = {Schmitt, Simon and others},
+  author  = {Schmitt, Simon and Hudson, Jonathan J. and Zidek, Augustin and Osindero, Simon and Doersch, Carl and Czarnecki, Wojciech M. and Leibo, Joel Z. and Kuttler, Heinrich and Zisserman, Andrew and Simonyan, Karen and Eslami, S. M. Ali},
   journal = {arXiv preprint arXiv:1803.03835},
   year    = {2018}
 }
 
-@article{tao2024maniskill3,
-  title   = {{ManiSkill3}: {GPU} Parallelized Robotics Simulation and Rendering for Generalizable Embodied {AI}},
-  author  = {Tao, Stone and others},
-  journal = {arXiv preprint arXiv:2410.00425},
-  year    = {2024}
+% RSS 2025 version (its title differs from the arXiv title). Confirm the author list on the RSS proceedings page.
+@inproceedings{tao2024maniskill3,
+  title     = {Demonstrating {GPU} Parallelized Robot Simulation and Rendering for Generalizable Embodied {AI} with {ManiSkill3}},
+  author    = {Tao, Stone and Xiang, Fanbo and Shukla, Arth and Qin, Yuzhe and Hinrichsen, Xander and Yuan, Xiaodi and Bao, Chen and Lin, Xinsong and Liu, Yulin and Chan, Tse-kai and Gao, Yuan and Li, Xuanlin and Mu, Tongzhou and Xiao, Nan and Gurha, Arnav and Rajesh, Viswesh Nagaswamy and Choi, Yong Woo and Chen, Yen-Ru and Huang, Zhiao and Calandra, Roberto and Chen, Rui and Luo, Shan and Su, Hao},
+  booktitle = {Robotics: Science and Systems},
+  year      = {2025}
+}
 }
 
 @article{fu2020d4rl,

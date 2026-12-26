@@ -1,10 +1,12 @@
-# Prompt for ChatGPT: write the final report from the outline
+# Prompt for ChatGPT: review and revise our draft
 
-Paste everything below the line into ChatGPT, and attach `main.tex` and `references.bib` from this folder. Replace the author placeholder in the LaTeX preamble yourself.
+The course rule is that an LLM must not write the first draft. Write each section yourselves from the guidance comments in `main.tex` and the fact sheet below, then use this prompt to check and polish it.
+
+Paste everything below the line into ChatGPT, then paste the section(s) of your draft you want reviewed.
 
 ---
 
-You are helping a four-person student team write the final report of a reinforcement-learning course project. The experiments are finished. Your job is to write the full text of the paper in LaTeX, following the outline and using only the facts given in this message.
+You are helping a four-person student team revise the final report of a reinforcement-learning course project. The team has written the draft themselves. Your job is to check it against the facts in this message and improve its wording. You do not write new content.
 
 ## 1. What the paper is
 
@@ -13,81 +15,53 @@ The paper is an empirical investigation, not a new-method paper. It asks how an 
 - Q1: Can a soft Q-filter screen good teacher actions? Answer: no. A constant-weight BC term is good enough.
 - Q2: Should the teacher act in the environment? Answer: no. Adding a BC term is good enough.
 
-Readers are the course instructor and teaching assistants. They know RL well (SAC, TD3, behaviour cloning) but have not seen our experiments and do not know our internal run names. Write for a reader who is seeing this work for the first time.
+Its contribution is empirical insight: existing ways to use a teacher are re-implemented on one backbone and compared fairly, and further experiments explain why they work or fail. What is new is the setting (a black-box weak teacher and zero demonstrations) and the finding, from a Monte-Carlo oracle, that the Q-filter does not screen actions per state.
 
-## 2. Rules you must follow
+Readers are the course instructor and teaching assistants. The report is graded on novelty, relevance, significance, coherence, presentation, technical contribution, soundness, and clarity. Clarity means a reader who is not an expert in this sub-area can follow it.
 
-1. Use only the numbers in the fact sheet (Section 7). Never invent, round differently, or extrapolate a number. If a sentence needs a number that is not in the fact sheet, write `\todo{...}` describing what is missing.
-2. Cite only works in the reference list (Section 9). Do not add other citations. If a bibliographic field is uncertain, put `% TODO verify` next to it in the BibTeX.
-3. Keep each claim as strong as the evidence and no stronger. Section 7 marks which statements are measured results and which are hypotheses. Write hypotheses as hypotheses ("one possible explanation is", "we did not test this").
-4. State the exceptions to the two headline answers wherever the answers appear in the body: JSRL is the best method on the two manipulation tasks with a BC teacher, and constant BC fails with a very weak teacher and a small weight. The abstract may give the headline answers with the words "on average".
-5. Report results as mean ± sample standard deviation over seeds, and give the number of seeds.
-6. Use the method names in Section 5. Do not use our internal code names (`soft_lqbc`, `lqbc`, `const_bc`, `exp6`, `n75`, and so on) anywhere in the paper.
-7. Write plain academic English. Define every term and symbol at first use. No marketing words ("novel", "remarkable", "significantly" without a test). We ran no significance tests, so do not use the word "significant" in the statistical sense.
-8. The paper must be understandable without the appendix.
+## 2. What to do with each section I paste
 
-## 3. Format: NeurIPS 2026
+Return four things, in this order:
 
-Follow "Formatting Instructions For NeurIPS 2026".
+1. **Fact check.** List every number, method setting, or claim in the draft that disagrees with the fact sheet (Section 7), or that is not in the fact sheet at all. Quote the sentence and give the correct value. Do not fix silently.
+2. **Overclaims.** List sentences that claim more than the evidence supports. Section 7 marks which statements are measured results and which are hypotheses.
+3. **Revised text.** The section in LaTeX with grammar, word choice, and flow improved. Keep the authors' structure, arguments, and sentences where they are already clear. Change as little as needed.
+4. **Open points.** Terms used before they are defined, results reported without interpretation, captions that cannot be read on their own, and places where the logic from motivation to method to result breaks.
 
-- Style file `neurips_2026.sty`, unchanged. Do not alter margins, fonts, or spacing, and do not use `\vspace` tricks to save room.
-- At most 9 pages of main text, including all figures and tables. References, acknowledgments, and appendices do not count.
+## 3. Rules you must follow
+
+1. Never add a number, result, or citation that is not in this message. If something is missing, say so in "Open points".
+2. Do not introduce new terms. Use the method names in Section 5 and the wording the authors already use. Flag any internal code name left in the draft (`soft_lqbc`, `lqbc`, `const_bc`, `exp6`, `n75`, and so on).
+3. Keep each claim as strong as the evidence and no stronger. The two headline answers hold on average and have exceptions: JSRL is the best method on the two manipulation tasks with a BC teacher, and constant BC fails with a very weak teacher and a small weight. Flag any place in the body where an answer appears without its exception.
+4. We ran no significance tests. Flag the word "significant" used in the statistical sense.
+5. Write plain academic English. Remove filler, hype words ("novel", "remarkable"), and sentences that restate the previous one.
+6. Cite only works in the reference list (Section 9), using `\citet{}` in running text and `\citep{}` in parentheses.
+7. The paper must be understandable without the appendix. Flag any main-text argument that depends on appendix material.
+
+## 4. Format: NeurIPS 2026
+
+- Style file `neurips_2026.sty` with the `preprint` option, unchanged margins and fonts. No checklist.
+- At most 9 pages of main text including figures and tables. References and appendix do not count.
 - Abstract: one paragraph.
-- Headings: sentence case (capitalise only the first word and proper nouns). Use `\section`, `\subsection`, and `\paragraph`.
-- Citations: `natbib`, with `\citet{}` in running text and `\citep{}` in parentheses.
-- Figures: caption below the figure. Width as a multiple of `\linewidth`.
-- Tables: caption above the table. Use `booktabs` (`\toprule`, `\midrule`, `\bottomrule`). No vertical rules.
-- Captions say what the figure or table shows and give its take-away. Captions are sentence case.
-- Math: `equation` or `align` environments. Never `$$ ... $$`.
-- References: unnumbered section after the main text. Appendix after the references, in the same file.
+- Headings in sentence case.
+- Figure captions below the figure, table captions above the table, `booktabs` rules, no vertical rules.
+- Display math in `equation` or `align`, never `$$ ... $$`.
+- Main table reports the mean and the 95% confidence interval over seeds. Other tables report mean ± sample standard deviation with the number of seeds.
 
-Use this preamble:
-
-```latex
-\documentclass{article}
-\usepackage[preprint]{neurips_2026}
-\usepackage[utf8]{inputenc}
-\usepackage[T1]{fontenc}
-\usepackage{hyperref}
-\usepackage{url}
-\usepackage{booktabs}
-\usepackage{amsfonts}
-\usepackage{amsmath}
-\usepackage{nicefrac}
-\usepackage{microtype}
-\usepackage{xcolor}
-\usepackage{graphicx}
-\usepackage{subcaption}
-\newcommand{\todo}[1]{\textcolor{red}{[TODO: #1]}}
-
-\title{An Investigation of Leveraging Weak Teacher Policies in Sparse-Reward Reinforcement Learning}
-\author{[AUTHOR NAMES AND AFFILIATION: filled in by the team]}
-```
-
-Length budget for the main text, in words (figures and tables take about 3 of the 9 pages):
+Target lengths for the main text, in words:
 
 | Section | Words |
 |---|---|
 | Abstract | 180 |
 | 1 Introduction | 600 |
 | 2 Related work | 350 |
-| 3 Problem setting and methods | 700 |
-| 4 Experimental setup | 400 |
-| 5 Results | 1500 |
-| 6 Discussion and limitations | 350 |
-| 7 Conclusion | 150 |
+| 3 Problem formulation | 200 |
+| 4 Preliminaries | 150 |
+| 5 Methods | 450 |
+| 6 Experimental results | 1800 |
+| 7 Discussion and conclusion | 350 |
 
-## 4. How to deliver
-
-Send the paper in three messages and wait for me to say "continue" between them:
-
-1. Preamble, title, abstract, Sections 1–3.
-2. Sections 4–5, with all main-text tables and figures.
-3. Sections 6–7, the appendix, and `references.bib`.
-
-If I attach or paste a `main.tex` skeleton, fill it in: keep its preamble, section order, labels, tables, figures, and captions as they are, replace every `\todo{...}` with text, and delete the `%` guidance comments once the text is written. If I also attach `references.bib`, use its keys and do not rewrite it.
-
-Give each part as one LaTeX code block. After each block, list any `\todo` items you left and any place where you were unsure how to phrase a claim. Do not ask me questions before starting.
+If a section I paste is well over its target, say which sentences could go.
 
 ## 5. Names and notation
 
@@ -104,67 +78,24 @@ Symbols: state $s$, student policy $\pi$ with mean action $\mu_\pi(s)$, frozen t
 
 "Teacher success rate" always means the teacher acting alone, evaluated without the student.
 
-## 6. Outline
+## 6. Outline of the paper
 
-### Abstract
-One paragraph: the setting (sparse reward, weak frozen teacher, no demonstrations, SAC alone scores 0); the 2×2 design; the two questions; the two answers with the average AUCs (0.647, 0.627, 0.511, 0.195, 0.000); one sentence on why the soft Q-filter helps over the hard one without screening actions per state.
+Use this to check that each section does its job.
 
-### 1 Introduction
-- Paragraph 1: sparse-reward exploration is hard. On StackCube, SAC reaches 0% success after 3M steps.
-- Paragraph 2: often an imperfect policy is available (a BC policy from a few demonstrations, or a partly trained RL policy) but not the data behind it. We study this setting: a black-box, frozen, weak teacher (12–27% success) that can be queried online, and a student that starts with an empty replay buffer.
-- Paragraph 3: two families of approaches. (i) Use teacher actions as labels in a BC term, optionally weighted by a Q-filter \citep{nair2018overcoming}. (ii) Let the teacher act in the environment, as in IBRL \citep{hu2024imitation} and JSRL \citep{uchendu2023jump}. Crossing "teacher acts vs. BC term" with "with vs. without soft Q-filter" gives the 2×2 design. Refer to Table 1.
-- Paragraph 4: the two research questions.
-- Paragraph 5: contributions as a short list.
-  1. A controlled comparison of the four methods on one SAC backbone with zero demonstrations, across three tasks and two teacher sources (six settings).
-  2. The soft Q-filter clearly beats the hard Q-filter, but a Monte-Carlo oracle, a weight-shuffling control, and a Q-normalisation experiment show that the gain does not come from per-state screening. It comes from the BC weight falling as the Q-values grow.
-  3. On average, BC-term methods (0.647 and 0.627 AUC) beat teacher-execution methods (0.511 and 0.195), and we describe how each teacher-execution method fails.
-  4. The teacher source changes the ranking: replacing a BC teacher with an RL teacher of similar success rate helps BC-term methods and hurts JSRL.
-- Table 1: the 2×2 design (rows: with / without soft Q-filter; columns: teacher acts / BC term; cells: Soft IBRL, Soft Q-BC, JSRL, Constant BC).
-
-### 2 Related work
-Four short paragraphs with `\paragraph{}` headings:
-- RL with a BC regulariser: DDPGfD, DAPG, DQfD, TD3+BC, and the Q-filter of Nair et al.
-- Letting a prior policy act: IBRL, JSRL.
-- Teacher-guided RL and distillation: TGRL, Kickstarting, DAgger.
-- Online RL with offline data: RLPD, AWAC, SPReD. State how our setting differs: no demonstrations are available to the student, only a queryable teacher.
-
-### 3 Problem setting and methods
-- 3.1 Setting. MDP with sparse reward $r \in \{0, 1\}$. The teacher is frozen and deterministic; the student may query $a^T = \pi^T(s)$ at any state it visits. No demonstrations are preloaded. All methods share the SAC backbone with actor loss $\mathcal{L}_{\mathrm{RL}} = \mathbb{E}\,[\alpha \log \pi(a \mid s) - \min_i Q_i(s, a)]$.
-- 3.2 Constant BC. $\mathcal{L} = \mathcal{L}_{\mathrm{RL}} + \lambda\, w\, \lVert \mu_\pi(s) - a^T \rVert_2^2$ with constant $w$. Teacher labels are collected on the states the student visits and stored in a label buffer. The teacher never acts.
-- 3.3 Hard and soft Q-filter. Define $\Delta Q(s) = \min_i Q_i(s, a^T) - \min_i Q_i(s, \mu_\pi(s))$. Hard Q-filter: $w(s) = \mathbf{1}[\Delta Q(s) > 0]$. Soft Q-BC: $w(s) = \sigma(\Delta Q(s) / T)$. The weight is computed without gradient. Explain the intended behaviour: imitate where the critic says the teacher's action is better. Explain the sigmoid: $w \approx 0.5$ when $|\Delta Q| \ll T$. Refer to Figure 2.
-- 3.4 Soft IBRL. At every environment step the teacher's action is executed with probability $\sigma(\Delta Q / T)$, otherwise the student's. The TD target applies the same soft rule at $s'$ to choose between the teacher's and the student's action for bootstrapping. No BC term. Note that we implemented it on our SAC backbone and evaluate the student alone.
-- 3.5 JSRL. The teacher executes the first $h$ steps of each episode and the student the rest. $h$ starts at $H$ and is reduced by $\lceil H/10 \rceil$ whenever the mean training return over the last 20 episodes is within a tolerance of 0.1 of the best so far. No BC term.
-- Figure 2: `figures/fig_sigmoid.png`, the weight $\sigma(\Delta Q/T)$ as a function of $\Delta Q$ at $T = 0.3$.
-
-### 4 Experimental setup
-- Tasks (Table 2), teachers (Table 3), shared backbone and hyperparameters (one paragraph; full table in Appendix A), evaluation protocol, metrics.
-- Metrics: AUC = mean of the evaluation success rate over all evaluation points of a run (rewards fast learning); last-5 = mean over the last five evaluations (final performance). Success is measured at the last step of the episode. The student is always evaluated alone with its deterministic mean action; the teacher is never used at evaluation.
-- Seeds and compute.
-
-### 5 Results
-- 5.1 Soft versus hard Q-filter. Figure 3 (`figures/fig_soft_vs_hard.png`). Facts in 7.4.
-- 5.2 Q1: can the soft Q-filter screen good actions?
-  - (a) Soft Q-BC against Constant BC across settings. Figure 4 (`figures/fig_softqbc_vs_constbc_curves.png`) and Table 4.
-  - (b) Monte-Carlo oracle. Figure 5 with three panels: `figures/fig_n200_curves.png`, `figures/fig_n200_accept_rate.png`, `figures/fig_mc_oracle_scatter.png`. Facts in 7.6.
-  - (c) Weight-shuffling control. Facts in 7.7.
-  - (d) What the soft weight does instead: Q-scale annealing. Figure 6 (`figures/fig_qscale_mechanism.png`). Facts in 7.8.
-  - End with a one-sentence answer to Q1.
-- 5.3 Q2: should the teacher act? Table 4 (main results). Then one paragraph on why Soft IBRL fails and one on where JSRL wins and where it collapses. Facts in 7.5, 7.9, 7.10. End with a one-sentence answer to Q2.
-- 5.4 Effect of the teacher source (BC versus RL). Facts in 7.11.
-
-### 6 Discussion and limitations
-- Why a falling BC weight is enough: early on, the BC term supplies the only learning signal; once sparse rewards are found, Q grows and the RL term takes over.
-- Practical recommendation: start with a constant-weight BC term; use the soft Q-filter when the loss scale makes a constant weight fragile; do not let a weak teacher act step by step.
-- Limitations: list in 7.12.
-
-### 7 Conclusion
-Restate the two answers with their exceptions, and one direction for future work (giving the critic data on teacher actions so that $\Delta Q$ becomes informative; this is a suggestion, not a result).
-
-### Appendix
-- A Hyperparameters (table from 7.1 and 7.2).
-- B Teacher training and verification (7.3).
-- C Additional results: Adroit Pen (7.5), the full $\lambda$ sweep (7.7) with `figures/fig_lambda_sweep.png`, the full Q-normalisation table (7.8) with `figures/fig_qnorm_full.png`, Soft IBRL learning curves `figures/fig_ibrl_curves.png` and diagnostics (7.9), the all-teacher soft-versus-hard figure `figures/fig_exp6_overview.png`, the oracle overview `figures/fig_mc_oracle_summary.png`, per-setting learning curves `figures/fig_curves_01_stackcube_rl.png` to `figures/fig_curves_07_adroit_pen_bc.png`, and the extra experiments in 7.13.
-- D Contribution statement: leave as `\todo{team fills in}`.
+- **Abstract.** A compressed introduction: setting, 2×2 design, the two questions, the two answers "on average" with the average AUCs (0.657, 0.623, 0.511, 0.195, 0.000), one sentence on why the soft Q-filter helps without screening actions per state.
+- **1 Introduction.** Why sparse-reward exploration is hard (SAC scores 0% on StackCube after 3M steps); the setting (black-box, frozen, weak teacher; no demonstrations); the two families of approaches and the 2×2 design (Table 1, Figure 1); the two research questions; contributions; headline results.
+- **2 Related work.** RL with a BC regulariser; letting a prior policy act; teacher-guided RL and distillation; online RL with offline data. Each paragraph states how our setting differs.
+- **3 Problem formulation.** The MDP (state space, action space, sparse reward, horizon), the objective (success rate of the student acting alone), the teacher (frozen, deterministic, queryable at visited states), and the constraints (no demonstrations, teacher unavailable at test time).
+- **4 Preliminaries.** SAC; the BC regulariser and the Q-filter of Nair et al.
+- **5 Methods.** Intuition for the 2×2, then Constant BC, hard and soft Q-filter (Soft Q-BC), Soft IBRL, JSRL. For each: the idea and why it could solve the exploration problem.
+- **6 Experimental results.**
+  - 6.1 Setup: tasks (Table 2), teachers (Table 3), backbone, evaluation, fairness of the comparison.
+  - 6.2 Soft versus hard Q-filter (Figure 3; facts in 7.4).
+  - 6.3 Q1: Soft Q-BC against Constant BC (Figure 4, Table 4); Monte-Carlo oracle (Figure 5; 7.6); weight-shuffling control (7.7); Q-scale annealing (Figure 6; 7.8); one-sentence answer.
+  - 6.4 Q2: main results (Table 4; 7.5); why Soft IBRL fails (7.9); where JSRL wins and fails (7.10); one-sentence answer.
+  - 6.5 Effect of the teacher source (7.11).
+- **7 Discussion and conclusion.** The two answers with their exceptions; why a falling BC weight is enough; a practical recommendation; the main limitations in two or three sentences; one direction for future work (a suggestion, not a result).
+- **Appendix.** Limitations (7.12), hyperparameters (7.1, 7.2), teacher training (7.3), additional results (7.13 and the full tables), contribution statement.
 
 ## 7. Fact sheet
 
@@ -175,7 +106,7 @@ Restate the two answers with their exceptions, and one direction for future work
 - Automatic entropy temperature, initial $\alpha = 0.05$, target entropy $= -\dim(\mathcal{A})$. The TD target has no entropy term.
 - The first 10,000 environment steps use uniformly random actions.
 - Reason for the log-std cap (measured in a pilot): with the usual cap of 2.0, entropy maximisation while $Q \approx 0$ pushed the policy standard deviation to 1.28 and training rollouts almost never reached the sparse reward.
-- Method settings: Constant BC $w = 0.33$, $\lambda = 1$; Soft Q-BC $T = 0.3$, $\lambda = 1$; Hard Q-filter $\lambda = 1$; Soft IBRL $T = 0.2$; JSRL as in Section 6 (3.5). $T = 0.3$ was chosen in a calibration run on StackCube with a 24% teacher (single seed: $T = 0.3$ gave AUC 0.701, $T = 0.8$ gave 0.714) and then fixed for all tasks.
+- Method settings: Constant BC $w = 0.33$, $\lambda = 1$; Soft Q-BC $T = 0.3$, $\lambda = 1$; Hard Q-filter $\lambda = 1$; Soft IBRL $T = 0.2$; JSRL: prefix reduced by $\lceil H/10 \rceil$ when the mean training return of the last 20 episodes is within 0.1 of the best so far. $T = 0.3$ was chosen in a calibration run on StackCube with a 24% teacher (single seed: $T = 0.3$ gave AUC 0.701, $T = 0.8$ gave 0.714) and then fixed for all tasks.
 - $w = 0.33$ was chosen as the mean weight Soft Q-BC used on AntMaze.
 
 ### 7.2 Tasks (Table 2)
@@ -224,23 +155,33 @@ Restate the two answers with their exceptions, and one direction for future work
 
 ### 7.5 Main results (Table 4): AUC, student evaluated alone
 
+Mean ± half-width of the 95% confidence interval (Student t). 3 seeds per cell, except the PegInsertion BC-teacher row, where Constant BC, Soft Q-BC, and JSRL have 4 seeds.
+
 | Task | Teacher | Constant BC | Soft Q-BC | Soft IBRL | JSRL | SAC |
 |---|---|---|---|---|---|---|
-| StackCube | RL, 15% | 0.755 ± 0.017 | **0.768 ± 0.011** | 0.293 ± 0.231 | 0.665 ± 0.037 | 0.000 |
-| StackCube | BC, 12% | 0.672 ± 0.023 | 0.695 ± 0.030 | 0.000 ± 0.000 | **0.756 ± 0.041** | 0.000 |
-| PegInsertion | RL, 19% | **0.700 ± 0.024** | 0.651 ± 0.019 | 0.633 ± 0.018 | 0.586 ± 0.021 | 0.000 |
-| PegInsertion | BC, 26% | 0.495 ± 0.072 (n=2) | 0.549 ± 0.047 (n=2) | 0.099 ± 0.140 | **0.664 ± 0.033** (n=4) | 0.000 |
-| AntMaze | RL, 23% | **0.662 ± 0.016** | 0.629 ± 0.023 | 0.000 ± 0.000 | 0.042 ± 0.019 | 0.000 |
-| AntMaze | BC, 19% | **0.601 ± 0.048** | 0.468 ± 0.146 | 0.149 ± 0.084 | 0.352 ± 0.087 | 0.000 |
-| Average (6 settings) | | **0.647** | 0.627 | 0.195 | 0.511 | 0.000 |
+| StackCube | RL, 15% | 0.755 ± 0.042 | **0.768 ± 0.027** | 0.293 ± 0.574 | 0.665 ± 0.092 | 0.000 |
+| StackCube | BC, 12% | 0.672 ± 0.057 | 0.695 ± 0.075 | 0.000 ± 0.000 | **0.756 ± 0.102** | 0.000 |
+| PegInsertion | RL, 19% | **0.700 ± 0.060** | 0.651 ± 0.047 | 0.633 ± 0.045 | 0.586 ± 0.052 | 0.000 |
+| PegInsertion | BC, 26% | 0.549 ± 0.025 | 0.525 ± 0.107 | 0.099 ± 0.348 | **0.664 ± 0.053** | 0.000 |
+| AntMaze | RL, 23% | **0.662 ± 0.040** | 0.629 ± 0.057 | 0.000 ± 0.000 | 0.042 ± 0.047 | 0.000 |
+| AntMaze | BC, 19% | **0.601 ± 0.119** | 0.468 ± 0.363 | 0.149 ± 0.209 | 0.352 ± 0.216 | 0.000 |
+| Average (6 settings) | | **0.657** | 0.623 | 0.195 | 0.511 | 0.000 |
 
-- 3 seeds per cell unless marked. SAC cells use 3 or 4 seeds and are all exactly 0.
-- A second, complete set of 4 seeds exists for the PegInsertion BC-teacher cell: Constant BC 0.549 ± 0.016, Soft Q-BC 0.525 ± 0.067. With these, the averages are 0.657 and 0.623. Report the n=2 values in Table 4, say so in the caption, and give the n=4 values in a footnote or the appendix.
+- The same cells as mean ± sample standard deviation, for use in running text:
+  - StackCube RL: 0.755 ± 0.017, 0.768 ± 0.011, 0.293 ± 0.231, 0.665 ± 0.037.
+  - StackCube BC: 0.672 ± 0.023, 0.695 ± 0.030, 0.000 ± 0.000, 0.756 ± 0.041.
+  - PegInsertion RL: 0.700 ± 0.024, 0.651 ± 0.019, 0.633 ± 0.018, 0.586 ± 0.021.
+  - PegInsertion BC: 0.549 ± 0.016, 0.525 ± 0.067, 0.099 ± 0.140, 0.664 ± 0.033.
+  - AntMaze RL: 0.662 ± 0.016, 0.629 ± 0.023, 0.000 ± 0.000, 0.042 ± 0.019.
+  - AntMaze BC: 0.601 ± 0.048, 0.468 ± 0.146, 0.149 ± 0.084, 0.352 ± 0.087.
+- SAC cells use 3 or 4 seeds and are all exactly 0.
+- With 3 seeds the confidence intervals are wide. The intervals of Constant BC and Soft Q-BC overlap in every row, so the paper may say the two are comparable, not that one is better.
+- The final presentation showed 0.647 and 0.627 as the averages of Constant BC and Soft Q-BC, using 2 seeds for the PegInsertion BC-teacher cell (0.495 and 0.549). The report uses the complete 4-seed runs for that cell.
 - Final performance (last-5), where a method learns, is similar across methods:
   - StackCube RL teacher: Constant BC 0.915, Soft Q-BC 0.942, JSRL 0.897, Soft IBRL 0.535.
   - StackCube BC teacher: Constant BC 0.944, Soft Q-BC 0.923, JSRL 0.945 (4 seeds), Soft IBRL 0.000.
   - PegInsertion RL teacher: Constant BC 0.942, Soft Q-BC 0.944, JSRL 0.930, Soft IBRL 0.935.
-  - PegInsertion BC teacher: Constant BC 0.949 (n=2), Soft Q-BC 0.939 (n=2), JSRL 0.952, Soft IBRL 0.286.
+  - PegInsertion BC teacher: Constant BC 0.931, Soft Q-BC 0.957, JSRL 0.952 (4 seeds each), Soft IBRL 0.286.
   - AntMaze RL teacher: Constant BC 0.729, Soft Q-BC 0.721, JSRL 0.101, Soft IBRL 0.000.
   - AntMaze BC teacher: Constant BC 0.801, Soft Q-BC 0.688, JSRL 0.507, Soft IBRL 0.317.
 - So the methods differ mainly in how fast and how reliably they start learning, which is what AUC measures.
@@ -327,8 +268,8 @@ Measured results (mean over the 2 seeds):
 
 | Method | StackCube | PegInsertion | AntMaze |
 |---|---|---|---|
-| Constant BC | 0.672 → 0.755 | 0.495 → 0.700 | 0.601 → 0.662 |
-| Soft Q-BC | 0.695 → 0.768 | 0.549 → 0.651 | 0.468 → 0.629 |
+| Constant BC | 0.672 → 0.755 | 0.549 → 0.700 | 0.601 → 0.662 |
+| Soft Q-BC | 0.695 → 0.768 | 0.525 → 0.651 | 0.468 → 0.629 |
 | JSRL | 0.756 → 0.665 | 0.664 → 0.586 | 0.352 → 0.042 |
 | Soft IBRL | 0.000 → 0.293 | 0.099 → 0.633 | 0.149 → 0.000 |
 
@@ -337,10 +278,10 @@ Measured results (mean over the 2 seeds):
 - Hypothesis, not tested: RL teachers were trained on a broader state distribution and give more consistent labels on the states the student visits.
 
 ### 7.12 Limitations
-- Three seeds per cell in the main table, two in two cells. Several differences between Constant BC and Soft Q-BC are within one standard deviation.
+- Three seeds per cell in the main table (four in one row). The confidence intervals of Constant BC and Soft Q-BC overlap in every row.
 - Three tasks (plus one in the appendix), all with low-dimensional state observations.
 - Teacher success rates only between 12% and 27% in the main table. Results with strong teachers were not obtained.
-- Soft IBRL was run at $T = 0.2$ and Soft Q-BC at $T = 0.3$. No method was tuned per task.
+- Soft IBRL was run at $T = 0.2$ and Soft Q-BC at $T = 0.3$. No method was tuned per task. Every method used the same number of environment steps per task, the same evaluation schedule, and the same teacher checkpoint.
 - The Monte-Carlo oracle, shuffling control, and Q-normalisation experiments were run on StackCube only.
 - Constant BC still needs a suitable weight; it failed with the 6.6% teacher at small weights.
 - Runs were spread over different GPUs; GPU physics simulation is not bit-identical across hardware. Teacher success rates were re-checked on each machine and agreed within sampling error.
@@ -365,13 +306,13 @@ All files are in `figures/`. Use these exact file names.
 | 6 | `fig_qscale_mechanism.png` | BC share of the actor loss over training; AUC against $\lambda$ with and without Q-normalisation |
 | Appendix | `fig_main_bars.png`, `fig_lambda_sweep.png`, `fig_qnorm_full.png`, `fig_ibrl_curves.png`, `fig_exp6_overview.png`, `fig_mc_oracle_summary.png`, `fig_stackcube_curves.png`, `fig_curves_01_stackcube_rl.png` … `fig_curves_07_adroit_pen_bc.png` | Supporting figures |
 
-Some figures contain our internal labels (for example "soft LQBC", "RL + const BC", "n200"). In each caption, map those labels to the paper's method names.
+Figure 1 is the overview figure, drawn by the team. Some figures contain our internal labels (for example "soft LQBC", "RL + const BC", "n200"). In each caption, map those labels to the paper's method names.
 
 Figure 5 is three panels side by side with `subcaption`.
 
 ## 9. References you may cite
 
-Write `references.bib` from this list only. Use these citation keys.
+`references.bib` already contains these entries. Use these citation keys and no others.
 
 - `haarnoja2018soft`: Haarnoja, Zhou, Abbeel, Levine. Soft Actor-Critic: Off-Policy Maximum Entropy Deep Reinforcement Learning with a Stochastic Actor. ICML 2018.
 - `fujimoto2018addressing`: Fujimoto, van Hoof, Meger. Addressing Function Approximation Error in Actor-Critic Methods. ICML 2018. (TD3)
@@ -381,14 +322,14 @@ Write `references.bib` from this list only. Use these citation keys.
 - `uchendu2023jump`: Uchendu et al. Jump-Start Reinforcement Learning. ICML 2023. (JSRL)
 - `ball2023efficient`: Ball, Smith, Kostrikov, Levine. Efficient Online Reinforcement Learning with Offline Data. ICML 2023. (RLPD)
 - `shenfeld2023tgrl`: Shenfeld, Hong, Tamar, Agrawal. TGRL: An Algorithm for Teacher Guided Reinforcement Learning. ICML 2023.
-- `zhu2025spred`: Zhu, Hepburn, Thorpe, Montana. Uncertainty-Based Smooth Policy Regularisation for Reinforcement Learning with Few Demonstrations. arXiv:2509.15981, 2025. (SPReD)
+- `zhu2025spred`: Zhu, Hepburn, Thorpe, Montana. Uncertainty-Based Smooth Policy Regularisation for Reinforcement Learning with Few Demonstrations. NeurIPS 2025. (SPReD)
 - `vecerik2017leveraging`: Vecerik et al. Leveraging Demonstrations for Deep Reinforcement Learning on Robotics Problems with Sparse Rewards. arXiv:1707.08817, 2017. (DDPGfD)
 - `rajeswaran2018learning`: Rajeswaran et al. Learning Complex Dexterous Manipulation with Deep Reinforcement Learning and Demonstrations. RSS 2018. (DAPG; also the Adroit tasks)
 - `hester2018deep`: Hester et al. Deep Q-learning from Demonstrations. AAAI 2018. (DQfD)
 - `nair2020awac`: Nair, Gupta, Dalal, Levine. AWAC: Accelerating Online Reinforcement Learning with Offline Datasets. arXiv:2006.09359, 2020.
 - `ross2011reduction`: Ross, Gordon, Bagnell. A Reduction of Imitation Learning and Structured Prediction to No-Regret Online Learning. AISTATS 2011. (DAgger)
 - `schmitt2018kickstarting`: Schmitt et al. Kickstarting Deep Reinforcement Learning. arXiv:1803.03835, 2018.
-- `tao2024maniskill3`: Tao et al. ManiSkill3: GPU Parallelized Robotics Simulation and Rendering for Generalizable Embodied AI. arXiv:2410.00425, 2024.
+- `tao2024maniskill3`: Tao et al. Demonstrating GPU Parallelized Robot Simulation and Rendering for Generalizable Embodied AI with ManiSkill3. RSS 2025.
 - `fu2020d4rl`: Fu, Kumar, Nachum, Tucker, Levine. D4RL: Datasets for Deep Data-Driven Reinforcement Learning. arXiv:2004.07219, 2020.
 
-Start now with part 1.
+Wait for me to paste a section of the draft.

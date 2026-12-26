@@ -26,6 +26,7 @@
 | [EXP_M1-c](EXP_M1/td3_19pct/summary.md) | AntMaze 換成 RL（TD3）老師：只查詢老師的方法變好、讓老師執行的方法崩潰 | AntMaze-UMaze | ✅ 2026-12-20 |
 | [exp_ibrl](exp_ibrl/summary.md) | IBRL soft 做進同一個 SAC 骨幹，放進第 19 頁 Results 表的六個設定 | StackCube、PegInsertionSide、AntMaze-UMaze | ✅ 2026-12-23 |
 | [exp_prefill_2](exp_prefill/peg_rl/summary.md) | PegInsertion RL 19%：前 100K 步老師預填 + Soft Q-BC，追平 const BC、贏 Soft Q-BC 與 JSRL | PegInsertionSide | ✅ 2026-12-23 |
+| [exp_teacher_robust](exp_teacher_robust/summary.md) | 老師動作被打斷後的保留率：操作任務上 BC 老師比 RL 老師脆弱得多，AntMaze 沒有差別 | StackCube、PegInsertionSide、AntMaze-UMaze | ✅ 2026-12-26 |
 | [exp_prefill_4](exp_prefill/antmaze/summary.md) | AntMaze RL 23% + BC 19%：前 100K 步老師預填 + Soft Q-BC，BC 老師追平 const BC、RL 老師反而下降，兩者都贏 JSRL | AntMaze-UMaze | ✅ 2026-12-23 |
 
 ---
@@ -308,3 +309,15 @@
 | 詳細 | [`exp_prefill/antmaze/summary.md`](exp_prefill/antmaze/summary.md)、[`exp_prefill/antmaze/results.md`](exp_prefill/antmaze/results.md)、[`../roadmap/exp_prefill_4_antmaze.md`](../roadmap/exp_prefill_4_antmaze.md) |
 
 ![exp_prefill_4](exp_prefill/antmaze/fig_prefill_antmaze.png)
+
+## exp_teacher_robust：老師的動作被打斷後還剩多少成功率
+
+| 項目 | 內容 |
+|---|---|
+| 問題 | BC 老師是不是比強度相近的 RL 老師更怕動作序列被打斷？（檢驗報告 §6 對 Q2 的解釋） |
+| 任務／設定 | 主表六位老師，只評估老師：每步 5–50% 換成隨機動作、高斯噪音 0.1、10 步段落隨機；ManiSkill 1024 回合、AntMaze 256 回合 |
+| 狀態 | ✅ 2026-12-26 |
+| 主要結果 | 每步 10% 隨機時保留率 RL／BC：StackCube 0.33／0.04、PegInsertion 1.54／0.27、AntMaze 0.91／1.10（差距在誤差內）。事先定好的標準判定為部分支持：操作任務成立，AntMaze 不成立。 |
+| 詳細 | [`exp_teacher_robust/summary.md`](exp_teacher_robust/summary.md)、[`../roadmap/exp_teacher_robust.md`](../roadmap/exp_teacher_robust.md) |
+
+![exp_teacher_robust](exp_teacher_robust/fig_exp_teacher_robust.png)

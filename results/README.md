@@ -286,6 +286,18 @@
 
 ![exp_ibrl](exp_ibrl/fig_exp_ibrl_table.png)
 
+## exp_prefill_1：StackCube-v1（RL 15% + BC 12%）— 100k Teacher Prefill + Soft Q-BC
+
+| 項目 | 內容 |
+|---|---|
+| 問題 | 先讓老師執行前 `100,000` 步預填進 replay buffer（計入 3M 總步數，之後 0% 老師執行）再跑 Soft Q-BC，在 StackCube 的 RL 15% 與 BC 12% 老師上能否超越 `const BC`、`Soft Q-BC` 與 `JSRL`？ |
+| 任務／設定 | ManiSkill3 `StackCube-v1` sparse，RL 15%（`stackcube_18pct.pt`）與 BC 12%（`stackcube_n75.pt`），`--teacher-prefill-steps 100000`，3 seeds × 3M 步（共 6 runs） |
+| 狀態 | ✅ 2026-12-23 完成（6/6 runs） |
+| 主要結果 | **BC 12%（`n75`）大勝所有基線**：AUC **`0.819 ± 0.012`**、last-5 **`0.935 ± 0.016`**（3/3 達標），超越 `JSRL`（`0.756`，`0.33M` 老師步）、`Soft Q-BC`（`0.695`）與 `const BC`（`0.672`）。**RL 15%（`18pct`）反而退步**：AUC `0.629 ± 0.037`、last-5 `0.876 ± 0.031`（輸 0% exec 的 `Soft Q-BC 0.768` 與 `const BC 0.755`）。 |
+| 詳細 | [`exp_prefill/stackcube/summary.md`](exp_prefill/stackcube/summary.md)、[`exp_prefill/stackcube/results.md`](exp_prefill/stackcube/results.md)、[`../roadmap/exp_prefill_1_stackcube.md`](../roadmap/exp_prefill_1_stackcube.md) |
+
+![exp_prefill_1](exp_prefill/stackcube/fig_prefill_stackcube.png)
+
 ## exp_prefill_2：PegInsertion RL 19%，100K 老師預填 + Soft Q-BC
 
 | 項目 | 內容 |

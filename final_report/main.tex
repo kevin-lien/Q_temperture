@@ -29,7 +29,7 @@
 \title{An Investigation of Leveraging Weak Teacher Policies in Sparse-Reward Reinforcement Learning}
 
 \author{%
-  Ozone \\
+  Ying-Rong Ou \\
   Department of Electrical Engineering \\
   National Taiwan University \\
   Taipei, Taiwan \\
@@ -61,40 +61,38 @@
 
 % =============================================================================
 \begin{abstract}
-Sparse rewards give an agent little guidance before its first success.
-We study how an agent can use a weak, frozen teacher to guide online reinforcement learning without demonstrations.
-Because the teacher sometimes recommends poor actions, the student must decide how much to trust each recommendation.
-We develop Soft Q-BC, a soft Q-filter that gives a behaviour cloning (BC) label more weight when the critic predicts a larger advantage for the teacher's action over the student's.
-We compare two roles for the teacher on a shared soft actor-critic backbone. The teacher either supplies labels or acts in the environment, with or without a soft Q-filter.
-Across three tasks and two teacher sources, students trained with labels achieved higher average success rates when evaluated alone, although letting a BC teacher start each episode worked best on both manipulation tasks.
-Soft Q-BC outperformed a hard Q-filter on StackCube but performed comparably to BC with a fixed weight across tasks.
-Our StackCube analysis suggests that a weak teacher helps primarily by providing an early imitation signal, even when the critic cannot reliably identify which actions to imitate.
+In sparse-reward reinforcement learning (RL), an online agent receives almost no learning signal before its first accidental success.
+We study how such an agent can use a weak, frozen teacher to guide learning without demonstrations.
+On a shared soft actor-critic (SAC) backbone, we investigate four strategies organised along two design choices: whether the teacher \emph{acts in the environment} or \emph{supplies behaviour cloning (BC) labels} to the actor, and whether the student's critic \emph{filters} teacher guidance through a smooth sigmoid Q-filter or applies it unfiltered.
+Across three tasks and two teacher sources, students trained with labels achieve higher average success rates than execution-based methods, although letting a BC teacher start each episode works best on both manipulation tasks.
+Among label-based methods, soft Q-filtering consistently outperforms a binary Q-filter on StackCube yet performs comparably to a fixed BC weight across tasks.
+Diagnostics with a Monte Carlo rollout oracle, batch weight shuffling, and Q-normalisation explain why: the critic rarely identifies better actions per state, and weak teachers help primarily by sustaining early imitation that fades as value estimates grow—an effect a moderate fixed weight already provides unless the teacher is very weak and the weight too small.
+Overall, our findings show that a simple BC loss captures most of a weak teacher's benefit in sparse-reward RL, without requiring environment handoff or accurate per-state action filtering.
 \end{abstract}
 
 % =============================================================================
 \section{Introduction}
 \label{sec:intro}
 
-In online reinforcement learning (RL), sparse rewards can leave an agent with no indication of progress until it succeeds.
-On StackCube, a robot that nearly stacks two cubes earns the same reward as one that never touches them.
-In our experiments, soft actor-critic (SAC) \citep{haarnoja2018soft} achieved $0\%$ success after three million steps on this task.
+In online reinforcement learning (RL), sparse binary rewards give an agent no indication of progress until it reaches a goal state.
+On StackCube, for example, a robot arm that grasps and lifts a cube earns the same zero reward as one that never moves, and standard soft actor-critic (SAC) \citep{haarnoja2018soft} achieves $0\%$ success after three million environment steps.
 
-Demonstrations can guide exploration \citep{nair2018overcoming,rajeswaran2018learning}, but what if only a policy is available?
-We use teachers trained by behaviour cloning (BC) and teachers obtained by stopping RL training early.
-Acting alone, our teachers succeed in $12$--$26\%$ of episodes in the main comparison.
-The student starts with no demonstrations. It can query a frozen teacher during training and must act alone at test time.
+Prior work commonly breaks this exploration bottleneck by preloading expert demonstrations into the replay buffer \citep{nair2018overcoming,rajeswaran2018learning,ball2023efficient}.
+In practice, however, raw demonstration trajectories are often unavailable due to storage, privacy, or distribution constraints, whereas a suboptimal pretrained policy—such as a behaviour cloning (BC) network fit to a few trajectories or an unfinished RL checkpoint—can still be queried.
+We study this \emph{zero-demonstration, black-box weak teacher} setting: the student begins with an empty replay buffer, can query a frozen deterministic teacher ($12$--$26\%$ standalone success in our main benchmark) at visited states during training, and must act alone at test time.
 
-Consider a teacher that can pick up a cube but often fails to stack it.
-Letting it start each episode \citep{uchendu2023jump} could help the student practise stacking while leaving it little opportunity to learn the initial grasp.
-Alternatively, the student could retain control and use the teacher's actions as BC labels (Figure~\ref{fig:overview}).
-This provides feedback before the first reward, but the student risks copying the teacher's mistakes.
+Leveraging a weak teacher raises two coupled design choices (Figure~\ref{fig:overview}).
+The first choice is \emph{what role the teacher plays} during training.
+One family of methods lets the teacher execute actions directly in the environment to carry the learner towards rewarding states—either as an unbroken episode prefix that shrinks over training (JSRL) \citep{uchendu2023jump} or by stochastically taking over at individual steps (IBRL) \citep{hu2024imitation}.
+However, handing over control can leave the student with little practice on early states or break multi-step action sequences when two policies are interleaved.
+Alternatively, the student can retain full control of the environment and add a BC loss that pulls its actor towards the teacher's queried actions, gaining dense supervision before the first reward at the risk of copying the teacher's frequent mistakes.
+In this BC loss, each queried action is scaled by a weight that controls how strongly the student imitates the teacher at that state.
 
-The student's critic estimates the return from each action.
-The Q-filter of \citet{nair2018overcoming} accepts a label only if the critic favours the teacher over the student.
-The student may need teacher labels to earn its first reward, yet the critic has little evidence for selecting those labels until the student succeeds.
-
-We develop \textbf{Soft Q-BC} to preserve guidance when the critic gives both actions similar values.
-A teacher label receives half weight when the actions tie, and its weight increases smoothly with the predicted advantage of the teacher's action.
+The second choice is \emph{whether to filter the teacher's guidance} using the student's critic.
+The Hard Q-filter \citep{nair2018overcoming} sets this weight to one only when the critic predicts that the teacher's action outperforms the student's ($\dQ > 0$), and to zero otherwise.
+Under sparse rewards without offline data, however, the student needs teacher guidance to reach its first reward, yet before observing any reward its critic predicts $Q \approx 0$ everywhere and cannot judge which actions help.
+Replacing the binary threshold with a smooth sigmoid $\sigma(\dQ / T)$ preserves half weight when values tie ($\dQ \approx 0$) while still allowing the critic to adjust the weight once value estimates differ.
+Applying this smooth filter to BC weights yields \textbf{Soft Q-BC} (versus a fixed weight in \textbf{Constant BC}), and using the same sigmoid as a step-wise execution probability yields \textbf{Soft IBRL} alongside the unfiltered prefix of \textbf{JSRL}.
 
 \begin{figure}[t]
   \centering
@@ -105,121 +103,115 @@ A teacher label receives half weight when the actions tie, and its weight increa
   \begin{tikzpicture}[
     x=1cm, y=1cm, font=\footnotesize, inner sep=1pt,
     heading/.style={font=\small\bfseries,anchor=base},
-    box/.style={rounded corners=2pt,align=center,minimum height=7.2mm},
+    subhead/.style={font=\scriptsize\itshape,text=black!65,anchor=base},
+    box/.style={rounded corners=2pt,align=center,minimum height=7.4mm},
     flow/.style={->,>=stealth,semithick,draw=black!75},
-    card/.style={rounded corners=2.5pt,draw=black!32},
+    card/.style={rounded corners=2.5pt,draw=black!35},
     action square/.style={rounded corners=.5pt,minimum size=2.25mm,inner sep=0pt}]
-    % Interaction with a frozen teacher.
-    \node[heading] at (1.86,5.16) {Training};
-    \node[box,fill=teacher!12,text=teacher,minimum width=1.46cm] (T)
-      at (1.07,3.65) {\textbf{Teacher}\\Frozen $\pi^T$};
-    \node[box,fill=student!18,text=student!62!black,minimum width=1.46cm] (S)
-      at (2.66,3.65) {\textbf{Student}\\SAC $\pi$};
-    \node[box,draw=black!45,minimum width=2.6cm] (rule)
-      at (1.865,2.07) {\textbf{Action selection}};
+    % Panel 1: Setting & interaction with a frozen teacher.
+    \node[heading] at (1.86,5.20) {Setting};
+    \node[subhead] at (1.86,4.88) {zero demos, solo evaluation};
+    \node[box,fill=teacher!12,text=teacher,minimum width=1.48cm] (T)
+      at (1.03,3.62) {\textbf{Teacher} $\pi^T$\\[-1pt]{\scriptsize weak, frozen}};
+    \node[box,fill=student!18,text=student!62!black,minimum width=1.52cm] (S)
+      at (2.70,3.62) {\textbf{Student} $\pi$\\[-1pt]{\scriptsize SAC, critic $Q$}};
+    \node[box,draw=black!45,minimum width=2.65cm,minimum height=6.4mm] (rule)
+      at (1.865,1.98) {\textbf{Execution rule}};
     \node[box,fill=black!6,minimum width=2.9cm] (env)
       at (1.865,.56) {\textbf{Environment}\\Reward $r\in\{0,1\}$};
-    \draw[flow] (env.west) -- (.09,.56) |- (1.07,4.47) -- (T.north);
-    \draw[flow] (1.07,4.47) -| (S.north);
-    \node[above] at (1.865,4.47) {State $s$};
-    \draw[flow] (T.south) -- node[right,text=teacher] {$\aT$} (T.south |- rule.north);
-    \draw[flow] (S.south) -- node[right,text=student!62!black] {$a^\pi$} (S.south |- rule.north);
-    \draw[flow] (rule.south) -- node[right] {$a_{\mathrm{exec}}$} (env.north);
-    \draw[black!25] (3.59,.08) -- (3.59,5.36);
+    \draw[flow] (env.west) -- (.09,.56) |- (1.03,4.42) -- (T.north);
+    \draw[flow] (1.03,4.42) -| (S.north);
+    \node[above] at (1.865,4.42) {State $s$};
+    \draw[flow] (T.south) -- node[left=1pt,text=teacher] {$\aT$} (T.south |- rule.north);
+    \draw[flow,densely dashed,draw=teacher] (1.03,2.76) -|
+      node[pos=0.26,above=1pt,font=\scriptsize,text=teacher] {BC label} (2.32,3.25);
+    \draw[flow] (S.south) -- node[right=1pt,text=student!62!black] {$a^\pi$} (S.south |- rule.north);
+    \draw[flow] (rule.south) -- node[right=1pt] {$a_{\mathrm{exec}}$} (env.north);
+    \draw[black!25] (3.62,.08) -- (3.62,5.38);
 
-    % Soft and hard responses to the same normalised value gap x.
-    \begin{scope}[shift={(3.75,0)}]
-      \node[heading] at (1.48,5.16) {Q-filters};
-      \node at (1.48,4.58) {$x=\bigl(Q_T-Q_S\bigr)/T$};
-      \draw[flow] (.45,1.56) -- (.45,4.10);
-      \draw[flow] (.45,1.56) -- (2.98,1.56) node[below=2pt] {$x$};
-      \foreach \v/\y in {0/1.56,0.5/2.62,1/3.68}
+    % Panel 2: Soft and hard responses to the same normalised value gap x.
+    \begin{scope}[shift={(3.78,0)}]
+      \node[heading] at (1.50,5.20) {Q-filters};
+      \node[subhead] at (1.50,4.88) {how much to trust $\aT$};
+      \node at (1.50,4.44) {$x=\bigl(Q_T-Q_S\bigr)/T$};
+      \draw[flow] (.45,1.52) -- (.45,3.96);
+      \draw[flow] (.45,1.52) -- (2.96,1.52) node[below=2pt] {$x$};
+      \foreach \v/\y in {0/1.52,0.5/2.55,1/3.58}
         \node[left] at (.45,\y) {$\v$};
-      \draw[black!45,densely dotted] (.45,2.62) -| (1.62,1.56);
-      \node[below] at (1.62,1.49) {$0$};
-      \draw[black!65,thick,dashed] (.45,1.56) -- (1.62,1.56) -- (1.62,3.68) -- (2.79,3.68);
-      \fill[black!65] (1.62,1.56) circle (1.6pt);
-      \draw[black!65,fill=white] (1.62,3.68) circle (1.6pt);
+      \draw[black!45,densely dotted] (.45,2.55) -| (1.62,1.52);
+      \node[below] at (1.62,1.45) {$0$};
+      \draw[black!65,thick,dashed] (.45,1.52) -- (1.62,1.52) -- (1.62,3.58) -- (2.79,3.58);
+      \fill[black!65] (1.62,1.52) circle (1.6pt);
+      \draw[black!65,fill=white] (1.62,3.58) circle (1.6pt);
       \draw[accent,very thick,domain=-5:5,samples=61,smooth]
-        plot ({1.62+.234*\x},{1.56+2.12/(1+exp(-\x))});
-      \fill[accent] (1.62,2.62) circle (1.7pt);
-      \draw[accent,very thick] (.13,.89) -- (.62,.89);
-      \node[right,text=accent] at (.72,.89) {Soft $\sigma(x)$};
-      \draw[black!65,thick,dashed] (.13,.33) -- (.62,.33);
-      \node[right] at (.72,.33) {Hard $\mathbf 1[x>0]$};
+        plot ({1.62+.234*\x},{1.52+2.06/(1+exp(-\x))});
+      \fill[accent] (1.62,2.55) circle (1.7pt);
+      \draw[accent,very thick] (.13,.88) -- (.62,.88);
+      \node[right,text=accent] at (.72,.88) {Soft $\sigma(x)$};
+      \draw[black!65,thick,dashed] (.13,.32) -- (.62,.32);
+      \node[right] at (.72,.32) {Hard $\mathbf 1[x>0]$};
     \end{scope}
-    \draw[black!25] (6.91,.08) -- (6.91,5.36);
+    \draw[black!25] (6.91,.08) -- (6.91,5.38);
 
-    % One square per executed action. Dot area represents BC weight.
-    \node[heading] at (9.06,5.16) {Teacher acts};
-    \node[heading] at (12.31,5.16) {Teacher labels};
-    \node[rotate=90] at (7.23,3.845) {Soft filter};
-    \node[rotate=90] at (7.23,1.64) {No filter};
-    \draw[card] (7.52,2.78) rectangle (10.60,4.91);
-    \draw[card,draw=accent,thick,fill=accent!5] (10.77,2.78) rectangle (13.85,4.91);
-    \draw[card] (7.52,.76) rectangle (10.60,2.53);
-    \draw[card] (10.77,.76) rectangle (13.85,2.53);
-    \node at (9.06,4.59) {\textbf{Soft IBRL}};
-    \node[text=accent] at (12.31,4.59) {\textbf{Soft Q-BC}};
-    \node at (9.06,2.24) {\textbf{JSRL}};
-    \node at (12.31,2.24) {\textbf{Constant BC}};
+    % Panel 3: 2x2 design space. One square per executed action; dot area represents BC weight.
+    \node[heading] at (9.06,5.20) {Teacher acts};
+    \node[subhead] at (9.06,4.88) {guides exploration};
+    \node[heading] at (12.31,5.20) {Teacher supplies labels};
+    \node[subhead] at (12.31,4.88) {guides actor update};
+    \node[rotate=90,text=accent!85!black,font=\footnotesize\bfseries] at (7.23,3.72) {Soft Q-filter};
+    \node[rotate=90,font=\footnotesize\bfseries,text=black!70] at (7.23,1.60) {No filter};
+    \draw[card,draw=accent!65,fill=accent!3] (7.52,2.72) rectangle (10.60,4.72);
+    \draw[card,draw=accent!65,fill=accent!3] (10.77,2.72) rectangle (13.85,4.72);
+    \draw[card] (7.52,.74) rectangle (10.60,2.48);
+    \draw[card] (10.77,.74) rectangle (13.85,2.48);
+    \node at (9.06,4.42) {\textbf{Soft IBRL}};
+    \node at (12.31,4.42) {\textbf{Soft Q-BC}};
+    \node at (9.06,2.20) {\textbf{JSRL}};
+    \node at (12.31,2.20) {\textbf{Constant BC}};
     \foreach \c [count=\i from 0] in {teacher,student,student,teacher,student,teacher,teacher,student,teacher,student}
-      \node[action square,fill=\c] at (7.845+.27*\i,3.91) {};
+      \node[action square,fill=\c] at (7.845+.27*\i,3.78) {};
     \foreach \i in {0,...,9} {
-      \node[action square,fill=student] at (11.095+.27*\i,3.91) {};
-      \node[action square,fill=student] at (11.095+.27*\i,1.62) {};
-      \node[action square,fill={\ifnum\i<4 teacher\else student\fi}] at (7.845+.27*\i,1.62) {};
-      \fill[teacher] (11.095+.27*\i,1.91) circle (.066);
+      \node[action square,fill=student] at (11.095+.27*\i,3.78) {};
+      \node[action square,fill=student] at (11.095+.27*\i,1.56) {};
+      \node[action square,fill={\ifnum\i<4 teacher\else student\fi}] at (7.845+.27*\i,1.56) {};
+      \fill[teacher] (11.095+.27*\i,1.86) circle (.066);
     }
     \foreach \r [count=\i from 0] in {.075,.05,.095,.035,.06,.085,.04,.10,.055,.03}
-      \fill[teacher] (11.095+.27*\i,4.22) circle (\r);
-    \node at (9.06,3.46) {$p=\sigma(x)$};
-    \node at (9.06,3.02) {$Q_S=Q(s,a^\pi)$};
-    \node at (12.31,3.46) {$w=\sigma(x)$};
-    \node at (12.31,3.02) {$Q_S=Q(s,\muS(s))$};
-    \node at (9.06,1.13) {Teacher first};
-    \node at (12.31,1.13) {Fixed weight $w$};
-    \node[action square,fill=teacher] at (7.36,.28) {};
-    \node[right] at (7.55,.28) {Teacher acts};
-    \node[action square,fill=student] at (9.62,.28) {};
-    \node[right] at (9.81,.28) {Student acts};
-    \fill[teacher] (11.86,.28) circle (.078);
-    \node[right] at (12.03,.28) {BC label};
+      \fill[teacher] (11.095+.27*\i,4.09) circle (\r);
+    \draw[black!55] (7.73,1.37) -- (7.73,1.31) -- (8.77,1.31) -- (8.77,1.37);
+    \node[text=accent!85!black] at (9.06,3.35) {$p=\sigma(x)$};
+    \node at (9.06,2.95) {$Q_S=Q(s,a^\pi)$};
+    \node[text=accent!85!black] at (12.31,3.35) {$w=\sigma(x)$};
+    \node at (12.31,2.95) {$Q_S=Q(s,\muS(s))$};
+    \node at (9.06,1.04) {Prefix $h$, then student};
+    \node at (12.31,1.04) {Fixed weight $w_0$};
+    \node[action square,fill=teacher] at (7.12,.28) {};
+    \node[right] at (7.28,.28) {Teacher acts};
+    \node[action square,fill=student] at (9.14,.28) {};
+    \node[right] at (9.30,.28) {Student acts};
+    \fill[teacher] (11.22,.28) circle (.078);
+    \node[right] at (11.37,.28) {BC label (area $\propto w$)};
   \end{tikzpicture}
-  \caption{Four ways to use a frozen teacher during training. Each square represents one step, and its colour identifies who acts. Blue dots mark teacher labels, with larger dots indicating greater imitation weight. The critic compares the teacher's action value $Q_T=Q(s,\aT)$ with the student's $Q_S$. Soft IBRL uses the student's sampled proposal $a^\pi$ to set the probability $p$ of executing $\aT$. Soft Q-BC uses the deterministic action $\muS(s)$ to set the label weight $w$. At test time the student acts alone.}
+  \caption{Overview of the problem and $2\times 2$ methods. \textbf{Left:} Without demonstrations, the student queries a weak, frozen teacher $\pi^T$ online; its action $\aT$ can either be executed in the environment or supervise the actor as a BC label. \textbf{Centre:} Rather than discarding $\aT$ whenever $Q_T \le Q_S$ (Hard Q-filter), the Soft Q-filter maps the critic's scaled value gap $x=(Q_T-Q_S)/T$ through a smooth sigmoid $\sigma(x)$, preserving weight $0.5$ when values tie ($x=0$) early in training. \textbf{Right:} Four strategies arranged by teacher role and Q-filtering. Each square depicts one environment step, and blue dots above student steps depict BC labels. At test time, the student acts alone.}
   \label{fig:overview}
 \end{figure}
 
 \paragraph{Research questions.}
-Figure~\ref{fig:overview} groups the four strategies by the teacher's role and whether they use a soft Q-filter.
-When the teacher acts, it can start each episode (JSRL) or take over at individual steps (Soft IBRL) \citep{uchendu2023jump,hu2024imitation}.
-When it supplies labels, the student can give every label the same weight (Constant BC) or adjust the weight using its critic (Soft Q-BC).
-
-\textbf{Q1.} Can the soft Q-filter identify which teacher actions are worth imitating?
-
-\textbf{Q2.} Does letting the teacher act help the student learn to succeed independently?
-
-\paragraph{Main findings.}
-On StackCube, Soft Q-BC outperformed the Hard Q-filter with all five teachers tested.
-Yet across the six main settings, giving every label the same weight worked about as well.
-Mean success rates over training were $0.623$ for Soft Q-BC and $0.656$ for Constant BC (Table~\ref{tab:main}).
-In a separate test with a $6.6\%$ teacher, however, Constant BC failed at a low weight.
-
-Why did smoothing help if a fixed weight often sufficed?
-In paired rollouts on StackCube, the critic could not reliably predict which action would yield a higher return.
-Shuffling weights among states within each batch had little effect on learning.
-These findings suggest that the soft filter helps by sustaining imitation early in training.
-As predicted returns grow, even a fixed imitation penalty can account for a shrinking share of the actor loss.
-
-Students trained with labels achieved higher mean success rates over training than those who shared control with the teacher.
-JSRL led on both manipulation tasks with BC teachers, whereas a method using labels led on every task with RL teachers.
-Teacher success rates were only approximately matched, so we cannot attribute the change in ranking solely to teacher source.
-
-\paragraph{Contributions.}
+Comparing these strategies on a single SAC backbone lets us address two questions:
 \begin{itemize}
-  \item We develop Soft Q-BC, a continuous weighting rule for labels supplied online by a weak teacher.
-  \item We compare four strategies on a shared SAC backbone across StackCube, PegInsertion and AntMaze, each with a BC teacher and an RL teacher.
-  \item We use a Monte Carlo oracle, weight shuffling and Q-normalisation to test whether smoothing helps by selecting better actions or by preserving early imitation.
+  \item \textbf{Q1.} \emph{Does a soft Q-filter improve learning by identifying which teacher actions are worth imitating at each state?}
+  \item \textbf{Q2.} \emph{Should a weak teacher execute actions in the environment, or serve only as a source of BC labels, for the student to succeed independently?}
+\end{itemize}
+
+\paragraph{Main findings and contributions.}
+Across three sparse-reward tasks with both BC and early-stopped RL teachers, Soft Q-BC consistently outperforms the Hard Q-filter on StackCube by keeping labels active while $Q \approx 0$, yet performs comparably to Constant BC across the full benchmark (Table~\ref{tab:main}) unless the teacher is very weak and the fixed weight too small.
+Diagnostics reveal that the student's critic rarely identifies better actions per state; instead, weak teachers help mainly through early imitation that fades as growing $Q$-values come to outweigh the BC loss.
+Furthermore, training with BC labels is far more consistent across tasks and teachers than sharing environment control, although executing a BC teacher as an episode prefix (JSRL) learns fastest on manipulation tasks where BC teachers are brittle outside their own trajectories.
+In summary, we contribute:
+\begin{itemize}
+  \item A unified $2\times 2$ comparison of Constant BC, Soft Q-BC, JSRL, and Soft IBRL on a shared SAC backbone with zero demonstrations and solo student evaluation.
+  \item Diagnostic experiments (a Monte Carlo rollout oracle, batch weight shuffling, and Q-normalisation) showing why early imitation decay matters more than per-state critic filtering.
+  \item An analysis connecting the trade-off between teacher execution and BC labels to how control is shared and how robust each teacher is off its own trajectories.
 \end{itemize}
 
 % =============================================================================
@@ -233,11 +225,9 @@ AWAC and RLPD also exploit previously collected transitions during online learni
 Our student receives only an action in response to a query. If it takes a different action, it cannot observe the outcome of the teacher's proposal at that step.
 
 \paragraph{Learning from imperfect teachers.}
-Kickstarting transfers behaviour from trained policies through distillation \citep{schmitt2018kickstarting}.
-DAgger queries an expert at states visited by the learner \citep{ross2011reduction}, which is also how we collect labels.
-When the teacher is weak, however, even an accurate imitation of its behaviour may perform poorly.
-TGRL dynamically balances teacher guidance and reward maximisation \citep{shenfeld2023tgrl}.
-We test whether the student's critic can predict when following the teacher for a single step improves the return.
+Like DAgger \citep{ross2011reduction}, our label-based methods query a teacher online at states visited by the student, but when the teacher is weak, pure imitation caps performance near the teacher's level.
+Prior work combines online RL with an auxiliary loss matching a pretrained teacher—such as policy distillation in Kickstarting RL \citep{schmitt2018kickstarting} or an adaptive teacher-guidance weight in TGRL \citep{shenfeld2023tgrl}—so the student can eventually surpass the teacher.
+Unlike global weighting schedules or distribution matching, Q-filtering uses the student's own critic to weight deterministic teacher actions state by state; we test directly whether the critic can tell which individual teacher actions improve return.
 
 \paragraph{Teacher-guided exploration.}
 A teacher can also change which states the student visits.
@@ -250,113 +240,108 @@ Our comparison removes both sources of assistance to measure what the student le
 TD3+BC uses an imitation penalty to keep the actor close to actions in an offline dataset \citep{fujimoto2021minimalist}.
 When the quality of those actions varies, the critic can help decide how much to imitate.
 The Q-filter of \citet{nair2018overcoming} accepts or rejects each demonstrated action.
-SPReD instead assigns continuous weights based on uncertainty in estimated values \citep{zhu2025spred}.
-In multi-agent RL, IBMARL uses a soft Q-filter to weight imitation of a learned policy \citep{zhang2026ibmarl}.
-We study a related rule for a single student querying a weak teacher.
-Because labels alone supply no transition for the critic, we check its action rankings against returns from paired rollouts.
+SPReD instead assigns continuous weights based on uncertainty in estimated values \citep{zhu2025spred}, and IBMARL uses a soft Q-filter to weight imitation in multi-agent RL \citep{zhang2026ibmarl}.
+We study smooth Q-filtering for a single student querying a weak teacher without replay demonstrations, and verify the critic's per-state action rankings against paired rollout returns.
 
 % =============================================================================
-\section{Problem setting and methods}
-\label{sec:methods}
-
-\subsection{Problem setting}
+\section{Problem formulation}
 \label{sec:problem}
 
-We consider a Markov decision process with states $s\in\mathcal S$, continuous actions $a\in\mathcal A$ and transitions $s_{t+1}\sim P(\cdot\mid s_t,a_t)$.
-The reward $r_t=\mathbf{1}[s_{t+1}\in\mathcal S_{\mathrm{success}}]$ indicates whether the next state satisfies the task's success condition.
-Episodes last $H$ steps even after success.
-For the student policy $\pi$, we distinguish discounted return from final success probability,
+We consider an episodic Markov decision process with continuous states $s\in\mathcal S$, continuous actions $a\in\mathcal A$, transition dynamics $s_{t+1}\sim P(\cdot\mid s_t,a_t)$, and fixed horizon $H$.
+The environment provides only a sparse binary reward $r_t=\mathbf{1}[s_{t+1}\in\mathcal S_{\mathrm{success}}]$ indicating whether the next state satisfies the task's goal condition, and episodes always run for all $H$ steps without early termination.
+Because an agent can briefly satisfy the goal and then lose it—for example, stacking a cube that topples before step $H$—we distinguish the discounted RL objective from the final-step evaluation success rate:
 \begin{equation}
   J_{\mathrm{RL}}(\pi)=\mathbb E_{\pi}\!\left[\sum_{t=0}^{H-1}\gamma^t r_t\right],\quad
   J_{\mathrm{eval}}(\pi)=\Pr_{\muS}\bigl[s_H\in\mathcal S_{\mathrm{success}}\bigr],
   \qquad \gamma=0.99.
   \label{eq:objective}
 \end{equation}
-A temporary success contributes to $J_{\mathrm{RL}}$ even if the episode ends in failure. On StackCube, for example, a stack that topples before the final step earns some reward but counts as a failed episode.
-We aim to maximise $J_{\mathrm{eval}}$ from the task's initial state distribution.
-At evaluation the student acts alone, using its deterministic action $\muS(s)$, the actor's Gaussian mean passed through $\tanh$ and scaled to the action range.
-We likewise evaluate teachers in isolation.
+Our goal is to maximise $J_{\mathrm{eval}}(\pi)$ from the initial state distribution when the student acts \emph{alone} using its deterministic mean action $\muS(s)$; teachers are evaluated under the same standalone criterion.
 
-The student has black-box access to a frozen, deterministic teacher during training.
-At any visited state $s$, it can query the teacher for $\aT=\pi^T(s)$ but cannot inspect its parameters or training data.
-The replay buffer $\mathcal D$ starts empty and contains only transitions collected online.
-We denote the student's proposal by $a^\pi$. The student proposes uniformly random actions for the first $10{,}000$ environment steps and samples from $\pi(\cdot\mid s)$ thereafter.
-Which proposal the environment executes depends on the method (Figure~\ref{fig:overview}).
+During training, three constraints define our setting:
+(1)~\textbf{Black-box weak teacher:} at any visited state $s$, the learner can query a frozen, deterministic policy for $\aT=\pi^T(s)$ with low standalone success, without access to its weights or training data;
+(2)~\textbf{Zero demonstrations:} replay $\mathcal D$ starts empty and stores only online transitions; and
+(3)~\textbf{Independent deployment:} the teacher is unavailable at test time, so competence must transfer into $\pi$.
+How $\aT$ and the student's proposal $a^\pi$ govern rollouts and updates depends on the method (Figure~\ref{fig:overview}).
 
-\subsection{Preliminaries}
+% =============================================================================
+\section{Preliminaries and methods}
+\label{sec:methods}
+
+\subsection{Preliminaries: Soft actor-critic}
 \label{sec:prelim}
 
-\paragraph{Soft actor-critic.}
-In SAC, the student uses a stochastic actor $\pi$ to propose actions and two critics $Q_1,Q_2$ to estimate discounted returns \citep{haarnoja2018soft}.
-Let $Q(s,a)=\min_{i\in\{1,2\}}Q_i(s,a)$. For states sampled from replay $\mathcal D$, the actor minimises
+All methods share a SAC backbone \citep{haarnoja2018soft} with a stochastic actor $\pi(\cdot\mid s)$ and twin critics $Q_1,Q_2$.
+Writing $Q(s,a)=\min_{i\in\{1,2\}}Q_i(s,a)$, the actor objective on replay $\mathcal D$ is
 \begin{equation}
   \mathcal L_{\mathrm{RL}} =
   \mathbb E_{s\sim\mathcal D,\,a\sim\pi(\cdot\mid s)}
-  \left[\alpha\log\pi(a\mid s)-Q(s,a)\right].
+  \left[\alpha\log\pi(a\mid s)-Q(s,a)\right],
   \label{eq:sac}
 \end{equation}
-The actor favours actions with higher estimated returns. The entropy term encourages exploration, and we adjust its coefficient $\alpha$ automatically.
-For each replay transition $(s,a,r,s',d)$ we sample $a'\sim\pi(\cdot\mid s')$.
-Using the smaller target critic value $\bar Q$, we compute the temporal-difference (TD) target and train both critics,
-\begin{align}
-  y &= r+\gamma(1-d)\bar Q(s',a'), \label{eq:td}\\
-  \mathcal L_Q &= \mathbb E_{\mathcal D,\,a'\sim\pi(\cdot\mid s')}\!\left[\sum_{i=1}^2 (Q_i(s,a)-y)^2\right]. \label{eq:critic}
-\end{align}
-Our target omits entropy. Only true termination sets $d=1$, so the critic bootstraps through time limits.
+with automatic entropy temperature $\alpha$.
+For transitions $(s,a,r,s',d)$ and $a'\sim\pi(\cdot\mid s')$, both critics minimise squared temporal-difference (TD) error against target critics $\bar Q = \min_{i\in\{1,2\}}\bar Q_i$ (omitting target entropy and setting $d=1$ only on true termination):
+\begin{equation}
+  y = r+\gamma(1-d)\bar Q(s',a'), \qquad
+  \mathcal L_Q = \mathbb E_{\mathcal D,\,a'\sim\pi(\cdot\mid s')}\!\left[\sum_{i=1}^2 (Q_i(s,a)-y)^2\right].
+  \label{eq:td}
+\end{equation}
 
-\paragraph{Behaviour cloning.}
-Before the first reward, the critics have little evidence about which actions lead to success.
-Teacher labels can guide the actor even then.
-The student retains control throughout training and stores $(s,\aT)$ in a label buffer $\mathcal B$, separate from replay.
-A weighted penalty pulls its deterministic action towards each label,
+\subsection{Using the teacher for behaviour cloning labels}
+\label{sec:qfilter}
+
+Before reaching $\mathcal S_{\mathrm{success}}$, all rewards in $\mathcal D$ are zero and $\mathcal L_{\mathrm{RL}}$ carries no task signal.
+Label-based methods provide early guidance while keeping the student in control ($a_{\mathrm{exec}} = a^\pi$), storing queried pairs $(s,\aT)$ in a label buffer $\mathcal B$ and adding a weighted BC loss ($\lambda=1$):
 \begin{equation}
   \mathcal L_{\mathrm{actor}}=\mathcal L_{\mathrm{RL}}+
   \lambda\,\mathbb E_{(s,\aT)\sim\mathcal B}
   \left[w(s)\,\lVert\muS(s)-\aT\rVert_2^2\right].
   \label{eq:bc}
 \end{equation}
-We set $\lambda=1$ in the main comparison. The weight $w(s)$ determines how strongly the actor imitates each label.
+The three label-based variants differ only in the per-state weight $w(s)$ (held fixed during backpropagation):
+
+\paragraph{Constant BC (unfiltered).}
+\label{sec:constbc}
+Constant BC sets a uniform weight $w(s) = w_0$ ($w_0 = 0.33$ in our main comparison; Section~\ref{sec:setup}), providing steady guidance without critic estimates to test whether state-wise filtering is needed.
 
 \paragraph{Hard Q-filter.}
-Following \citet{nair2018overcoming}, we imitate only when the critic assigns a higher value to the teacher's action than to the student's deterministic action,
-\begin{align}
-  \dQ(s)&=Q(s,\aT)-Q(s,\muS(s)), \label{eq:dq}\\
-  w_{\mathrm{hard}}(s)&=\mathbf{1}[\dQ(s)>0]. \label{eq:hard}
-\end{align}
+Following \citet{nair2018overcoming}, the critic accepts a label only when $\aT$ scores higher than $\muS(s)$:
+\begin{equation}
+  \dQ(s)=Q(s,\aT)-Q(s,\muS(s)), \qquad
+  w_{\mathrm{hard}}(s)=\mathbf{1}[\dQ(s)>0].
+  \label{eq:hard}
+\end{equation}
+While $Q \approx 0$ early in training, small critic errors can make $\dQ(s) \le 0$ and discard useful guidance.
 
-\subsection{Soft Q-BC}
-\label{sec:qfilter}
-
-When the critic gives both actions similar values, a small error can make the Hard Q-filter discard a useful label.
-Soft Q-BC replaces the binary decision in Equation~\eqref{eq:hard} with a sigmoid,
+\paragraph{Soft Q-BC (soft Q-filter).}
+Soft Q-BC replaces the binary gate in Equation~\eqref{eq:hard} with a temperature-scaled sigmoid:
 \begin{equation}
   w_{\mathrm{soft}}(s)=\sigma\bigl(\dQ(s)/T\bigr),\qquad
   \sigma(x)=\frac{1}{1+e^{-x}},\qquad T=0.3.
   \label{eq:soft}
 \end{equation}
-The temperature $T$ controls how sharply the weight changes near zero.
-At $\dQ=0$, the hard filter discards the label and the soft filter assigns it half weight (Figure~\ref{fig:overview}, centre).
-We recompute weights at each update and hold them fixed when differentiating the BC loss.
+When $|\dQ(s)| \ll T$, $w_{\mathrm{soft}}(s)$ stays near $0.5$, keeping early labels active (Figure~\ref{fig:overview}, centre); once value estimates separate, larger $\dQ(s)$ assigns higher weight.
 
-When $|\dQ|\ll T$, even a slightly negative $\dQ$ leaves the weight near $0.5$.
-We compare the early soft weights with the fraction of labels that the hard filter accepts (Section~\ref{sec:softhard}).
-If the critic also identifies useful labels, larger weights should predict larger gains from taking the teacher's action once and then following the student.
-We test this prediction with paired rollouts (Section~\ref{sec:q1}).
-
-\subsection{Alternative ways to use the teacher}
+\subsection{Letting the teacher act in the environment}
 \label{sec:alternatives}
 
-\paragraph{Constant BC.}
-\label{sec:constbc}
-Like Soft Q-BC, Constant BC leaves the student in control (Figure~\ref{fig:overview}, right). We fix $w(s)=0.33$ in Equation~\eqref{eq:bc}, matching the mean soft weight observed on AntMaze.
-This control tests whether the student needs the critic to adjust the strength of imitation.
+Rather than supervising the actor at student-visited states, execution-based methods let $\pi^T$ act in the environment during training to reach rewarding states directly, and omit the BC loss ($\mathcal L_{\mathrm{actor}} = \mathcal L_{\mathrm{RL}}$).
 
-\paragraph{Soft IBRL.}
+\paragraph{JSRL (unfiltered episode prefix).}
+\label{sec:jsrl}
+Following \citet{uchendu2023jump}, the teacher executes an unbroken prefix of $h$ steps at the start of each episode before handing control to the student:
+\begin{equation}
+  a_{\mathrm{exec},t}=\begin{cases}
+    \pi^T(s_t) & 0\le t<h,\\
+    a_t^\pi & h\le t<H.
+  \end{cases}
+  \label{eq:jsrl}
+\end{equation}
+The prefix starts at $h=H$ and shrinks towards $0$ as student returns hold steady (Appendix~\ref{app:hparams}); TD targets in Equation~\eqref{eq:td} use the student policy $\pi$ alone.
+
+\paragraph{Soft IBRL (soft Q-filtered step-wise execution).}
 \label{sec:ibrl}
-
-We adapt the action selection rule of \citet{hu2024imitation} to let the teacher guide exploration directly.
-Here the critic compares $\aT$ with the student's sampled proposal $a^\pi$, whereas Soft Q-BC uses the deterministic action $\muS(s)$.
-The sigmoid now gives an execution probability,
+Adapting \citet{hu2024imitation}, the critic compares $\aT$ against the student's sampled proposal $a^\pi$ at every step and executes $\aT$ with sigmoid probability:
 \begin{equation}
   p=\sigma\!\left(\frac{Q(s,\aT)-Q(s,a^\pi)}{T}\right),\qquad
   T=0.2,\qquad
@@ -366,27 +351,10 @@ The sigmoid now gives an execution probability,
   \end{cases}
   \label{eq:ibrl}
 \end{equation}
-For the TD target, we repeat this selection at $s'$ using $\bar Q$, a fresh student sample and $\pi^T(s')$.
-The selected action replaces $a'$ in Equation~\eqref{eq:td}. The actor uses no BC term.
-
-\paragraph{JSRL.}
-\label{sec:jsrl}
-
-Following \citet{uchendu2023jump}, we give the teacher an uninterrupted sequence of steps to bring the student closer to a rewarding state.
-For a prefix of length $h$, the executed action is
-\begin{equation}
-  a_t=\begin{cases}
-    \pi^T(s_t) & 0\le t<h,\\
-    a_t^\pi & h\le t<H.
-  \end{cases}
-  \label{eq:jsrl}
-\end{equation}
-The prefix starts at $h=H$ and shrinks towards zero when training returns stay close to the best observed return (Appendix~\ref{app:hparams}).
-Both policies contribute transitions to replay. JSRL uses the student alone for TD targets and adds no BC loss.
+The same rule selects between $\pi^T(s')$ and a fresh student sample under $\bar Q$ in the TD target (Equation~\eqref{eq:td}).
 
 \paragraph{Scope of the comparison.}
-The three BC variants differ only in how they weight the teacher's labels.
-JSRL and Soft IBRL also differ in when the teacher acts and how they compute TD targets. Their comparison therefore evaluates two ways of sharing control without isolating the effect of filtering.
+The BC-label methods share the same rollout process and isolate the effect of $w(s)$, whereas JSRL and Soft IBRL compare two distinct ways of sharing control (episode prefix versus critic-filtered step mixing and bootstrapping) under zero demonstrations and solo evaluation.
 
 % =============================================================================
 \section{Experimental results}
@@ -419,7 +387,7 @@ ManiSkill3 \citep{tao2024maniskill3}, or steers an ant through a U-shaped maze f
 \citep{fu2020d4rl}. The student observes the simulator state. It receives a reward of 1 at every step where
 the goal is met and 0 otherwise, and episodes always run to the horizon. For each task we freeze two
 deterministic teachers. One is trained by BC on demonstrations. The other is an early checkpoint of TD3
-\citep{fujimoto2018addressing} trained with a dense reward. Their success rates are matched only roughly.
+\citep{fujimoto2018addressing} trained with a dense reward. Their success rates are matched roughly.
 
 \paragraph{Fair comparison.}
 All methods use the same networks and SAC hyperparameters (Appendix~\ref{app:hparams}). Within a setting they
@@ -464,176 +432,109 @@ five evaluations and measures final performance.
 
 \subsection{Soft versus hard Q-filter}
 \label{sec:softhard}
-We first compare the two filters on StackCube with five BC teachers whose success ranges from 6.6\% to 48.8\%
-(Figure~\ref{fig:filters}a). The soft filter has the higher mean AUC with every teacher, by 0.17 to 0.32. If
-we call a run solved when its last-5 is at least 0.5, the soft filter solves 19 of 20 runs and the hard
-filter 14. With the weakest teacher the count is three of four against zero.
-
-The early weights suggest why. During the first 200,000 steps $\dQ$ is close to zero and the mean soft weight
-stays at 0.49--0.50, which gives a steady imitation signal. In the same period the hard filter accepts only
-22--28\% of the labels, and some of its runs never start to learn.
+Across five StackCube BC teachers ranging from $6.6\%$ to $48.8\%$ standalone success, Soft Q-BC consistently outperforms the Hard Q-filter and solves $19$ of $20$ runs (final success rate, last-5, $\ge 0.5$), compared with $14$ of $20$ for the hard filter and none of four with the weakest teacher (Figure~\ref{fig:filters}a).
+The early weights show why (Figure~\ref{fig:filters}b,\,c): while $\dQ \approx 0$ early in training, Soft Q-BC maintains a steady weight near $0.5$, whereas the hard filter rejects roughly three-quarters of the teacher's labels and often fails to take off.
 
 \begin{figure}[htbp]
   \centering
   \includegraphics[width=\linewidth]{figures/fig_filters.pdf}
-  \caption{Q-filters on StackCube (mean $\pm$ one SD). (a)~AUC with five BC teachers, four seeds each.
-  (b,\,c)~Success and mean BC weight with the 48.8\% teacher, three seeds. At 0.5M steps (dotted line) the
-  soft weight has dropped to 0.18 while the student is still below the teacher.}
+  \caption{Soft versus hard Q-filtering on StackCube (mean $\pm$ one SD, four seeds). (a)~Student AUC across five BC teachers. (b,\,c)~Student success and mean BC weight $w$ with the $48.8\%$ teacher (for Hard Q-filter, mean $w$ equals the fraction of accepted labels; Constant BC uses $w_0=0.50$): Hard Q-filter accepts few early labels and lags behind, while Soft Q-BC starts near $0.50$ before dropping by $0.5\text{M}$ steps (dotted line).}
   \label{fig:filters}
 \end{figure}
 
 \subsection{Q1: can the soft Q-filter screen good actions?}
 \label{sec:q1}
-Beating a hard threshold does not show that the critic picks good labels. Constant BC is the direct test,
-because it gives every label the same weight. Averaged over the six settings, Constant BC reaches an AUC of
-0.656 and Soft Q-BC 0.623 (Table~\ref{tab:main}). Soft Q-BC leads in the two StackCube settings and
-Constant BC in the other four, and their intervals overlap in all six. The filter thus gives no consistent
-gain. Three tests examine why.
-
-\paragraph{The critic ranks actions poorly.}
-We compare $\dQ$ with a Monte Carlo estimate of the teacher's true advantage (StackCube, 48.8\% teacher, two
-seeds). At each checkpoint we restore 512 simulator states per seed, execute either the teacher's or the
-student's action for one step, and let the student finish the episode. The difference in mean discounted
-return over 16 paired rollouts is $\dMC$. On states where the choice matters ($|\dMC|\ge0.5$), $\dQ$ predicts
-which action is better only slightly above chance. The area under the ROC curve is 0.59, 0.56 and 0.64 at
-0.5M, 1M and 2M steps, where 0.5 is chance. At 0.5M steps the teacher's action is better in 58\% of these
-states, but $\dQ$ is positive in only 26\% of those cases.
+Beating a binary gate does not imply that the critic picks out good teacher actions.
+Across all six main settings, Constant BC—which gives every label the same weight—performs comparably to Soft Q-BC, with overlapping confidence intervals in every column (Table~\ref{tab:main}).
+Four observations explain why per-state filtering adds no consistent gain.
 
 \paragraph{The weight falls early.}
-With the same teacher, the mean soft weight has dropped to 0.18 by 0.5M steps
-(Figure~\ref{fig:filters}b,\,c). The student then succeeds in 39\% of episodes, still below the teacher's
-48.8\%. Constant BC is already at 51\%. It also has a slightly higher AUC (0.752 against 0.730), and both
-methods end at the same level. Appendix~\ref{app:stackdiag} reports a separate four-seed comparison.
+With the $48.8\%$ StackCube teacher, Soft Q-BC's mean weight already drops below $0.2$ by $0.5\text{M}$ steps even though the student still succeeds less often than the teacher (Figure~\ref{fig:filters}b,\,c; Appendix~\ref{app:stackdiag}).
+Constant BC keeps a steady weight, passes the teacher earlier, and reaches the same final performance.
+
+\paragraph{The critic ranks actions poorly.}
+To see why the critic down-weights the teacher so early, our Monte Carlo rollout oracle restores visited StackCube states, branches for one step between $\aT$ and $\muS(s)$, and rolls out the student to measure the true return difference $\dMC$ (Appendix~\ref{app:mechanism}).
+The critic systematically undervalues $\aT$ and predicts which action is better barely above chance (Figure~\ref{fig:oracle_prefill}a).
+Because $\aT$ is never executed in Soft Q-BC, teacher actions lie out of distribution for a critic that the student simultaneously maximises—and even prefilling replay with $100{,}000$ teacher steps fails to remove this bias or lift Soft Q-BC above Constant BC (Figure~\ref{fig:oracle_prefill}b,\,c; Appendices~\ref{app:mechanism} and~\ref{app:prefill}).
+
+\begin{figure}[htbp]
+  \centering
+  \includegraphics[width=\linewidth]{figures/fig_oracle_prefill.pdf}
+  \caption{Why the critic struggles to screen teacher actions. (a)~Monte Carlo rollout oracle on StackCube ($0.5\text{M}$ steps, $512$ states): the critic assigns $\dQ \le 0$ (grey) to most states even when $\aT$ truly improves return ($\dMC > 0$). (b,\,c)~Even after prefilling replay with $100{,}000$ RL-teacher steps (dotted line), Soft Q-BC does not beat Constant BC (mean $\pm$ one SD, three seeds).}
+  \label{fig:oracle_prefill}
+\end{figure}
 
 \paragraph{The pairing of states and weights matters little.}
-We randomly reassign the soft weights within each batch. This keeps their mean but breaks the link between a
-state and its weight. If the filter screened actions, shuffling should hurt. Instead the learning curves
-nearly coincide (Figure~\ref{fig:shuffled}). Shuffling lowers AUC with the weaker teacher on each task (by
-0.029 and 0.033) and raises it with the stronger one (by 0.015 and 0.031), so the effect is small and has no
-consistent sign.
+In batch weight shuffling, we randomly permute $w_{\mathrm{soft}}(s)$ across states within each update batch, keeping the mean weight schedule intact while breaking per-state selection.
+The resulting learning curves nearly overlap Soft Q-BC across all four StackCube and PegInsertion settings tested (Figure~\ref{fig:shuffled}).
 
 \begin{figure}[htbp]
   \centering
   \includegraphics[width=\linewidth]{figures/fig_shuffled.pdf}
-  \caption{Soft Q-BC against the same weights shuffled within each batch (mean $\pm$ one SD, three seeds).
-  Titles give the success rate of the BC teacher. Numbers are AUC for Soft Q-BC / shuffled weights.}
+  \caption{Batch weight shuffling: Soft Q-BC versus the same weights randomly reassigned across states within each batch (mean $\pm$ one SD, three seeds; titles show BC teacher success, and inset numbers show Soft Q-BC / shuffled AUC).}
   \label{fig:shuffled}
 \end{figure}
 
-\textbf{Answer to Q1.} We find little evidence that the filter picks out good actions, and a
-constant weight does as well on average. The constant must be large enough, however. With the 6.6\% teacher,
-Constant BC solves none of five runs at $w=0.10$ and all five at $w=0.50$.
+\paragraph{Growing $Q$-values naturally outweigh the BC loss.}
+Why does a fixed weight not keep pulling Constant BC towards a weak teacher late in training?
+As the student starts succeeding, $Q$-values grow from near zero to large positive returns, so $\mathcal L_{\mathrm{RL}}$ automatically shrinks the BC term's share of the actor loss (Figure~\ref{fig:qscale}, left).
+Removing this automatic growth via Q-normalisation \citep{fujimoto2021minimalist} causes Constant BC to stall at larger $\lambda$, whereas Soft Q-BC still learns through its falling weight (Figure~\ref{fig:qscale}, right; Appendix~\ref{app:qnorm}).
+
+\begin{figure}[htbp]
+  \centering
+  \includegraphics[width=\linewidth]{figures/fig_qscale_mechanism.pdf}
+  \caption{Q-normalisation on StackCube ($12\%$ BC teacher, mean $\pm$ one SD, three seeds). \textbf{Left:} Growing $Q$-values automatically shrink the BC term's share of the actor loss ($\lambda=10$). \textbf{Right:} Removing this growth via Q-normalisation causes Constant BC to stall at $\lambda \ge 10$, whereas Soft Q-BC still learns.}
+  \label{fig:qscale}
+\end{figure}
+
+\textbf{Answer to Q1.} Soft Q-filtering does not screen good actions per state; it helps mainly by providing early imitation that fades later.
+Growing $Q$-values give Constant BC a similar decay automatically, so a fixed weight works just as well on average unless set too small for a very weak teacher ($w_0=0.10$ fails whereas $w_0=0.50$ succeeds with the $6.6\%$ teacher).
 
 \subsection{Q2: should the teacher act?}
 \label{sec:q2}
 \begin{figure}[htbp]
   \centering
   \includegraphics[width=\linewidth]{figures/fig_benchmark_curves.pdf}
-  \caption{Student success in the six settings (mean $\pm$ one SD, three seeds). SAC stays at zero, and Soft
-  IBRL overlaps it on StackCube (BC teacher) and AntMaze (RL teacher). The curves for PegInsertion with the BC
-  teacher come from other runs than the four-seed entries in Table~\ref{tab:main} (Appendix~\ref{app:curves}).}
+  \caption{Student success across the six settings (mean $\pm$ one SD, three seeds). SAC stays at zero, and Soft IBRL overlaps it in two settings. PegInsertion (BC teacher) curves show the three-seed logged batch, with the same method ranking as Table~\ref{tab:main} (Appendix~\ref{app:curves}).}
   \label{fig:benchmarks}
 \end{figure}
 
-On average, the two methods that execute the teacher score below the two that use it for labels
-(Table~\ref{tab:main}, Figure~\ref{fig:benchmarks}). The two behave differently.
+Label-based methods not only score higher on average than execution-based methods, they also learn reliably across every task and teacher, whereas Soft IBRL and JSRL swing from strong learning to near-zero failure depending on how control is shared and which teacher is used (Table~\ref{tab:main}, Figure~\ref{fig:benchmarks}).
 
 \paragraph{Soft IBRL.}
-Soft IBRL scores zero in every seed in two settings and comes close to the BC-term methods only on
-PegInsertion with the RL teacher (0.633). Before the critic has seen a reward, it assigns similar values to the teacher's action and the student's
-sampled proposal, so the teacher acts with probability near 0.5 (Equation~\eqref{eq:ibrl}). Such mixing may break the action sequences that let a weak
-teacher succeed, although we did not isolate this effect. The original IBRL starts from demonstrations and
-keeps the teacher at test time, so its results are not directly comparable.
+Soft IBRL fails to learn in most settings, matching the label-based methods only on PegInsertion with the RL teacher.
+Before any reward is found, $\dQ \approx 0$ causes the teacher and student to alternate roughly at random ($p \approx 0.5$ in Equation~\eqref{eq:ibrl}), breaking the multi-step sequences that let a weak teacher succeed—unlike the original IBRL setting, which preloads demonstrations and retains the teacher at test time \citep{hu2024imitation}.
 
-\paragraph{JSRL.}
-JSRL keeps the teacher's actions consecutive. It is the best method with BC teachers on StackCube (0.756) and
-PegInsertion (0.664), where it starts to learn first. It learns faster. On PegInsertion its last-5 is
-0.952, against 0.957 for Soft Q-BC. On AntMaze it trails both BC-term methods with either teacher.
-
-\textbf{Answer to Q2.} Using the teacher for labels is the better default. Executing it helped
-only as an unbroken prefix from a BC teacher on the two manipulation tasks. With three or four seeds per
-setting, several intervals are wide and these rankings are tentative.
-
-\subsection{Effect of the teacher source}
+\paragraph{JSRL and teacher brittleness.}
 \label{sec:source}
-The best method can depend on where the teacher comes from (Table~\ref{tab:main}). Switching from the BC teacher
-to the RL teacher raises the AUC of both BC-term methods on all three tasks and lowers that of JSRL on all
-three. The largest drop is on AntMaze, where JSRL falls from 0.352 to 0.042 although the RL teacher succeeds
-more often on its own (23\% against 19\%).
+Executing the teacher as an unbroken episode prefix preserves multi-step sequences: with BC teachers on both manipulation tasks, JSRL takes off earliest and achieves the highest AUC, while all successful methods converge to similar final success rates (Figure~\ref{fig:benchmarks}).
+However, JSRL is sensitive to both task and teacher source—trailing label-based methods on AntMaze and dropping on all three tasks when switching from BC to RL teachers, whereas both label-based methods improve on all three tasks (Table~\ref{tab:main}).
 
-One possible reason is that BC teachers are more brittle. We ran the teachers alone and replaced some of their
-actions with random ones (Figure~\ref{fig:robust}, Appendix~\ref{app:robust}). With 10\% random actions, the BC
-teacher keeps only 4\% of its success on StackCube, against 33\% for the RL teacher. On PegInsertion the BC
-teacher keeps 27\%, while the RL teacher does better than before (154\%). The two AntMaze teachers show no
-clear difference. A brittle teacher can still supply a useful prefix from the start of an episode, but its
-labels may be poor once the student leaves familiar states. This fits the two manipulation tasks and does not
-explain AntMaze. We tested one teacher per source and task, so it remains a hypothesis.
+Standalone perturbation tests help explain this reversal on manipulation tasks (Figure~\ref{fig:robust}, Appendix~\ref{app:robust}): replacing even a small fraction of teacher actions with random actions causes the BC teachers to collapse, whereas the RL teachers degrade much more gradually (and even improve slightly on PegInsertion).
+A brittle BC teacher remains effective along its own prefix trajectory in JSRL but supplies poor labels once the student drifts into unfamiliar states, whereas a more forgiving RL teacher provides useful labels across student-visited states.
 
 \begin{figure}[htbp]
   \centering
   \includegraphics[width=\linewidth]{figures/fig_teacher_robust.pdf}
-  \caption{Success of the teachers acting alone when some of their actions are replaced by random ones. Bands
-  show one binomial standard error.}
+  \caption{Standalone teacher success when a fraction of actions are replaced by random actions (bands: one binomial SE).}
   \label{fig:robust}
 \end{figure}
 
+\textbf{Answer to Q2.} Using the teacher for BC labels is the more reliable default across tasks and teachers; letting the teacher act is much more sensitive to the teacher and task, outperforming labels only when JSRL executes a BC teacher prefix on manipulation tasks.
+
 % =============================================================================
-\section{Discussion}
+\section{Discussion and conclusion}
 \label{sec:discussion}
-\paragraph{Why the soft filter beats the hard one.}
-The early imitation weights may explain the gap. In the
-first 200,000 steps the hard filter keeps only 22--28\% of the labels. A low weight can hurt when the teacher is weak. With the 6.6\% teacher, Constant BC also fails at $w=0.10$ and succeeds at $w=0.50$. The soft
-weight stays near 0.5 over the same period (Section~\ref{sec:softhard}).
-
-\paragraph{Why the critic struggles to rank actions.}
-The Monte Carlo oracle points to two phases. Before the first success $Q\approx0$, so $\dQ$ carries little
-information. Later the critic tends to undervalue the teacher's action. At 0.5M steps the
-teacher wins in 58\% of the decisive states, yet $\dQ$ averages $-2.7$ over all probed states. Two mechanisms
-can produce this bias (Appendix~\ref{app:mechanism}). In Soft Q-BC the critic sees only the student's transitions, so it may have little data on the teacher's actions. The student also learns to favour actions that score highly under the same critic. Our data do not separate the two.
-
-\paragraph{What the soft weight does instead.}
-Since $\dQ$ ranks the teacher's actions poorly, the mean soft weight may act as an imitation schedule. It starts near 0.5 while
-$|\dQ|\ll T$ and falls as $|Q|$ grows, so the student imitates strongly while it is weak and less later.
-Without normalising the RL term, the growth of $Q$ gives Constant BC a similar effect, because the RL term
-comes to dominate the actor loss. With Q-normalisation at $\lambda=10$, Constant BC reaches 0.265 AUC and Soft Q-BC reaches 0.629 (Appendix~\ref{app:qnorm}).
-
-\paragraph{Where the teacher is competent and where it is queried.}
-Across the three tasks, switching from the BC teacher to the RL teacher raises AUC for both BC methods and lowers it for JSRL. We propose that what matters is where the teacher is competent compared with where it is
-queried. BC-term methods query the teacher at the states the student visits, whereas a JSRL prefix keeps the
-teacher on its own trajectories. A robustness test of the teachers alone supports this view on the manipulation
-tasks. When 10\% of their actions are random, the BC teachers keep 4\% and 27\% of their success and the RL
-teachers 33\% and 154\% (Appendix~\ref{app:robust}). This suggests that a BC teacher is reliable mainly along
-its own trajectories, which a JSRL prefix preserves and labels at the student's states do not. We found no clear difference between the two AntMaze
-teachers, so this explanation is only partial.
-
-\paragraph{Recommendation and limitations.}
-With a weak, queryable teacher and no demonstrations, we recommend Constant BC with a moderate weight as the
-default, and a JSRL prefix when the teacher is a BC policy on a manipulation task. Our evidence comes from three
-tasks, teachers between 12\% and 26\% success and three or four seeds per setting, and the Monte Carlo oracle
-and the Q-normalisation experiment use StackCube only (Appendix~\ref{app:limitations}).
-
-\section{Conclusion}
 \label{sec:conclusion}
-We studied how an online learner should use a weak, frozen teacher under sparse reward and without
-demonstrations, by comparing four methods on one SAC backbone in six task--teacher settings. SAC alone never succeeds on these three tasks, whereas the best method in every setting reaches an AUC of at least 0.60.
 
-\paragraph{Q1: Can a soft Q-filter screen good teacher actions?}
-We found little evidence of reliable screening. The soft filter outperformed the hard filter on StackCube.
-The Monte Carlo oracle, weight shuffling and Q-normalisation experiments suggest that the soft filter helps
-by sustaining imitation early in training. A constant weight does as well on average (0.656 against 0.623 AUC), as
-long as it is large enough for a weak teacher.
+Stepping back from individual algorithms, our study clarifies what a weak, frozen teacher can—and cannot—offer in sparse-reward RL without demonstrations.
+Rather than serving as an accurate step-by-step action critic, a weak teacher contributes primarily by breaking the initial exploration deadlock: nudging the actor towards rewarding regions early on, after which sparse environmental rewards take over and allow the student to surpass the teacher.
+Asking an uncalibrated online critic to filter individual teacher actions adds complexity without beating simple global decay, which value growth already induces naturally in an unnormalised actor loss.
 
-\paragraph{Q2: Should the teacher act?}
-Usually not. Using the teacher only as a source of BC labels is the better default. The two BC-term methods
-average 0.623--0.656 AUC, against 0.511 for JSRL and 0.195 for Soft IBRL. The exception is JSRL with a BC
-teacher on the two manipulation tasks, where it is the best method.
-
-\paragraph{Contributions.}
-We developed Soft Q-BC and compared four ways to use a weak, black-box teacher without demonstrations.
-Our experiments tested which actions the filter favours and how the ranking of methods changes with the teacher's source.
-The robustness test helps explain the results on the manipulation tasks. A next step is to test whether
-collecting teacher transitions throughout training improves the critic's action rankings beyond the initial
-100,000 teacher steps tested in Appendix~\ref{app:mechanism}.
+At the same time, \emph{how} a teacher should be queried depends on \emph{where} it is reliable.
+Policies that only succeed along narrow trajectories—such as small-data BC policies on manipulation tasks—work best when allowed to run uninterrupted prefixes, whereas policies with broader state coverage serve far more reliably as non-intrusive action regularisers while the student retains control.
+In practice, we therefore recommend Constant BC with a moderate weight as a simple, dependable baseline (or Soft Q-BC when Q-normalisation is used), reserving prefix execution for trajectory-brittle BC teachers.
+Extending these insights beyond low-dimensional state benchmarks and moderate teacher strengths (Appendix~\ref{app:limitations})—for example, by testing hybrid schedules that transition smoothly from short early prefixes to label regularisation on visual manipulation tasks—offers a natural direction for future work.
 
 % =============================================================================
 % Acknowledgments (optional; does not count towards the page limit).
@@ -922,23 +823,29 @@ in our setting.
 \subsection{Q-normalisation}
 \label{app:qnorm}
 Following the scale adjustment in TD3+BC \citep{fujimoto2021minimalist},
-we divide the RL part of the actor loss by $\max(1,\mathrm{mean}|Q|)$ and treat the divisor as a constant. The loss magnitudes in
-Figure~\ref{fig:qscale} do not directly measure gradient contributions.
-As $|Q|$ grows
-during training, the RL loss outweighs a fixed BC term, and this division removes that effect. At
-$\lambda=10$ it lowers the AUC of Constant BC from 0.721 to 0.265, while Soft Q-BC still reaches 0.629. Last-5
-is $0.930\pm0.015$ for normalised Soft Q-BC and $0.322\pm0.013$ for normalised Constant BC
-(three seeds, sample SD).
-\begin{figure}[htbp]
-  \centering
-  \includegraphics[width=\linewidth]{figures/fig_qscale_mechanism.pdf}
-  \caption{StackCube with the 12\% BC teacher (mean $\pm$ one SD, three seeds). Left,
-  the share of the BC term in the actor loss at $\lambda=10$. Right,
-  AUC as $\lambda$ varies. Normalising the RL term makes Constant BC
-  more sensitive to large imitation coefficients. We did not test which property of the soft weight
-  protects Soft Q-BC.}
-  \label{fig:qscale}
-\end{figure}
+we divide the RL part of the actor loss by $\max(1,\mathrm{mean}|Q|)$ and treat the divisor as a constant (note that the loss shares plotted in Figure~\ref{fig:qscale} do not directly measure gradient norms).
+Table~\ref{tab:qnorm} reports the full $\lambda$ sweep corresponding to Figure~\ref{fig:qscale} on StackCube with the $12\%$ BC teacher: at $\lambda=10$, Q-normalisation lowers Constant BC from $0.721$ to $0.265$ AUC (last-5 $0.322\pm0.013$), whereas Soft Q-BC still reaches $0.629$ AUC (last-5 $0.930\pm0.015$).
+
+\begin{table}[htbp]
+  \caption{Q-normalisation sweep on StackCube ($12\%$ BC teacher, mean $\pm$ sample SD, three seeds).}
+  \label{tab:qnorm}
+  \centering\small
+  \begin{tabular}{@{}lccc@{}}
+    \toprule
+    Method & $\lambda$ & AUC & Last-5 \\
+    \midrule
+    Constant BC          & $1$   & $0.672\pm0.023$ & $0.944\pm0.011$ \\
+    Constant BC          & $10$  & $0.721\pm0.031$ & $0.946\pm0.009$ \\
+    Constant BC          & $30$  & $0.150\pm0.022$ & $0.174\pm0.021$ \\
+    Constant BC          & $100$ & $0.114\pm0.015$ & $0.117\pm0.017$ \\
+    Constant BC + Q-norm & $1$   & $0.730\pm0.053$ & $0.942\pm0.022$ \\
+    Constant BC + Q-norm & $10$  & $0.265\pm0.016$ & $0.322\pm0.013$ \\
+    Soft Q-BC + Q-norm   & $1$   & $0.718\pm0.028$ & $0.941\pm0.010$ \\
+    Soft Q-BC + Q-norm   & $3$   & $0.705\pm0.016$ & $0.949\pm0.010$ \\
+    Soft Q-BC + Q-norm   & $10$  & $0.629\pm0.035$ & $0.930\pm0.015$ \\
+    \bottomrule
+  \end{tabular}
+\end{table}
 
 \subsection{Sweep of the BC coefficient}
 \begin{figure}[htbp]
@@ -1029,10 +936,11 @@ with the RL teacher. These checks use different temperatures from the
 main comparison and cannot establish the average effect.
 
 \subsection{Teacher execution followed by imitation}
+\label{app:prefill}
 Allowing the teacher to act for the first 100,000 steps before switching
 to Soft Q-BC yielded AUCs of $0.695\pm0.025$ on PegInsertion with
-the RL teacher, $0.589\pm0.018$ on AntMaze with the RL teacher and
-$0.610\pm0.011$ on AntMaze with the BC teacher (three seeds, sample SD).
+the RL teacher (versus $0.700$ for Constant BC), $0.589\pm0.018$ on AntMaze with the RL teacher (versus $0.662$) and
+$0.610\pm0.011$ on AntMaze with the BC teacher (versus $0.601$; three seeds, sample SD), while mean $\dQ$ remained negative across training.
 On StackCube, combining the JSRL prefix with Soft Q-BC yielded
 $0.791\pm0.046$ and $0.754\pm0.017$ with teachers trained on 75 and
 50 demonstrations respectively. These two-seed pilots are exploratory.

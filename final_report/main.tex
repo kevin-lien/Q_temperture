@@ -455,7 +455,7 @@ Constant BC keeps a steady weight, passes the teacher earlier, and reaches the s
 \paragraph{The critic ranks actions poorly.}
 To see why the critic down-weights the teacher so early, our Monte Carlo rollout oracle restores visited StackCube states, branches for one step between $\aT$ and $\muS(s)$, and rolls out the student to measure the true return difference $\dMC$ (Appendix~\ref{app:mechanism}).
 The critic systematically undervalues $\aT$ and predicts which action is better barely above chance (Figure~\ref{fig:oracle_prefill}a).
-Because $\aT$ is never executed in Soft Q-BC, teacher actions lie out of distribution for a critic that the student simultaneously maximises—and even prefilling replay with $100{,}000$ teacher steps fails to remove this bias or lift Soft Q-BC above Constant BC (Figure~\ref{fig:oracle_prefill}b,\,c; Appendices~\ref{app:mechanism} and~\ref{app:prefill}).
+Because $\aT$ is never executed in Soft Q-BC, teacher actions lie out of distribution for a critic that the student simultaneously maximises—and even prefilling replay with $100{,}000$ teacher steps fails to remove this bias or clearly lift Soft Q-BC above Constant BC (Figure~\ref{fig:oracle_prefill}b,\,c; Appendices~\ref{app:mechanism} and~\ref{app:prefill}).
 
 \begin{figure}[htbp]
   \centering
@@ -503,15 +503,15 @@ Label-based methods not only score higher on average than execution-based method
 
 \paragraph{Soft IBRL.}
 Soft IBRL fails to learn in most settings, matching the label-based methods only on PegInsertion with the RL teacher.
-Before any reward is found, $\dQ \approx 0$ causes the teacher and student to alternate roughly at random ($p \approx 0.5$ in Equation~\eqref{eq:ibrl}), breaking the multi-step sequences that let a weak teacher succeed—unlike the original IBRL setting, which preloads demonstrations and retains the teacher at test time \citep{hu2024imitation}.
+Before any reward is found, $\dQ \approx 0$ causes the teacher and student to alternate roughly at random ($p \approx 0.5$ in Equation~\eqref{eq:ibrl}), likely breaking the multi-step sequences that let a weak teacher succeed (with half of their actions random, all teachers but one keep at most 1.2\% success; Appendix~\ref{app:robust})—unlike the original IBRL setting, which preloads demonstrations and retains the teacher at test time \citep{hu2024imitation}.
 
 \paragraph{JSRL and teacher brittleness.}
 \label{sec:source}
 Executing the teacher as an unbroken episode prefix preserves multi-step sequences: with BC teachers on both manipulation tasks, JSRL takes off earliest and achieves the highest AUC, while all successful methods converge to similar final success rates (Figure~\ref{fig:benchmarks}).
 However, JSRL is sensitive to both task and teacher source—trailing label-based methods on AntMaze and dropping on all three tasks when switching from BC to RL teachers, whereas both label-based methods improve on all three tasks (Table~\ref{tab:main}).
 
-Standalone perturbation tests help explain this reversal on manipulation tasks (Figure~\ref{fig:robust}, Appendix~\ref{app:robust}): replacing even a small fraction of teacher actions with random actions causes the BC teachers to collapse, whereas the RL teachers degrade much more gradually (and even improve slightly on PegInsertion).
-A brittle BC teacher remains effective along its own prefix trajectory in JSRL but supplies poor labels once the student drifts into unfamiliar states, whereas a more forgiving RL teacher provides useful labels across student-visited states.
+Standalone perturbation tests help explain this reversal on manipulation tasks (Figure~\ref{fig:robust}, Appendix~\ref{app:robust}): replacing even a small fraction of teacher actions with random actions makes the BC teachers lose most of their success, whereas the RL teachers degrade much more gradually (and even improve on PegInsertion).
+This suggests that a brittle BC teacher remains effective along its own prefix trajectory in JSRL but supplies poor labels once the student drifts into unfamiliar states, whereas a more forgiving RL teacher provides useful labels across student-visited states. The two AntMaze teachers do not differ in this test, so the explanation covers only the manipulation tasks.
 
 \begin{figure}[htbp]
   \centering
@@ -528,11 +528,11 @@ A brittle BC teacher remains effective along its own prefix trajectory in JSRL b
 \label{sec:conclusion}
 
 Stepping back from individual algorithms, our study clarifies what a weak, frozen teacher can—and cannot—offer in sparse-reward RL without demonstrations.
-Rather than serving as an accurate step-by-step action critic, a weak teacher contributes primarily by breaking the initial exploration deadlock: nudging the actor towards rewarding regions early on, after which sparse environmental rewards take over and allow the student to surpass the teacher.
+Our results suggest that, rather than serving as an accurate step-by-step action critic, a weak teacher contributes primarily by breaking the initial exploration deadlock: nudging the actor towards rewarding regions early on, after which sparse environmental rewards take over and allow the student to surpass the teacher.
 Asking an uncalibrated online critic to filter individual teacher actions adds complexity without beating simple global decay, which value growth already induces naturally in an unnormalised actor loss.
 
 At the same time, \emph{how} a teacher should be queried depends on \emph{where} it is reliable.
-Policies that only succeed along narrow trajectories—such as small-data BC policies on manipulation tasks—work best when allowed to run uninterrupted prefixes, whereas policies with broader state coverage serve far more reliably as non-intrusive action regularisers while the student retains control.
+Policies that only succeed along narrow trajectories—such as small-data BC policies on manipulation tasks—work best when allowed to run uninterrupted prefixes, whereas policies that tolerate leaving their own trajectories serve far more reliably as non-intrusive action regularisers while the student retains control.
 In practice, we therefore recommend Constant BC with a moderate weight as a simple, dependable baseline (or Soft Q-BC when Q-normalisation is used), reserving prefix execution for trajectory-brittle BC teachers.
 Extending these insights beyond low-dimensional state benchmarks and moderate teacher strengths (Appendix~\ref{app:limitations})—for example, by testing hybrid schedules that transition smoothly from short early prefixes to label regularisation on visual manipulation tasks—offers a natural direction for future work.
 
@@ -940,7 +940,7 @@ main comparison and cannot establish the average effect.
 Allowing the teacher to act for the first 100,000 steps before switching
 to Soft Q-BC yielded AUCs of $0.695\pm0.025$ on PegInsertion with
 the RL teacher (versus $0.700$ for Constant BC), $0.589\pm0.018$ on AntMaze with the RL teacher (versus $0.662$) and
-$0.610\pm0.011$ on AntMaze with the BC teacher (versus $0.601$; three seeds, sample SD), while mean $\dQ$ remained negative across training.
+$0.610\pm0.011$ on AntMaze with the BC teacher (versus $0.601$; three seeds, sample SD), while the mean $\dQ$ on training batches was negative at almost every logged point.
 On StackCube, combining the JSRL prefix with Soft Q-BC yielded
 $0.791\pm0.046$ and $0.754\pm0.017$ with teachers trained on 75 and
 50 demonstrations respectively. These two-seed pilots are exploratory.

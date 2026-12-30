@@ -432,6 +432,8 @@ five evaluations and measures final performance.
 
 \subsection{Soft versus hard Q-filter}
 \label{sec:softhard}
+Constant BC and Soft Q-BC achieve similar mean AUCs (0.656 and 0.623), while JSRL leads on both manipulation tasks with BC teachers (Table~\ref{tab:main}).
+Before examining when to let the teacher act, we first ask whether smoothing the hard Q-filter improves imitation.
 Across five StackCube BC teachers ranging from $6.6\%$ to $48.8\%$ standalone success, Soft Q-BC consistently outperforms the Hard Q-filter and solves $19$ of $20$ runs (final success rate, last-5, $\ge 0.5$), compared with $14$ of $20$ for the hard filter and none of four with the weakest teacher (Figure~\ref{fig:filters}a).
 The early weights show why (Figure~\ref{fig:filters}b,\,c): while $\dQ \approx 0$ early in training, Soft Q-BC maintains a steady weight near $0.5$, whereas the hard filter rejects roughly three-quarters of the teacher's labels and often fails to take off.
 
@@ -523,24 +525,32 @@ This suggests that a brittle BC teacher remains effective along its own prefix t
 \textbf{Answer to Q2.} Using the teacher for BC labels is the more reliable default across tasks and teachers; letting the teacher act is much more sensitive to the teacher and task, outperforming labels only when JSRL executes a BC teacher prefix on manipulation tasks.
 
 % =============================================================================
-\section{Discussion and conclusion}
+\section{Discussion}
 \label{sec:discussion}
+
+Why can a weak teacher help even when the critic struggles to rank its actions?
+Before the first reward, imitation can steer exploration towards states where success becomes possible.
+Shuffling the soft weights across states barely changed learning, suggesting that keeping imitation active early matters more than deciding which individual actions to copy.
+
+A teacher's standalone success rate can also hide differences in how it helps.
+On PegInsertion, switching from the BC teacher to the less successful RL teacher improved both label-based methods but hurt JSRL.
+An uninterrupted prefix lets the teacher follow its own trajectory, whereas useful labels require good advice at states the student visits.
+The perturbation tests support this interpretation on the manipulation tasks but leave the AntMaze results unexplained.
+
+\section{Conclusion}
 \label{sec:conclusion}
 
-Stepping back from individual algorithms, our study clarifies what a weak, frozen teacher can—and cannot—offer in sparse-reward RL without demonstrations.
-Our results suggest that, rather than serving as an accurate step-by-step action critic, a weak teacher contributes primarily by breaking the initial exploration deadlock: nudging the actor towards rewarding regions early on, after which sparse environmental rewards take over and allow the student to surpass the teacher.
-Asking an uncalibrated online critic to filter individual teacher actions adds complexity without beating simple global decay, which value growth already induces naturally in an unnormalised actor loss.
-
-At the same time, \emph{how} a teacher should be queried depends on \emph{where} it is reliable.
-Policies that only succeed along narrow trajectories—such as small-data BC policies on manipulation tasks—work best when allowed to run uninterrupted prefixes, whereas policies that tolerate leaving their own trajectories serve far more reliably as non-intrusive action regularisers while the student retains control.
-In practice, we therefore recommend Constant BC with a moderate weight as a simple, dependable baseline (or Soft Q-BC when Q-normalisation is used), reserving prefix execution for trajectory-brittle BC teachers.
-Extending these insights beyond low-dimensional state benchmarks and moderate teacher strengths (Appendix~\ref{app:limitations})—for example, by testing hybrid schedules that transition smoothly from short early prefixes to label regularisation on visual manipulation tasks—offers a natural direction for future work.
+Across six settings without demonstrations, unaided SAC never succeeded, while Constant BC and Soft Q-BC achieved mean student AUCs of $0.656$ and $0.623$.
+Soft filtering outperformed hard filtering on StackCube but showed no consistent advantage over a fixed weight.
+JSRL achieved the highest AUC on both manipulation tasks with BC teachers.
+For a student that must act alone at test time, we recommend starting with a moderate fixed BC weight and testing teacher prefixes when interruptions sharply reduce the teacher's success on manipulation tasks.
 
 % =============================================================================
 % Acknowledgments (optional; does not count towards the page limit).
 % \begin{ack}
 % \end{ack}
 
+\clearpage
 \bibliographystyle{plainnat}
 \bibliography{references}
 

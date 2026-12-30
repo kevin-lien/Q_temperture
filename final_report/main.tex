@@ -402,11 +402,7 @@ An episode succeeds if the goal is met at its last step. We report two scores pe
 mean success rate over all evaluations and rewards learning early. \emph{Last-5} is the mean over the final
 five evaluations and measures final performance.
 
-\begin{table}[htbp]
-  \caption{Student AUC in the six settings ($\uparrow$: higher is better). Entries are the mean $\pm$ the
-  half-width of the 95\% Student $t$ interval over three seeds ($^\dagger$four seeds). The highest mean in each
-  column is bold and underlined.}
-  \label{tab:main}
+\begin{table}[!t]
   \centering\footnotesize
   \setlength{\tabcolsep}{2.4pt}
   \newcommand{\ci}[2]{#1{\tiny$\,\pm\,$}#2}
@@ -428,12 +424,17 @@ five evaluations and measures final performance.
     Constant BC & \ci{0.672}{0.056} & \ci{0.755}{0.042} & \ci{0.549}{0.025}$^\dagger$ & \bestci{0.700}{0.061} & \bestci{0.601}{0.119} & \bestci{0.662}{0.039} & \best{0.656} \\
     \bottomrule
   \end{tabular}
+  \par\vspace{4pt}
+  \caption{Student AUC in the six settings ($\uparrow$: higher is better). Entries are the mean $\pm$ the
+  half-width of the 95\% Student $t$ interval over three seeds ($^\dagger$four seeds). The highest mean in each
+  column is bold and underlined.
+  Constant BC and Soft Q-BC achieve similar mean AUCs (0.656 and 0.623), while JSRL leads on both manipulation tasks with BC teachers.
+  We first examine how Q-filtering affects imitation, then ask when the teacher should act.}
+  \label{tab:main}
 \end{table}
 
 \subsection{Soft versus hard Q-filter}
 \label{sec:softhard}
-Constant BC and Soft Q-BC achieve similar mean AUCs (0.656 and 0.623), while JSRL leads on both manipulation tasks with BC teachers (Table~\ref{tab:main}).
-Before examining when to let the teacher act, we first ask whether smoothing the hard Q-filter improves imitation.
 Across five StackCube BC teachers ranging from $6.6\%$ to $48.8\%$ standalone success, Soft Q-BC consistently outperforms the Hard Q-filter and solves $19$ of $20$ runs (final success rate, last-5, $\ge 0.5$), compared with $14$ of $20$ for the hard filter and none of four with the weakest teacher (Figure~\ref{fig:filters}a).
 The early weights show why (Figure~\ref{fig:filters}b,\,c): while $\dQ \approx 0$ early in training, Soft Q-BC maintains a steady weight near $0.5$, whereas the hard filter rejects roughly three-quarters of the teacher's labels and often fails to take off.
 
